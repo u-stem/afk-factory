@@ -82,6 +82,42 @@ describe("redoLines", () => {
   });
 });
 
+describe("the fences that a line about the notes points to", () => {
+  const notes = [person("a"), delegated("b")];
+
+  test("names how the fences of the earlier notes begin", () => {
+    expect(
+      redoLines("設計", "前の設計。", [...notes, person("c")], "x").join("\n"),
+    ).toContain(
+      "名前が human-note-earlier- か delegated-note-earlier- で始まる区切りに、",
+    );
+  });
+
+  test.each(["requirements", "design"] as const)(
+    "names how the fences of the %s begin, apart from the other document",
+    (document) => {
+      expect(
+        approvedNoteLines(document, "文書", notes, "x", true).join("\n"),
+      ).toContain(
+        `名前が ${document}-human-note- か ${document}-delegated-note- で始まる区切りに、`,
+      );
+    },
+  );
+
+  test.each(["requirements", "design"] as const)(
+    "begins every fence of the %s with a name that the line gives",
+    (document) => {
+      expect(
+        approvedNoteParts(document, notes).filter(
+          ({ label }) =>
+            !label.startsWith(`${document}-human-note-`) &&
+            !label.startsWith(`${document}-delegated-note-`),
+        ),
+      ).toEqual([]);
+    },
+  );
+});
+
 describe("approvedNoteParts", () => {
   test("puts the notes of people in one fence", () => {
     expect(

@@ -8,6 +8,7 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import {
   continuationPrompt,
   implementPrompt,
@@ -432,6 +433,35 @@ describe("designPrompt for a redo", () => {
 
   test("does not mention a redo in the prompt of a first design", () => {
     expect(designPrompt(ITEM, nonce)).not.toContain("やり直し");
+  });
+});
+
+describe("who asked for the redo, as designPrompt tells it", () => {
+  const agent = (note: string) => ({ note, entry: "mcp" }) as const;
+  const promptOf = (notes: RedoNote[]) =>
+    designPrompt(ITEM, nonce, { previous: DESIGN, notes });
+
+  test("tells that a person read it and asked", () => {
+    expect(promptOf([person("Keep it.")])).toContain(
+      "前のセッションが書いた設計を、人が読んで、書き直すよう頼みました。",
+    );
+  });
+
+  test("tells that a delegated agent asked", () => {
+    expect(promptOf([agent("Shrink it.")])).toContain(
+      "前のセッションが書いた設計を、利用者が判断を任せたエージェントが、書き直すよう頼みました。",
+    );
+  });
+
+  test.each<[string, RedoNote[], string]>([
+    [
+      "agent",
+      [person("Keep it."), agent("Shrink it.")],
+      "利用者が判断を任せたエージェントが、",
+    ],
+    ["person", [agent("Shrink it."), person("Keep it.")], "人が読んで、"],
+  ])("goes by the newest note, which is of the %s", (_, notes, who) => {
+    expect(promptOf(notes)).toContain(`設計を、${who}書き直すよう頼みました。`);
   });
 });
 

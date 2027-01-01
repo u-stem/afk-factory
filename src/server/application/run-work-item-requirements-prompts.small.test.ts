@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { WORK_METHODS } from "@/server/application/bundled-methods.test-support";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import {
   continuationPrompt,
   implementPrompt,
@@ -356,6 +357,35 @@ describe("requirementsPrompt for a redo", () => {
     });
 
     expect(again).toContain("<human-note-earlier-n1>\nKeep it short.");
+  });
+});
+
+describe("who asked for the redo, as requirementsPrompt tells it", () => {
+  const agent = (note: string) => ({ note, entry: "mcp" }) as const;
+  const promptOf = (notes: RedoNote[]) =>
+    requirementsPrompt(ITEM, nonce, { previous: REQUIREMENTS, notes });
+
+  test("tells that a person read it and asked", () => {
+    expect(promptOf([person("Keep it.")])).toContain(
+      "前のセッションが書いた要件を、人が読んで、書き直すよう頼みました。",
+    );
+  });
+
+  test("tells that a delegated agent asked", () => {
+    expect(promptOf([agent("Shrink it.")])).toContain(
+      "前のセッションが書いた要件を、利用者が判断を任せたエージェントが、書き直すよう頼みました。",
+    );
+  });
+
+  test.each<[string, RedoNote[], string]>([
+    [
+      "agent",
+      [person("Keep it."), agent("Shrink it.")],
+      "利用者が判断を任せたエージェントが、",
+    ],
+    ["person", [agent("Shrink it."), person("Keep it.")], "人が読んで、"],
+  ])("goes by the newest note, which is of the %s", (_, notes, who) => {
+    expect(promptOf(notes)).toContain(`要件を、${who}書き直すよう頼みました。`);
   });
 });
 

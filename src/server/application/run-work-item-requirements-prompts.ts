@@ -7,6 +7,7 @@ import {
   type RedoMaterial,
   type RedoNote,
   redoNoteParts,
+  redoRequesterOf,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
   type AnswerForm,
@@ -32,8 +33,8 @@ import type { WorkItem } from "@/server/domain/work-item";
  * 実装の前に、変更の要件を考えるよう頼む文を作る。
  *
  * 渡すのは、タスクのタイトルと説明だけである。リポジトリは、作業のフォルダで読ませる。
- * 要件のやり直し(`redo`)のときは、前の要件と、人の注文も渡す。前の要件は、エージェントが書いた文なので、区切りに入れる。
- * 注文は、人が書いた文なので、別の区切りに入れ、人の注文だと伝える(`redoLines`)。
+ * 要件のやり直し(`redo`)のときは、前の要件と、注文も渡す。前の要件は、エージェントが書いた文なので、区切りに入れる。
+ * 注文は、別の区切りに入れ、書いた側(人か、利用者が判断を任せたエージェント)を伝える(`redoLines`)。
  * 起動では、ファイルを読む道具だけを渡している。書き換えもコミットもできないので、頼む文では、読むだけだと伝え、禁じることは並べない。
  * 書かせるのは、変更が満たすべきことである。解決の方法(変えるファイル、方針)は書かせない。それは、設計と実装の仕事である。
  * タイトルと説明は、データである。頼む文でも、そう伝える。
@@ -81,7 +82,7 @@ export function requirementsPrompt(
       ? []
       : redoLines(
           "要件",
-          `これは、要件のやり直しです。前のセッションが書いた要件を、人が読んで、書き直すよう頼みました。前の要件は、${tag(REQUIREMENTS_FIELD_LABELS.summary)} の区切りに要約が、${tag(REQUIREMENTS_FIELD_LABELS.acceptanceCriteria)} の区切りに受け入れ条件があります。`,
+          `これは、要件のやり直しです。前のセッションが書いた要件を、${redoRequesterOf(redo.notes)}、書き直すよう頼みました。前の要件は、${tag(REQUIREMENTS_FIELD_LABELS.summary)} の区切りに要約が、${tag(REQUIREMENTS_FIELD_LABELS.acceptanceCriteria)} の区切りに受け入れ条件があります。`,
           redo.notes,
           fenced.nonce,
         )),

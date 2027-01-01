@@ -4,11 +4,12 @@ import {
   detailsPlaceText,
 } from "@/server/application/run-work-item-design-prompts";
 import {
+  approvedLabelOf,
+  approvedNotesApartText,
   isDelegatedNote,
   noteParts,
   type PlannedDocument,
   type RedoNote,
-  WRITERS_BEFORE_FENCES,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
   type AnswerForm,
@@ -44,13 +45,10 @@ export type RequirementsToRefute = Requirements & {
   readonly approved: boolean;
 };
 
-const designNoteLabelOf = (note: RedoNote, index: number): string =>
-  `design-${isDelegatedNote(note) ? "delegated" : "human"}-note-${index + 1}`;
-
 // 前の設計を書き直させた注文が、どの区切りにあるかを伝える文。
 function designNotesLine(notes: readonly RedoNote[], nonce: string): string {
   const where = notes.some(isDelegatedNote)
-    ? `前の設計を書き直すよう頼んだ注文は、${WRITERS_BEFORE_FENCES}`
+    ? `前の設計を書き直すよう頼んだ注文は、${approvedNotesApartText("design")}`
     : `人が、前の設計を書き直すよう頼んだ注文は、<design-notes-${nonce}> の区切りの中にあります。`;
   return `${where}設計は、この注文を満たしているはずです。`;
 }
@@ -82,8 +80,9 @@ export function refutationPrompt(
       ...(requirements === undefined ? [] : requirementsParts(requirements)),
       ...noteParts(
         notes,
-        { label: "design-notes", note: "注文。古い順" },
-        designNoteLabelOf,
+        // 人の注文だけのときの区切りは、注文どうしを空の行で分ける。
+        { label: "design-notes", separator: "\n\n" },
+        approvedLabelOf("design"),
       ),
       ...designParts(design),
       ...(split === undefined || split.children.length === 0

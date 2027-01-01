@@ -109,6 +109,28 @@ describe("refutationPrompt", () => {
     );
   });
 
+  test("puts the notes of people in one fence, apart by an empty line", () => {
+    expect(
+      promptOf({ notes: [person("Keep it."), person("Shrink it.")] }),
+    ).toContain(
+      "<design-notes-n1>\nKeep it.\n\nShrink it.\n</design-notes-n1>",
+    );
+  });
+
+  test("writes no line before the fence of the notes of people", () => {
+    expect(promptOf({ notes: [person("Keep it.")] })).not.toContain(
+      "注文。古い順",
+    );
+  });
+
+  test("names how the fences of the notes begin", () => {
+    expect(
+      promptOf({ notes: [{ note: "Shrink it.", entry: "mcp" }] }),
+    ).toContain(
+      "名前が design-human-note- か design-delegated-note- で始まる区切りに、",
+    );
+  });
+
   test("hands the notes of a redo", () => {
     expect(promptOf({ notes: [person("Keep it small.")] })).toContain(
       "<design-notes-n1>\nKeep it small.",

@@ -30,17 +30,41 @@ export const noteWriterOf = (note: Pick<RedoNote, "entry">): string =>
 const stemOf = (note: Pick<RedoNote, "entry">): string =>
   isDelegatedNote(note) ? "delegated-note" : "human-note";
 
-const earlierLabelOf = (note: RedoNote, index: number): string =>
-  `${stemOf(note)}-earlier-${index + 1}`;
+// 注文を1件ずつの区切りにするときの、区切りの名前の頭。
+const earlierPrefixOf = (note: Pick<RedoNote, "entry">): string =>
+  `${stemOf(note)}-earlier-`;
+const approvedPrefixOf = (
+  document: GateDocument,
+  note: Pick<RedoNote, "entry">,
+): string => `${document}-${stemOf(note)}-`;
 
-const approvedLabelOf =
+const earlierLabelOf = (note: RedoNote, index: number): string =>
+  `${earlierPrefixOf(note)}${index + 1}`;
+
+/**
+ * 承認した文書の注文を、1件ずつの区切りにするときの、区切りの名前を作る関数を返す。
+ *
+ * @param document 注文を添えた文書。
+ */
+export const approvedLabelOf =
   (document: GateDocument) =>
   (note: RedoNote, index: number): string =>
-    `${document}-${stemOf(note)}-${index + 1}`;
+    `${approvedPrefixOf(document, note)}${index + 1}`;
 
-/** 1件ずつに分けた注文の区切りの説明。書いた側は、区切りの前の行(`noteParts` の `note`)と、区切りの名前が表すので、ここには並べない。 */
-export const WRITERS_BEFORE_FENCES =
-  "次の区切りに、古い順に1件ずつあります。書いた側は、区切りの前の行にあります。";
+// 1件ずつの区切りがどれかを、名前の頭で伝える。要件と設計の両方の注文を渡す頼みで、取り違えないため。
+// 書いた側は、区切りの前の行(`noteParts` の `note`)と、区切りの名前が表すので、ここには並べない。
+const apartText = (
+  prefixOf: (note: Pick<RedoNote, "entry">) => string,
+): string =>
+  `名前が ${prefixOf({ entry: "screen" })} か ${prefixOf({ entry: "mcp" })} で始まる区切りに、古い順に1件ずつあります。書いた側は、区切りの前の行にあります。`;
+
+/**
+ * 承認した文書の注文を、1件ずつの区切りにしたときの、区切りの場所を伝える文。
+ *
+ * @param document 注文を添えた文書。
+ */
+export const approvedNotesApartText = (document: GateDocument): string =>
+  apartText((note) => approvedPrefixOf(document, note));
 
 /**
  * 注文の区切りを作る。
@@ -49,19 +73,23 @@ export const WRITERS_BEFORE_FENCES =
  * 1つにまとめると、注文の文の中に区切りの行を書いて、別の側の注文を装えるためである。
  *
  * @param notes 注文。古い順。
- * @param joined 1つにまとめるときの区切り。
+ * @param joined 1つにまとめるときの区切り。`separator` は、注文どうしの間に置く文で、省くと区切りの行。
  * @param labelOf 1件ずつに分けるときの、区切りの名前を作る関数。
  * @returns 区切りの並び。注文がなければ空。
  */
 export function noteParts(
   notes: readonly RedoNote[],
-  joined: { readonly label: string; readonly note: string },
+  joined: {
+    readonly label: string;
+    readonly note?: string;
+    readonly separator?: string;
+  },
   labelOf: (note: RedoNote, index: number) => string,
 ): UntrustedPart[] {
   if (notes.length === 0) return [];
   if (!notes.some(isDelegatedNote)) {
-    const text = notes.map(({ note }) => note).join(NOTE_SEPARATOR);
-    return [{ ...joined, text }];
+    const { separator = NOTE_SEPARATOR, ...part } = joined;
+    return [{ ...part, text: notes.map(({ note }) => note).join(separator) }];
   }
   return notes.map((note, index) => ({
     label: labelOf(note, index),
@@ -108,6 +136,17 @@ const currentNoteOf = (notes: readonly RedoNote[]): RedoNote =>
   notes.at(-1) ?? NO_NOTE;
 
 /**
+ * やり直しを頼んだ側を言う、文の主語と述語のはじめ。今の注文(いちばん新しいもの)を書いた側で決める。
+ *
+ * @param notes 注文。古い順で、最後が今の注文。
+ * @returns `人が読んで` か `利用者が判断を任せたエージェントが`。
+ */
+export function redoRequesterOf(notes: readonly RedoNote[]): string {
+  const current = currentNoteOf(notes);
+  return isDelegatedNote(current) ? `${noteWriterOf(current)}が` : "人が読んで";
+}
+
+/**
  * やり直しの頼みに添える、注文の区切りを作る。
  *
  * 前の注文があれば、古い順に区切りに入れ(`noteParts`)、今の注文を別の区切りに入れる。
@@ -138,7 +177,7 @@ function earlierNoteLines(
 ): string[] {
   if (earlier.length === 0) return [];
   const where = earlier.some(isDelegatedNote)
-    ? `前に書かれた注文は、${WRITERS_BEFORE_FENCES}`
+    ? `前に書かれた注文は、${apartText(earlierPrefixOf)}`
     : `<human-note-earlier-${nonce}> の区切りの中は、前に人が書いた注文です。古い順に、${JSON.stringify(NOTE_SEPARATOR.trim())} の行で分けて並べています。`;
   return [
     `${where}前の${subject}は、これらの注文に沿って書き直されたものです。書き直す${subject}も、前の注文を満たしてください。今の注文と食い違うときは、今の注文を優先してください。`,
@@ -208,7 +247,7 @@ function delegatedNoteLines(
     isDelegatedNote(note) ? [] : [`<${labelOf(note, index)}-${nonce}>`],
   );
   return [
-    `${subject}を書き直させたときの注文が、${WRITERS_BEFORE_FENCES}この${subject}は、これらの注文を満たすように書かれ${written}。`,
+    `${subject}を書き直させたときの注文が、${approvedNotesApartText(document)}この${subject}は、これらの注文を満たすように書かれ${written}。`,
     ...(ofPeople.length === 0
       ? []
       : [

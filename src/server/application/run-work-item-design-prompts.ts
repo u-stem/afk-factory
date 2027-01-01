@@ -7,6 +7,7 @@ import {
   type RedoMaterial,
   type RedoNote,
   redoNoteParts,
+  redoRequesterOf,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
   type AnswerForm,
@@ -121,7 +122,7 @@ export function designPrompt(
       ? []
       : redoLines(
           "設計",
-          `これは、設計のやり直しです。前のセッションが書いた設計を、人が読んで、書き直すよう頼みました。前の設計は、${tag(DESIGN_FIELD_LABELS.summary)} の区切りに要約が、${tag(DESIGN_FIELD_LABELS.approach)} の区切りに方針があります。${redo.previous.details === undefined ? "" : detailsPlaceText(redo.previous.details, tag)}${decisionPlaceText(redo.previous.decision, tag)}${redo.previous.split === undefined ? "" : `サブタスクに分ける案は、${tag(PREVIOUS_SPLIT_LABEL)} の区切りに JSON であります。\`children\` が空なら、分けない案です。`}`,
+          `これは、設計のやり直しです。前のセッションが書いた設計を、${redoRequesterOf(redo.notes)}、書き直すよう頼みました。前の設計は、${tag(DESIGN_FIELD_LABELS.summary)} の区切りに要約が、${tag(DESIGN_FIELD_LABELS.approach)} の区切りに方針があります。${redo.previous.details === undefined ? "" : detailsPlaceText(redo.previous.details, tag)}${decisionPlaceText(redo.previous.decision, tag)}${redo.previous.split === undefined ? "" : `サブタスクに分ける案は、${tag(PREVIOUS_SPLIT_LABEL)} の区切りに JSON であります。\`children\` が空なら、分けない案です。`}`,
           redo.notes,
           fenced.nonce,
         )),
