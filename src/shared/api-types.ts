@@ -190,8 +190,8 @@ export type AuditProposalDetail = InferResponseType<
   200
 >;
 
-/** 提案の扱い。`open`(未決)、`accepted`(対応する)、`dismissed`(見送る)。 */
-export type AuditProposalTreatment = AuditProposal["treatment"];
+/** 提案の状態。値の意味は、`src/server/domain/audit-proposal-standing.ts` の `AUDIT_PROPOSAL_STATES` にある。 */
+export type AuditProposalState = AuditProposal["state"];
 
 /** 提案を挙げた指摘の重さ。 */
 export type AuditSeverity = AuditProposal["severity"];

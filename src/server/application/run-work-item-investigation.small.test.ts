@@ -304,6 +304,8 @@ type Options = {
   repositoryMethods?: StageExtensions["methods"];
   /** いまある提案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
+  /** 提案からタスクを足す処理が投げる例外。 */
+  proposalItemsError?: Error;
   /** いまある提案。省くと空。 */
   proposals?: readonly KnownAuditProposal[];
   /** 同じ監査の、前の実行の報告。null は、報告を残さずに終わった実行。省くと、前の実行はない。 */
@@ -336,6 +338,8 @@ function setUp(options: Options = {}) {
   const sightings: (readonly AuditSighting[] | undefined)[] = [];
   const addedItems: (readonly NewWorkItem[] | undefined)[] = [];
   let hurried = 0;
+  // 繰り返し挙がった提案からタスクを足す処理が呼ばれたときの、それまでの出来事の数。
+  const proposalChecks: number[] = [];
   const unreadables: (number | undefined)[] = [];
   const logs: string[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
@@ -650,6 +654,12 @@ function setUp(options: Options = {}) {
             })),
             left: 0,
           },
+    addProposalItems: () => {
+      proposalChecks.push(events.length);
+      if (options.proposalItemsError !== undefined) {
+        throw options.proposalItemsError;
+      }
+    },
     onItemsAdded: () => {
       hurried += 1;
     },
@@ -751,6 +761,8 @@ function setUp(options: Options = {}) {
     sightings,
     addedItems,
     hurried: () => hurried,
+    // 呼ばれた時点で、最後に起きていた出来事。
+    beforeProposalItems: () => proposalChecks.map((count) => events[count - 1]),
     unreadables,
     logs,
     latest: (): RunChanges =>
@@ -1444,6 +1456,68 @@ describe("an investigation", () => {
         await world.start();
 
         expect(world.addedItems).toEqual([undefined]);
+      });
+    });
+
+    describe("the tasks of the proposals that keep coming", () => {
+      const outcomes = () => [completed(null), completed(CLEAN_ANSWER)];
+
+      test("are looked for after the report of an audit was written", async () => {
+        const world = setUp({ item: AUDIT_ITEM, outcomes: outcomes() });
+
+        await world.start();
+
+        expect(world.beforeProposalItems()).toEqual(["status done"]);
+      });
+
+      test("are not looked for after an investigation that is no audit", async () => {
+        const world = setUp({ outcomes: outcomes() });
+
+        await world.start();
+
+        expect(world.beforeProposalItems()).toEqual([]);
+      });
+
+      test("are not looked for when the audit moved before its report was written", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          moved: false,
+          outcomes: outcomes(),
+        });
+
+        await world.start();
+
+        expect(world.beforeProposalItems()).toEqual([]);
+      });
+
+      test("leave the run succeeded when adding them fails", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          proposalItemsError: new Error("disk full"),
+          outcomes: outcomes(),
+        });
+
+        await world.start();
+
+        expect(world.latest().result).toBe("succeeded");
+      });
+
+      test("log the failure when adding them fails", async () => {
+        const proposalItemsError = new Error("disk full");
+        const world = setUp({
+          item: AUDIT_ITEM,
+          proposalItemsError,
+          outcomes: outcomes(),
+        });
+
+        await world.start();
+
+        expect(world.logged).toEqual([
+          [
+            `Failed to add the work items of the audit proposals after run ${RUN.id}`,
+            proposalItemsError,
+          ],
+        ]);
       });
     });
 

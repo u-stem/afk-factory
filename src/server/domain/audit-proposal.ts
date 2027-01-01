@@ -4,38 +4,16 @@ import {
   type AuditPreventableStage,
   type AuditSeverity,
 } from "@/server/domain/audit-attribution";
-import { isOneOf } from "@/server/domain/is-one-of";
+import {
+  type AuditedWork,
+  type AuditProposalHistory,
+  type AuditProposalLinkedItem,
+  type AuditProposalStanding,
+  countAudits,
+  isAfterFix,
+  standingOf,
+} from "@/server/domain/audit-proposal-standing";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
-import type { WorkItemStatus } from "@/server/domain/work-item";
-
-/**
- * 提案の扱い。
- *
- * - `open`: まだ決めていない
- * - `accepted`: 対応すると決めた
- * - `dismissed`: 見送ると決めた
- *
- * 人が選ぶ(`SetAuditProposalTreatment`)。案を足すときは `open` である。値の並びは、保存した値の読み戻しの確かめにも使う。
- */
-export const AUDIT_PROPOSAL_TREATMENTS = [
-  "open",
-  "accepted",
-  "dismissed",
-] as const;
-
-/** 提案の扱い。 */
-export type AuditProposalTreatment = (typeof AUDIT_PROPOSAL_TREATMENTS)[number];
-
-/**
- * 保存した値が、提案の扱いかを答える。読み戻すときの確かめに使う。
- *
- * @param value 確かめる値。
- */
-export function isAuditProposalTreatment(
-  value: string,
-): value is AuditProposalTreatment {
-  return isOneOf(AUDIT_PROPOSAL_TREATMENTS, value);
-}
 
 /**
  * 監査の報告を書かせる頼みに載せる、いまある提案の数の上限。
@@ -45,17 +23,17 @@ export function isAuditProposalTreatment(
  */
 export const AUDIT_PROPOSALS_PROMPT_MAX = 200;
 
-/** 案から作るタスクの下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
+/** 案から足すタスクの説明に載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX = 3;
 
-/** 下書きに載せる、指摘の見出しの長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
+/** 説明に載せる、指摘の見出しの長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX = 120;
 
-/** 下書きに載せる、指摘の本文の長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
+/** 説明に載せる、指摘の本文の長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX = 600;
 
 /**
- * 下書きの説明の長さの上限(UTF-16 の単位の数)。
+ * 案から足すタスクの説明の長さの上限(UTF-16 の単位の数)。
  *
  * 超えるときは、古い指摘から、まるごと省く。1件を、途中で切らない。
  * 見出しと本文の上限と、指摘の件数の上限で、先頭の1件は、いつもこの上限に収まる。
@@ -112,9 +90,6 @@ export function selectProposalsForPrompt(
 /** 期間の中の、指摘1件が提案に当たった記録。報告の元の行。 */
 export type AuditSightingRow = {
   readonly proposalNumber: number;
-  readonly title: string;
-  readonly stage: AuditPreventableStage;
-  readonly treatment: AuditProposalTreatment;
   /** 指摘を挙げた監査のタスクの ID。 */
   readonly workItemId: string;
   /** 指摘を挙げた監査のタスクの番号。 */
@@ -127,50 +102,30 @@ export type AuditSightingRow = {
   readonly at: Date;
 };
 
-/** 提案に結んだタスク。 */
-type AuditProposalLinkedItem = {
-  readonly id: string;
-  readonly number: number;
-  readonly status: WorkItemStatus;
-  /** 完了か中止になった時刻。終わっていなければ null。 */
-  readonly finishedAt: Date | null;
-};
-
-/**
- * 提案に結んだ、生きているタスク。案ごとに1つで、いちばん新しく結んだもの。
- *
- * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
- * `seenAt` は、期間では絞らない。完了の後に挙がった回数は、期間によらず決めるため。
- */
-export type AuditProposalLink = {
-  readonly proposalNumber: number;
-  readonly workItem: AuditProposalLinkedItem;
-  /** 案を挙げた監査ごとの、挙げた時刻。並びは決めない。1回も挙がっていなければ空。 */
-  readonly seenAt: readonly Date[];
-};
-
 /** 案を挙げた指摘1件の、所在。指摘の文は持たない。 */
-export type AuditSightingPlace = {
-  /** 指摘を挙げた監査のタスクの ID。 */
-  readonly workItemId: string;
+export type AuditSightingPlace = AuditedWork & {
   readonly workItemNumber: number;
   /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
   readonly pullRequest: string | null;
   /** 報告の指摘の、並びの中の位置。0 から。 */
   readonly findingIndex: number;
-  readonly severity: AuditSeverity;
   /** 報告が確定した時刻。 */
   readonly at: Date;
 };
 
-/** 案1つと、案を挙げた指摘の所在。タスクの下書きと、案の詳細の元である。 */
-export type AuditProposalSource = {
+/** 案1つの、期間で絞らない事実。案の状態と、案の詳細と、案から足すタスクの文の元である。 */
+export type AuditProposalSource = Omit<AuditProposalHistory, "sightings"> & {
   readonly number: number;
   readonly title: string;
   readonly stage: AuditPreventableStage;
-  readonly treatment: AuditProposalTreatment;
-  /** 案を挙げた指摘すべて。並びは決めない。 */
   readonly sightings: readonly AuditSightingPlace[];
+};
+
+/** 案から前に足して、完了したタスク。 */
+export type AuditProposalFix = {
+  readonly workItemNumber: number;
+  /** 直した PR(`owner/name#N`)。PR を出さずに完了したか、記録が消えていれば null。 */
+  readonly pullRequest: string | null;
 };
 
 /** 報告から読んだ、指摘の見出しと本文。 */
@@ -209,7 +164,6 @@ type AuditProposalEntry = {
   readonly number: number;
   readonly title: string;
   readonly stage: AuditPreventableStage;
-  readonly treatment: AuditProposalTreatment;
   /** 期間の中で、この案を挙げた監査の数。 */
   readonly count: number;
   /** 期間の中の指摘のうち、いちばん重い重さ。 */
@@ -218,11 +172,9 @@ type AuditProposalEntry = {
   readonly lastAt: Date;
   /** 根拠。新しい順。 */
   readonly evidence: readonly AuditProposalEvidence[];
-  /** 結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。 */
+  /** いちばん新しく結んだタスク。なければ null。 */
   readonly workItem: AuditProposalLinkedItem | null;
-  /** 結んだタスクが完了した後に、案が挙がった回数。`recurrencesOf` が数える。 */
-  readonly recurrences: number;
-};
+} & Pick<AuditProposalStanding, "state" | "recurrences">;
 
 /** 期間の、監査の数と、提案の一覧。 */
 export type AuditProposalReport = {
@@ -241,38 +193,10 @@ function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
   return weight(b.severity) < weight(a.severity) ? b : a;
 }
 
-/**
- * 案に結んだタスクが完了した後に、案を挙げた監査の数を数える。
- *
- * 0 でなければ、直した後に、同じ案がまた挙がっている。
- * 進行中のタスクと、中止のタスク(結びは生きていない)では、日付によらず 0 である。
- * 案を挙げた時刻は、古い監査の結論を出し直すと、書き直される(`recordAuditSightings`)。
- * 出し直した古い監査も、新しい挙がりに見える。この制約は直さない。
- *
- * @param link 案の結び。なければ undefined。
- */
-export function recurrencesOf(link: AuditProposalLink | undefined): number {
-  if (link?.workItem.status !== "done") return 0;
-  const { finishedAt } = link.workItem;
-  if (finishedAt === null) return 0;
-  return link.seenAt.filter((at) => at > finishedAt).length;
-}
-
-/**
- * 案に、いま任せているタスクがあるかを答える。あれば、案からタスクを重ねて足さない。
- *
- * 結んだタスクが完了した後に、案がまた挙がっていれば、そのタスクでは直っていないので、任せていないとみなす。
- *
- * @param link 案の結び。なければ undefined。
- */
-export function isEntrusted(link: AuditProposalLink | undefined): boolean {
-  return link !== undefined && recurrencesOf(link) === 0;
-}
-
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
 function toEntry(
   rows: readonly [AuditSightingRow, ...AuditSightingRow[]],
-  link: AuditProposalLink | undefined,
+  source: AuditProposalSource,
 ): AuditProposalEntry {
   const [first] = rows;
   const perAudit = new Map<string, AuditSightingRow>();
@@ -302,24 +226,31 @@ function toEntry(
     (latest, row) => (row.at > latest ? row.at : latest),
     first.at,
   );
+  const { state, recurrences } = standingOf(source);
   return {
-    number: first.proposalNumber,
-    title: first.title,
-    stage: first.stage,
-    treatment: first.treatment,
+    number: source.number,
+    title: source.title,
+    stage: source.stage,
+    state,
     count: perAudit.size,
     severity: rows.reduce(heavier).severity,
     firstAt,
     lastAt,
     evidence,
-    workItem: link?.workItem ?? null,
-    recurrences: recurrencesOf(link),
+    workItem: source.workItem,
+    recurrences,
   };
 }
 
-/** 提案を挙げた指摘1件。`text` は、人が読む文で、報告から読めなければ null。 */
-type AuditProposalFinding = Omit<AuditSightingPlace, "findingIndex"> & {
+/** 提案を挙げた指摘1件。 */
+type AuditProposalFinding = Omit<
+  AuditSightingPlace,
+  "findingIndex" | "startedAt"
+> & {
+  /** 人が読む文。報告から読めなければ null。 */
   readonly text: AuditFindingText | null;
+  /** 案から足したタスクが完了した後に始めた作業で、見つかったか(`isAfterFix`)。 */
+  readonly afterFix: boolean;
 };
 
 /** 提案1つの詳細。 */
@@ -328,13 +259,13 @@ export type AuditProposalDetail = Pick<
   | "number"
   | "title"
   | "stage"
-  | "treatment"
+  | "state"
   | "count"
   | "severity"
   | "workItem"
   | "recurrences"
 > & {
-  /** 案を挙げた指摘すべて。新しい監査から並べ、同じ監査では、重い順にする。 */
+  /** 案を挙げた指摘すべて。直した後に始めた作業のものを先に、それぞれの中は、新しい監査から並べ、同じ監査では、重い順にする。 */
   readonly findings: readonly AuditProposalFinding[];
 };
 
@@ -360,7 +291,7 @@ export function inReadingOrder(
  *
  * 回数は、一覧と同じく、案を挙げた監査の数である。指摘は、同じ監査の2件も、別々に並べる。
  *
- * @param input `source` は案。`findings` は、案を挙げた指摘と、その文(読めなければ undefined)で、並びを保つ。`link` は案の結び。
+ * @param input `source` は案。`findings` は、案を挙げた指摘と、その文(読めなければ undefined)。読む順(`inReadingOrder`)で渡す。
  * @returns 詳細。指摘が1件も残っていなければ undefined。一覧にも出ない案である。
  */
 export function auditProposalDetail(input: {
@@ -369,32 +300,35 @@ export function auditProposalDetail(input: {
     readonly place: AuditSightingPlace;
     readonly text: AuditFindingText | undefined;
   }[];
-  readonly link: AuditProposalLink | undefined;
 }): AuditProposalDetail | undefined {
-  const { source, findings, link } = input;
+  const { source, findings } = input;
   const [first, ...rest] = findings.map(({ place }) => place);
   if (first === undefined) return undefined;
+  const { state, recurrences } = standingOf(source);
   return {
     number: source.number,
     title: source.title,
     stage: source.stage,
-    treatment: source.treatment,
-    count: new Set(findings.map(({ place }) => place.workItemId)).size,
+    state,
+    count: countAudits(findings.map(({ place }) => place)),
     severity: rest.reduce(
       (heaviest, { severity }) =>
         weight(severity) < weight(heaviest) ? severity : heaviest,
       first.severity,
     ),
-    workItem: link?.workItem ?? null,
-    recurrences: recurrencesOf(link),
-    findings: findings.map(({ place, text }) => ({
-      workItemId: place.workItemId,
-      workItemNumber: place.workItemNumber,
-      pullRequest: place.pullRequest,
-      severity: place.severity,
-      at: place.at,
-      text: text ?? null,
-    })),
+    workItem: source.workItem,
+    recurrences,
+    findings: findings
+      .map(({ place, text }) => ({
+        workItemId: place.workItemId,
+        workItemNumber: place.workItemNumber,
+        pullRequest: place.pullRequest,
+        severity: place.severity,
+        at: place.at,
+        text: text ?? null,
+        afterFix: isAfterFix(source.workItem, place),
+      }))
+      .toSorted((a, b) => Number(b.afterFix) - Number(a.afterFix)),
   };
 }
 
@@ -404,15 +338,14 @@ export function auditProposalDetail(input: {
  * 回数は、その案を挙げた監査の数である。同じ監査の中で、同じ案に当たった指摘が2件あっても、1回と数える。
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
  *
- * 結んだタスク(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
- * 完了の後に挙がった回数(`recurrences`)も、期間では絞らず、結びが持つ時刻から数える。
+ * 案の状態と、結んだタスクと、完了の後に挙がった回数は、期間で絞らない事実(`sources`)から決める。
  *
- * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きているタスク。
+ * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`sources` は、いまある案のすべて。
  */
 export function summarizeAuditProposals(input: {
   readonly audits: AuditCounts;
   readonly rows: readonly AuditSightingRow[];
-  readonly links: readonly AuditProposalLink[];
+  readonly sources: readonly AuditProposalSource[];
 }): AuditProposalReport {
   const grouped = new Map<number, [AuditSightingRow, ...AuditSightingRow[]]>();
   for (const row of input.rows) {
@@ -422,15 +355,11 @@ export function summarizeAuditProposals(input: {
   }
   return {
     audits: input.audits,
-    proposals: [...grouped.values()]
-      .map((rows) =>
-        toEntry(
-          rows,
-          input.links.find(
-            (link) => link.proposalNumber === rows[0].proposalNumber,
-          ),
-        ),
-      )
+    proposals: input.sources
+      .flatMap((source) => {
+        const rows = grouped.get(source.number);
+        return rows === undefined ? [] : [toEntry(rows, source)];
+      })
       .sort(
         (a, b) =>
           b.count - a.count ||

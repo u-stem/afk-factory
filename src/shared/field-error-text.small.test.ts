@@ -57,11 +57,6 @@ describe("describeFieldError", () => {
       "「初期設定」のタスクだけで選べます。",
     ],
     [
-      "audit proposal that does not exist",
-      { field: "auditProposal", code: "invalid_value" },
-      "元にする提案が見つかりません。",
-    ],
-    [
       "locked pattern",
       { field: "pattern", code: "locked" },
       "着手した後は、変えられません。",
@@ -69,7 +64,7 @@ describe("describeFieldError", () => {
     [
       "item that the factory cannot choose the pattern for",
       { field: "returnPatternToFactory", code: "invalid_value" },
-      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。",
+      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、監査、点検から追加した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。",
     ],
     [
       "a pattern chosen together with the return to the factory",

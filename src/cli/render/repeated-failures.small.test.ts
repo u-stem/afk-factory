@@ -94,8 +94,8 @@ describe("renderRepeatedFailures", () => {
 
   test("wraps the name of the failure above the runs when the width is short", () => {
     expect(render({ ...PLAIN, width: 30 }).slice(10, 12)).toEqual([
-      "acme/web  検証が通りませんでし",
-      "  た（lint）",
+      "acme/web  検証が通りませんで",
+      "  した（lint）",
     ]);
   });
 

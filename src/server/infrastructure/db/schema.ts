@@ -1817,7 +1817,7 @@ export const auditProposals = sqliteTable("audit_proposals", {
   title: text("title").notNull(),
   // 案を作った指摘が答えた、防げた段の語。値は domain が決める(`AUDIT_PREVENTABLE_STAGES`)。CHECK を付けない。
   stage: text("stage").notNull(),
-  // 扱い(`open`、`accepted`、`dismissed`)。値は domain が決める(`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 扱い(`open`、`dismissed`)。値は domain が決める(`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
   treatment: text("treatment").notNull(),
   // 案を作った時刻。UTC のミリ秒。DB の既定値は付けない。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -1855,10 +1855,9 @@ export const auditProposalSightings = sqliteTable(
   ],
 );
 
-// 提案から足したタスクの、結び。人が案から足したときだけ、タスクと同じトランザクションで1行書く。
-// 案の扱い(`audit_proposals.treatment`)は、この結びで変えない。案は、結びがなくても、ほかの手段で直されうる。
-// 1つの案に、結んだタスクは何件でもある。行には、いちばん新しい、生きているタスクを出す。
-// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
+// 提案から足したタスクの、結び。ファクトリーが案から足したときに、タスクと同じトランザクションで1行書く。
+// 1つの案に、結んだタスクは何件でもある。案の状態は、いちばん新しく結んだタスクから決める(`standingOf`)。
+// タスクを完全に消すときは、結果を案の側へ写してから、この表の行を消す(docs/development/database.md の「削除」)。案は消さない。
 export const auditProposalWorkItems = sqliteTable(
   "audit_proposal_work_items",
   {

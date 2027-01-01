@@ -58,7 +58,6 @@ import { isReadableSettingChange } from "@/server/domain/setting-change";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
-import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
@@ -184,7 +183,6 @@ beforeEach(async () => {
   const addWorkItem = createAddWorkItem({
     repository,
     products: productRepository,
-    links: createSqliteAuditProposalLinkStore(db),
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   });

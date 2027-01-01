@@ -269,10 +269,25 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
     workItemId: word,
     workItemNumber: number,
     pullRequest: word,
+    startedAt: date,
     findingIndex: 0,
     severity: "critical",
     at: date,
   };
+  // 前に対応していない案と、対応した後に始めた作業でも挙がった案。
+  const fix = { workItemNumber: number, pullRequest: word };
+  const fixed = {
+    id: word,
+    number,
+    status: "done",
+    finishedAt: new Date(date.getTime() - 1),
+    deleted: false,
+  } as const;
+  const histories = [
+    { workItem: null, fixes: [] },
+    { workItem: fixed, fixes: [fix] },
+    { workItem: fixed, fixes: [fix, { ...fix, pullRequest: null }] },
+  ];
   // 1件で下書きの上限を超えるので、大きさのために省いたと書き添えさせる。
   const oversized = {
     sighting: {
@@ -289,18 +304,22 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
             const one = { ...sighting, severity, pullRequest };
             const shown = texts.map((text) => ({ sighting: one, text }));
             for (const findings of [shown, [...shown, oversized]]) {
-              yield itemText(
-                auditProposalDraft({
-                  source: {
-                    number,
-                    title,
-                    stage,
-                    treatment: "open",
-                    sightings: [one],
-                  },
-                  findings,
-                }),
-              );
+              for (const { workItem, fixes } of histories) {
+                yield itemText(
+                  auditProposalDraft({
+                    source: {
+                      number,
+                      title,
+                      stage,
+                      treatment: "open",
+                      workItem,
+                      sightings: [one],
+                    },
+                    findings,
+                    fixes,
+                  }),
+                );
+              }
             }
           }
         }

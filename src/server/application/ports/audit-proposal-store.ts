@@ -2,19 +2,18 @@ import type { AuditSeverity } from "@/server/domain/audit-attribution";
 import type {
   AuditCounts,
   AuditFindingText,
-  AuditProposalLink,
+  AuditProposalFix,
   AuditProposalSource,
-  AuditProposalTreatment,
   AuditSightingRow,
   KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 
 /**
- * 監査の指摘が挙げた、ファクトリーの提案の台帳。
+ * 監査の指摘が挙げた、ファクトリーの提案の台帳。読むだけである。
  *
- * 数えた記録を書くのは、ここではない。監査の報告が確定する状態の変更が、同じトランザクションで書く(`StatusChange` の `auditSightings`)。
- * ここが書くのは、人が選ぶ扱い(`setTreatment`)だけである。案から足すタスクとその結びは、`AuditProposalLinkStore` が書く。
+ * 数えた記録は、監査の報告が確定する状態の変更が、同じトランザクションで書く(`StatusChange` の `auditSightings`)。
+ * 案から足すタスクとその結びは、`AuditProposalLinkStore` が書く。
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  */
 export interface AuditProposalStore {
@@ -34,35 +33,30 @@ export interface AuditProposalStore {
    * 削除の印を付けた監査のタスクも含める。完全に消すまでは、記録が残るため。
    * 記録は、時刻の古い順に返す。同じ時刻なら、監査のタスクの ID、指摘の位置の順にする。
    *
-   * 結んだタスク(`links`)は、期間では絞らない。案ごとに、削除の印がなく、中止でもないタスクのうち、いちばん新しく結んだ1件を返す。
-   * 完了したタスクは、生きているので返す。結んだタスクが、どれも生きていない案は、返さない。
-   *
    * @param period 期間。始まりは含み、終わりは含まない。
    */
   read(period: MetricsPeriod): {
     readonly audits: AuditCounts;
     readonly rows: readonly AuditSightingRow[];
-    readonly links: readonly AuditProposalLink[];
   };
 
   /**
-   * 案に結んだ、生きているタスクを読む。`read` の `links` の、案1つの分である。
+   * いまある案のすべてを、案を挙げた指摘の所在と、いちばん新しく結んだタスクを添えて返す。
    *
-   * @param number 案の番号。
-   * @returns 結び。生きているタスクが結ばれていなければ undefined。
+   * 期間では絞らない。削除の印を付けた監査のタスクの指摘も含める(`read` と同じ)。
+   * 結んだタスクは、中止か削除のものも返す。人がやめた案を見分けるため。
+   * 指摘の文は返さない(`findingTexts`)。番号の順に返す。
    */
-  link(number: number): AuditProposalLink | undefined;
+  sources(): readonly AuditProposalSource[];
 
   /**
-   * 案1つと、案を挙げた指摘の所在を読む。
+   * 案から前に足して、完了したタスクを返す。新しく結んだ順である。
    *
-   * 案を挙げた指摘すべての所在を、期間で絞らずに返す。削除の印を付けた監査のタスクの指摘も含める(`read` と同じ)。
-   * 指摘の文は返さない(`findingTexts`)。
+   * 完了した後に削除したタスクも返す。もう一度直すときに、前の直しを伝えるため。完全に消したタスクは、結びも消えるので返さない。
    *
    * @param number 案の番号。
-   * @returns 案と指摘の所在。その番号の案がなければ undefined。
    */
-  source(number: number): AuditProposalSource | undefined;
+  fixes(number: number): readonly AuditProposalFix[];
 
   /**
    * 監査の報告から、指摘の見出しと本文を読む。
@@ -82,18 +76,4 @@ export interface AuditProposalStore {
       readonly severity: AuditSeverity;
     }[],
   ): readonly (AuditFindingText | undefined)[];
-
-  /**
-   * 案の扱いを変える。人の選びだけが呼ぶ。
-   *
-   * 今の扱いと同じなら、何も書かない。
-   * 案の題と、数えた記録は、変えない。
-   *
-   * @param input `number` は案の番号。`treatment` は新しい扱い。
-   * @returns その番号の案があれば true。なければ、何も書かず false。
-   */
-  setTreatment(input: {
-    readonly number: number;
-    readonly treatment: AuditProposalTreatment;
-  }): boolean;
 }

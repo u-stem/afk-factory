@@ -47,7 +47,6 @@ export function withStartAfter<
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと着手待ちにする。
 // `causedBy` は、原因のタスクの ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因のタスクを使わないため。
 // `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
-// `auditProposal` は、提案の番号で、省くと結ばない。案の詳細の「タスクにする」が開くダイアログから足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。
 // `recording` は、「録画を残す」の入切で、省くと切にする。足す前の確かめには持たせない。確かめは、録画を使わないため。
 // `docker` は、初期設定で Docker を使う設定を書くかで、省くと使わない。種別に合うかは domain が見る。
@@ -56,7 +55,6 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
   hold: z.boolean().optional(),
   causedBy: entityId.nullable().optional(),
   pattern: z.string().nullable().optional(),
-  auditProposal: z.number().int().positive().optional(),
   startAfter: startAfterText.nullable().optional(),
   recording: z.boolean().optional(),
   docker: z.boolean().optional(),

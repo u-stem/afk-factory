@@ -7,7 +7,7 @@ import type {
 /**
  * タスクの画像を、読むか1枚を消す保存先。
  *
- * 書くのは、タスクを足す処理だけである(`WorkItemRepository.add`、`AuditProposalLinkStore.addLinkedWorkItem`、`IssueIntakeStore.addItem`)。
+ * 書くのは、タスクを足す処理だけである(`WorkItemRepository.add`、`IssueIntakeStore.addItem`)。
  * タスクを完全に消すときは、`WorkItemRepository.purgeDeletedBefore` が一緒に消す。
  * タスクが生きているかは見ない。呼ぶ側が確かめる。
  */

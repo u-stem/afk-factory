@@ -60,8 +60,11 @@ function report() {
   return createSqliteAuditProposalStore(db).read(ALL);
 }
 
-function proposalOf(title: string) {
-  return report().rows.find((row) => row.title === title);
+function proposals() {
+  return summarizeAuditProposals({
+    ...report(),
+    sources: createSqliteAuditProposalStore(db).sources(),
+  }).proposals;
 }
 
 describe("seedAuditHistory", () => {
@@ -96,142 +99,48 @@ describe("seedAuditHistory", () => {
     );
   });
 
-  test("makes the proposal of the test expectations the one that was raised by every audit", () => {
+  test("shows every state of a proposal, and one that came again after its fix", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
 
     expect(
-      new Set(
-        report()
-          .rows.filter(
-            (row) =>
-              row.title ===
-              "期待値を変えたテストを、レビューの必須の指摘にする",
-          )
-          .map((row) => row.workItemId),
-      ).size,
-    ).toBe(3);
-  });
-
-  test("accepts the proposal about the body of the pull request", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(proposalOf("PR の本文に、変更の理由を書かせる")?.treatment).toBe(
-      "accepted",
-    );
-  });
-
-  test.each([
-    "登録の前の確かめで、受け入れ条件を聞き返させる",
-    "設計の確認で、変更するファイルの一覧を先に読ませる",
-  ])("dismisses the proposal %s", (title) => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(proposalOf(title)?.treatment).toBe("dismissed");
-  });
-
-  test("accepts the proposal about the failed checks too", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(proposalOf("検証の失敗を、入力待ちの前に直させる")?.treatment).toBe(
-      "accepted",
-    );
-  });
-
-  test("leaves the proposal that was not decided undecided", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(
-      proposalOf("期待値を変えたテストを、レビューの必須の指摘にする")
-        ?.treatment,
-    ).toBe("open");
-  });
-
-  test("links no work item to the accepted proposal about the body of the pull request, so that its button shows", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(report().links.map((link) => link.proposalNumber)).not.toContain(
-      proposalOf("PR の本文に、変更の理由を書かせる")?.proposalNumber,
-    );
-  });
-
-  test("links a work item to the accepted proposals about the failed checks and the nearby code, so that their links show", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect<unknown>(
-      new Set(report().links.map((link) => link.proposalNumber)),
-    ).toEqual(
-      new Set([
-        proposalOf("検証の失敗を、入力待ちの前に直させる")?.proposalNumber,
-        proposalOf("実装の前に、近くのコードの書き方を読ませる")
-          ?.proposalNumber,
+      proposals().map(({ title, state, count, recurrences }) => [
+        title,
+        state,
+        count,
+        recurrences,
       ]),
-    );
+    ).toEqual([
+      ["期待値を変えたテストを、レビューの必須の指摘にする", "candidate", 3, 0],
+      ["PR の本文に、変更の理由を書かせる", "candidate", 3, 0],
+      ["検証の失敗を、入力待ちの前に直させる", "linked", 2, 2],
+      ["設計の確認で、変更するファイルの一覧を先に読ませる", "dismissed", 1, 0],
+      ["実装の前に、近くのコードの書き方を読ませる", "linked", 1, 0],
+      ["レビューの担当に、同じ種類の入力をまとめて試させる", "once", 1, 0],
+      ["登録の前の確かめで、受け入れ条件を聞き返させる", "dismissed", 1, 0],
+    ]);
   });
 
-  test("finishes the linked work items, so that they change no other list", () => {
+  test("finishes the tasks of the proposals, so that they change no other list", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
 
-    expect(new Set(report().links.map((link) => link.workItem.status))).toEqual(
-      new Set(["done"]),
-    );
+    expect(
+      proposals().flatMap(({ workItem }) => workItem?.status ?? []),
+    ).toEqual(["done", "done"]);
   });
 
-  function recurredTitles(): string[] {
-    const proposals = summarizeAuditProposals(report()).proposals;
-    return proposals
-      .filter((entry) => entry.recurrences > 0)
-      .map((e) => e.title);
-  }
-
-  test("makes only the proposal about the failed checks come again after its work item was done", () => {
+  test("writes the report of each audit, so that the page of a proposal reads the findings from it", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
-
-    expect(recurredTitles()).toEqual(["検証の失敗を、入力待ちの前に直させる"]);
-  });
-
-  test("makes the proposal about the nearby code a proposal that became a work item and did not come again", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-    const entry = summarizeAuditProposals(report()).proposals.find(
-      (found) => found.title === "実装の前に、近くのコードの書き方を読ませる",
-    );
-
-    expect([entry?.workItem?.status, entry?.recurrences]).toEqual(["done", 0]);
-  });
-
-  test("writes the report of each audit, so that the draft reads the findings from it", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-    const draft = createSqliteAuditProposalStore(db).source(
-      proposalOf("PR の本文に、変更の理由を書かせる")?.proposalNumber ?? 0,
-    );
-    const texts = createSqliteAuditProposalStore(db).findingTexts(
-      draft?.sightings.map(({ workItemId, findingIndex, severity }) => ({
-        workItemId,
-        findingIndex,
-        severity,
-      })) ?? [],
-    );
+    const store = createSqliteAuditProposalStore(db);
+    const source = store
+      .sources()
+      .find(({ title }) => title === "PR の本文に、変更の理由を書かせる");
+    const texts = store.findingTexts(source?.sightings ?? []);
 
     // 空の並びの `every` は true を返す。案や報告がなくなっても通らないように、件数も確かめる。
     expect(

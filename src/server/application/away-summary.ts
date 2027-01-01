@@ -91,7 +91,7 @@ export type AwayNotice =
     }
   | {
       readonly kind: "proposal";
-      /** 離席の間にできて、扱いが決まっていない提案の数。 */
+      /** 離席の間に、監査の提案から足したタスクの数。 */
       readonly count: number;
     }
   | {
@@ -546,11 +546,21 @@ export function createAwayReader(deps: {
           : rowsOf(item, candidate.at, names, current.problems);
       });
       const defects = attempt(
-        () => deps.history.defectItemCount(period.startedAt, end.endedAt),
+        () =>
+          deps.history.auditItemCount(
+            "audit_defect",
+            period.startedAt,
+            end.endedAt,
+          ),
         0,
       );
       const proposals = attempt(
-        () => deps.history.openProposalCount(period.startedAt, end.endedAt),
+        () =>
+          deps.history.auditItemCount(
+            "audit_proposal",
+            period.startedAt,
+            end.endedAt,
+          ),
         0,
       );
       const from = period.startTag;

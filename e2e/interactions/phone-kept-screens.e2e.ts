@@ -129,23 +129,28 @@ test("a change made on the phone is never followed by the old list", async ({
   page,
   browser,
 }) => {
+  const title = "デバイスで削除するタスク";
+  const added = await apiOf(factory.url)["work-items"].$post({
+    json: {
+      title,
+      description: "",
+      kind: "feature",
+      productId: null,
+      repository: null,
+    },
+  });
+  expect(added.status).toBe(201);
   const { phone, close } = await openRegisteredPhone(factory, page, browser);
   try {
-    await tabOf(phone, "提案").click();
-    const row = phone
-      .getByRole("region", { name: /重大/ })
-      .getByRole("link")
-      .first();
-    const name = (await row.innerText()).split("\n").join(" ");
+    const row = phone.getByRole("link", { name: title });
     await row.click();
-    await phone.getByRole("button", { name: "見送る" }).click();
-    await expect(titleOf(phone, "提案")).toBeVisible();
+    await expect(titleOf(phone, title)).toBeVisible();
+    await phone.getByRole("button", { name: "その他の操作" }).click();
+    await phone.getByRole("menuitem", { name: "削除" }).click();
+    await expect(titleOf(phone, "タスク")).toBeVisible();
 
     // 一覧に戻った描画で、もう消えている。待って消えるのを許すと、前の一覧が一瞬出ても通ってしまう。
-    expect(
-      await phone.getByRole("region", { name: /重大/ }).count(),
-      `${name} left the section`,
-    ).toBe(0);
+    expect(await row.count(), "the deleted row is not drawn again").toBe(0);
   } finally {
     await close();
   }

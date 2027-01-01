@@ -1,32 +1,7 @@
-import { eq } from "drizzle-orm";
-
 import type { AuditProposalLinkStore } from "@/server/application/ports/audit-proposal-link-store";
-import { isEntrusted } from "@/server/domain/audit-proposal";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import {
-  auditProposals,
-  auditProposalWorkItems,
-} from "@/server/infrastructure/db/schema";
-import { liveLinks } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import { auditProposalWorkItems } from "@/server/infrastructure/db/schema";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
-
-// 「対応する」の扱い。値は domain が決める(`AuditProposalTreatment`)。
-const ACCEPTED = "accepted";
-
-// drizzle の bun:sqlite のトランザクションの引数の型。
-type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
-
-// 案の扱いを「対応する」にする。その番号の案がなければ false。
-function accept(tx: Transaction, proposalNumber: number): boolean {
-  return (
-    tx
-      .update(auditProposals)
-      .set({ treatment: ACCEPTED })
-      .where(eq(auditProposals.number, proposalNumber))
-      .returning({ number: auditProposals.number })
-      .get() !== undefined
-  );
-}
 
 /**
  * SQLite に保存する `AuditProposalLinkStore` を作る。
@@ -41,18 +16,11 @@ export function createSqliteAuditProposalLinkStore(
   db: AppDatabase,
 ): AuditProposalLinkStore {
   return {
-    acceptWithWorkItem({ item, proposalNumber }) {
-      // 扱いを書く、結んだタスクを確かめる、タスクと結びを書く、を1つのトランザクションにする。
-      // 続けて送った「対応する」が、同時にタスクを足して、重ならないようにする。IMMEDIATE で始める理由は、`addLinkedWorkItem` と同じ。
-      return db.transaction(
+    addWorkItem({ item, proposalNumber }) {
+      // ない番号は、結びの外部キーが断り、タスクも残らない。IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
+      db.transaction(
         (tx) => {
-          if (!accept(tx, proposalNumber))
-            return { kind: "not_found" } as const;
-          const link = liveLinks(tx).find(
-            (live) => live.proposalNumber === proposalNumber,
-          );
-          if (isEntrusted(link)) return { kind: "already_linked" } as const;
-          const number = insertWorkItem(tx, item);
+          insertWorkItem(tx, item);
           tx.insert(auditProposalWorkItems)
             .values({
               workItemId: item.id,
@@ -60,27 +28,6 @@ export function createSqliteAuditProposalLinkStore(
               createdAt: item.createdAt,
             })
             .run();
-          return { kind: "created", number } as const;
-        },
-        { behavior: "immediate" },
-      );
-    },
-
-    addLinkedWorkItem({ item, images, proposalNumber }) {
-      // 案があると確かめてから書く。扱い、タスク、画像、結びは、1つのトランザクションで書き、結びのないタスクや、案のない結びを残さない。
-      // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
-      return db.transaction(
-        (tx) => {
-          if (!accept(tx, proposalNumber)) return false;
-          insertWorkItem(tx, item, images);
-          tx.insert(auditProposalWorkItems)
-            .values({
-              workItemId: item.id,
-              proposalNumber,
-              createdAt: item.createdAt,
-            })
-            .run();
-          return true;
         },
         { behavior: "immediate" },
       );

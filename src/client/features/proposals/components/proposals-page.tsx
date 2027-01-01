@@ -1,29 +1,49 @@
+import { Link } from "@tanstack/react-router";
+
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { ProposalSection } from "@/client/features/proposals/components/proposal-section";
-import { useListMemory } from "@/client/features/proposals/hooks/use-list-memory";
+import { useToggledSections } from "@/client/features/proposals/hooks/use-toggled-sections";
 import { PROPOSALS_SCREEN } from "@/client/features/proposals/lib/proposal-path";
 import { proposalListModel } from "@/client/features/proposals/lib/proposal-sections";
 import type { AuditProposal } from "@/shared/api-types";
 
+// 行き先がないので、候補がタスクにならないことの知らせ。
+function NoDestinationNote() {
+  return (
+    <p className="pb-3 text-note text-pretty text-muted-foreground">
+      <Phrases text="設定の「提案のタスクの行き先」を選ぶと、次の監査の後にタスクになります。" />{" "}
+      <Link
+        to="/settings/review"
+        className="rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        レビューの設定を開く
+      </Link>
+    </p>
+  );
+}
+
 /**
- * 提案の一覧。監査が挙げた案を、すべての期間について、決める順の区切りに分けて並べる。
+ * 提案の一覧。監査が挙げた案を、すべての期間について、状態ごとの区切りに分けて並べる。
  *
  * 何を並べるかは、`proposalListModel` が決める。ここは、決まったものを並べるだけである。
- * 決めるのは、詳細(`ProposalPage`)である。
+ * 人が決めることはない。繰り返し挙がった案は、ファクトリーがタスクにする。
  *
  * @param props.proposals すべての期間の案。サーバーが返した順。
  * @param props.enabled 設定の「マージした PR の監査」が入か。切のときの空の文を決める。
+ * @param props.hasDestination 設定の行き先が使えるか。使えなければ、候補に、行き先を選ぶよう知らせる。
  */
 export function ProposalsPage({
   proposals,
   enabled,
+  hasDestination,
 }: {
   proposals: readonly AuditProposal[];
   enabled: boolean;
+  hasDestination: boolean;
 }) {
   const { emptyText, sections } = proposalListModel({ proposals, enabled });
-  const { isOpen, toggle, arrivals } = useListMemory(sections);
+  const { isOpen, toggle } = useToggledSections();
   return (
     <Page title={PROPOSALS_SCREEN.title}>
       {emptyText !== undefined && (
@@ -37,8 +57,11 @@ export function ProposalsPage({
           section={section}
           open={isOpen(section)}
           onToggle={() => toggle(section.id)}
-          arrivals={arrivals}
-        />
+        >
+          {section.id === "candidate" && !hasDestination && (
+            <NoDestinationNote />
+          )}
+        </ProposalSection>
       ))}
     </Page>
   );

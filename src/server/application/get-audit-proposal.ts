@@ -20,22 +20,15 @@ export type GetAuditProposal = (
  * @returns 案の番号を受け取り、詳細を返す関数。案がないか、指摘が1件も残っていなければ undefined を返す。
  */
 export function createGetAuditProposal(deps: {
-  readonly proposals: Pick<
-    AuditProposalStore,
-    "source" | "findingTexts" | "link"
-  >;
+  readonly proposals: Pick<AuditProposalStore, "sources" | "findingTexts">;
 }): GetAuditProposal {
   return (number) => {
-    const source = deps.proposals.source(number);
+    const source = deps.proposals
+      .sources()
+      .find((proposal) => proposal.number === number);
     if (source === undefined) return undefined;
     const places = inReadingOrder(source.sightings);
-    const texts = deps.proposals.findingTexts(
-      places.map(({ workItemId, findingIndex, severity }) => ({
-        workItemId,
-        findingIndex,
-        severity,
-      })),
-    );
+    const texts = deps.proposals.findingTexts(places);
     return auditProposalDetail({
       source,
       findings: places.map((place, index) => {
@@ -45,7 +38,6 @@ export function createGetAuditProposal(deps: {
           text: text === undefined ? undefined : auditFindingProse(text),
         };
       }),
-      link: deps.proposals.link(number),
     });
   };
 }

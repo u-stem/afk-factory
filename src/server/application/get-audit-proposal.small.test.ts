@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
-import type {
-  AuditProposalLink,
-  AuditSightingPlace,
-} from "@/server/domain/audit-proposal";
+import type { AuditSightingPlace } from "@/server/domain/audit-proposal";
 
 const OLD = new Date("2026-12-01T00:00:00.000Z");
 const NEW = new Date("2026-12-03T00:00:00.000Z");
@@ -15,6 +12,7 @@ function place(overrides: Partial<AuditSightingPlace>): AuditSightingPlace {
     workItemId: "audit-a",
     workItemNumber: 41,
     pullRequest: null,
+    startedAt: OLD,
     findingIndex: 0,
     severity: "moderate",
     at: OLD,
@@ -22,26 +20,28 @@ function place(overrides: Partial<AuditSightingPlace>): AuditSightingPlace {
   };
 }
 
-const LINK: AuditProposalLink = {
-  proposalNumber: 3,
-  workItem: { id: "item-90", number: 90, status: "done", finishedAt: OLD },
-  seenAt: [OLD, NEW],
-};
+const DONE = {
+  id: "item-90",
+  number: 90,
+  status: "done",
+  finishedAt: OLD,
+  deleted: false,
+} as const;
 
 function setUp(sightings: readonly AuditSightingPlace[]) {
   const asked: Parameters<AuditProposalStore["findingTexts"]>[0][] = [];
   const get = createGetAuditProposal({
     proposals: {
-      source: (number) =>
-        number === 3
-          ? {
-              number: 3,
-              title: "題",
-              stage: "レビュー",
-              treatment: "open",
-              sightings,
-            }
-          : undefined,
+      sources: () => [
+        {
+          number: 3,
+          title: "題",
+          stage: "レビュー",
+          treatment: "open",
+          workItem: DONE,
+          sightings,
+        },
+      ],
       findingTexts: (refs) => {
         asked.push(refs);
         return refs.map((ref) =>
@@ -53,7 +53,6 @@ function setUp(sightings: readonly AuditSightingPlace[]) {
               },
         );
       },
-      link: () => LINK,
     },
   });
   return { get, asked };
@@ -76,10 +75,14 @@ describe("createGetAuditProposal", () => {
 
     get(3);
 
-    expect(asked).toEqual([
+    expect(
+      asked.map((refs) =>
+        refs.map(({ workItemId, findingIndex }) => [workItemId, findingIndex]),
+      ),
+    ).toEqual([
       [
-        { workItemId: "audit-b", findingIndex: 2, severity: "moderate" },
-        { workItemId: "audit-a", findingIndex: 1, severity: "moderate" },
+        ["audit-b", 2],
+        ["audit-a", 1],
       ],
     ]);
   });
@@ -98,8 +101,8 @@ describe("createGetAuditProposal", () => {
   });
 
   test("carries the linked item and how often the proposal came after it", () => {
-    expect(setUp([place({})]).get(3)).toEqual(
-      expect.objectContaining({ workItem: LINK.workItem, recurrences: 1 }),
+    expect(setUp([place({ startedAt: NEW })]).get(3)).toEqual(
+      expect.objectContaining({ workItem: DONE, recurrences: 1 }),
     );
   });
 });

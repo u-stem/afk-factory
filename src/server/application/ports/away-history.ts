@@ -1,6 +1,10 @@
 import type { AwayStatusChange } from "@/server/domain/away";
 import type { ScheduledCheckOutcome } from "@/server/domain/scheduled-check-round";
-import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
+import type {
+  WorkItemKind,
+  WorkItemSource,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
 
 /** 離席の要約の行に要る、タスクの値。 */
 export type AwayItem = {
@@ -50,11 +54,12 @@ export interface AwayHistory {
   /** 自動進行の設定の履歴の、最新の行の ID。行がなければ null。 */
   latestAutoRunChangeId(): number | null;
 
-  /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)提案の数。 */
-  openProposalCount(since: Date, until: Date): number;
-
-  /** `since` 以後 `until` 以前に、監査が見つけた不具合から足したタスクの数。削除の印を付けたタスクは含めない。 */
-  defectItemCount(since: Date, until: Date): number;
+  /** `since` 以後 `until` 以前に、監査の記録からファクトリーが足したタスクの数。`source` は、タスクの入口である。削除の印を付けたタスクは含めない。 */
+  auditItemCount(
+    source: Extract<WorkItemSource, "audit_defect" | "audit_proposal">,
+    since: Date,
+    until: Date,
+  ): number;
 
   /**
    * `since` 以後 `until` 以前に終えた、点検の結果。1つの予定につき1つで、順は決めない。

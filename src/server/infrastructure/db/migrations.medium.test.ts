@@ -2392,6 +2392,31 @@ describe("0190_backfill_ci_rerun_problem", () => {
   );
 });
 
+describe("0202_settle_accepted_proposals", () => {
+  const FILE = "0202_settle_accepted_proposals.sql";
+
+  test("opens the accepted proposals and leaves the others", () => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO audit_proposals (number, title, stage, treatment, created_at)
+       VALUES (1, 'a', 'レビュー', 'accepted', 1000), (2, 'b', 'レビュー', 'open', 1000),
+              (3, 'c', 'レビュー', 'dismissed', 1000)`,
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db
+        .query("SELECT number, treatment FROM audit_proposals ORDER BY number")
+        .values(),
+    ).toEqual([
+      [1, "open"],
+      [2, "open"],
+      [3, "dismissed"],
+    ]);
+  });
+});
+
 describe("0195_remake_sandboxes", () => {
   const FILE = "0195_remake_sandboxes.sql";
 

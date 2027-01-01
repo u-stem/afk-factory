@@ -58,11 +58,11 @@ describe("renderAuditProposals", () => {
     expect(render()[0]).not.toContain("読めなかった");
   });
 
-  test("lists a proposal on a row with its number, count, weight, stage, title, last time and treatment", () => {
+  test("lists a proposal on a row with its number, count, weight, stage, title, last time and state", () => {
     expect(render().slice(2)).toEqual([
-      "番号  回数  重さ  防げた段  題                                最後           扱い",
-      "  #3     3  中    レビュー  レビューに差分を渡す              12月3日 10:00  未決",
-      "  #5     1  重大  検証      テストの期待値を書き換えさせない  12月2日 10:00  対応する",
+      "番号  回数  重さ  防げた段  題                                最後           状態",
+      "  #3     3  中    レビュー  レビューに差分を渡す              12月3日 10:00  タスクの候補",
+      "  #5     1  重大  検証      テストの期待値を書き換えさせない  12月2日 10:00  タスクにした",
     ]);
   });
 
@@ -75,23 +75,23 @@ describe("renderAuditProposals", () => {
   });
 
   test("wraps the title under itself when the width is short", () => {
-    expect(render({ ...PLAIN, width: 78 }).slice(2)).toEqual([
-      "番号  回数  重さ  防げた段  題                         最後           扱い",
-      "  #3     3  中    レビュー  レビューに差分を渡す       12月3日 10:00  未決",
-      "  #5     1  重大  検証      テストの期待値を書き換え   12月2日 10:00  対応する",
+    expect(render({ ...PLAIN, width: 82 }).slice(2)).toEqual([
+      "番号  回数  重さ  防げた段  題                         最後           状態",
+      "  #3     3  中    レビュー  レビューに差分を渡す       12月3日 10:00  タスクの候補",
+      "  #5     1  重大  検証      テストの期待値を書き換え   12月2日 10:00  タスクにした",
       "                            させない",
     ]);
   });
 
-  test("folds the last time and the treatment under the title when the width is shorter", () => {
+  test("folds the last time and the state under the title when the width is shorter", () => {
     expect(render({ ...PLAIN, width: 50 }).slice(2)).toEqual([
       "番号  回数  重さ  防げた段  題",
-      "      最後           扱い",
+      "      最後           状態",
       "  #3     3  中    レビュー  レビューに差分を渡す",
-      "      12月3日 10:00  未決",
+      "      12月3日 10:00  タスクの候補",
       "  #5     1  重大  検証      テストの期待値を書き換",
       "                            えさせない",
-      "      12月2日 10:00  対応する",
+      "      12月2日 10:00  タスクにした",
     ]);
   });
 
@@ -100,18 +100,19 @@ describe("renderAuditProposals", () => {
   });
 
   test.each([
-    ["open", "! 未決"],
-    ["accepted", "› 対応する"],
-    ["dismissed", "- 見送る"],
+    ["candidate", "! タスクの候補"],
+    ["linked", "› タスクにした"],
+    ["once", "- 1回だけ"],
+    ["dismissed", "- 見送った"],
   ] as const)(
-    "puts a mark before the treatment %s on a terminal",
-    (treatment, text) => {
+    "puts a mark before the state %s on a terminal",
+    (state, text) => {
       const report = auditProposals();
       const [first] = report.proposals;
       const lines = renderAuditProposals(
         toSafe({
           ...report,
-          proposals: first === undefined ? [] : [{ ...first, treatment }],
+          proposals: first === undefined ? [] : [{ ...first, state }],
         }),
         { ...PLAIN, style: createStyle(false, true) },
       );
@@ -124,7 +125,7 @@ describe("renderAuditProposals", () => {
     const lines = render({ ...PLAIN, style: createStyle(true) });
 
     expect(lines[3]).toBe(
-      "  \u001b[2m#3\u001b[22m     3  中    \u001b[2mレビュー\u001b[22m  \u001b[1mレビューに差分を渡す\u001b[22m              \u001b[2m12月3日 10:00\u001b[22m  \u001b[33m!\u001b[39m 未決",
+      "  \u001b[2m#3\u001b[22m     3  中    \u001b[2mレビュー\u001b[22m  \u001b[1mレビューに差分を渡す\u001b[22m              \u001b[2m12月3日 10:00\u001b[22m  \u001b[33m!\u001b[39m タスクの候補",
     );
   });
 
@@ -172,10 +173,10 @@ describe("renderAuditProposals", () => {
 });
 
 describe("renderAuditProposalEvidence", () => {
-  test("names the proposal, then its stage, its treatment and its count", () => {
+  test("names the proposal, then its stage, its state and its count", () => {
     expect(evidence(0).slice(0, 2)).toEqual([
       "#3  レビューに差分を渡す",
-      "防げた段: レビュー　扱い: 未決　3回（12月1日 10:00 から 12月3日 10:00）",
+      "防げた段: レビュー　状態: タスクの候補　3回（12月1日 10:00 から 12月3日 10:00）",
     ]);
   });
 
@@ -202,23 +203,23 @@ describe("renderAuditProposalEvidence", () => {
   });
 
   test("leaves out the line of the work item when none was added", () => {
-    expect(evidence(0).join("\n")).not.toContain("タスク");
+    expect(evidence(0)[2]).toBe("");
   });
 
-  test("says the treatment that a person chose", () => {
-    expect(evidence(1)[1]).toContain("扱い: 対応する");
+  test("says that a proposal became a task", () => {
+    expect(evidence(1)[1]).toContain("状態: タスクにした");
   });
 
   test.each([
-    ["dismissed", "見送る"],
-    ["open", "未決"],
-  ] as const)("says %s as %s", (treatment, label) => {
+    ["dismissed", "見送った"],
+    ["once", "1回だけ"],
+  ] as const)("says %s as %s", (state, label) => {
     const proposal = auditProposals().proposals[0];
     if (proposal === undefined) throw new Error("no sample");
 
     expect(
-      renderAuditProposalEvidence(toSafe({ ...proposal, treatment }), PLAIN)[1],
-    ).toContain(`扱い: ${label}`);
+      renderAuditProposalEvidence(toSafe({ ...proposal, state }), PLAIN)[1],
+    ).toContain(`状態: ${label}`);
   });
 
   test("makes a title that has a line break one line", () => {

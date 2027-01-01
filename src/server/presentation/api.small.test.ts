@@ -466,7 +466,7 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
       number: 3,
       title: "Show the diff to the review",
       stage: "レビュー",
-      treatment: "open",
+      state: "candidate",
       count: 2,
       severity: "moderate",
       firstAt: new Date("2026-12-01T01:00:00.000Z"),
@@ -481,7 +481,7 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
           at: new Date("2026-12-03T01:00:00.000Z"),
         },
       ],
-      workItem: { id: "item-90", number: 90, status: "todo", finishedAt: null },
+      workItem: null,
       recurrences: 0,
     },
   ],
@@ -491,7 +491,7 @@ const AUDIT_PROPOSAL: AuditProposalDetail = {
   number: 3,
   title: "Show the diff to the review",
   stage: "レビュー",
-  treatment: "accepted",
+  state: "linked",
   count: 2,
   severity: "moderate",
   workItem: {
@@ -499,6 +499,7 @@ const AUDIT_PROPOSAL: AuditProposalDetail = {
     number: 90,
     status: "done",
     finishedAt: new Date("2026-12-02T01:00:00.000Z"),
+    deleted: false,
   },
   recurrences: 1,
   findings: [
@@ -509,6 +510,7 @@ const AUDIT_PROPOSAL: AuditProposalDetail = {
       severity: "moderate",
       at: new Date("2026-12-03T01:00:00.000Z"),
       text: { title: "The diff is missing", body: "Nobody read it." },
+      afterFix: true,
     },
     {
       workItemId: "audit-40",
@@ -517,6 +519,7 @@ const AUDIT_PROPOSAL: AuditProposalDetail = {
       severity: "minor",
       at: new Date("2026-12-01T01:00:00.000Z"),
       text: null,
+      afterFix: false,
     },
   ],
 };
@@ -819,11 +822,6 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
     getAuditProposal: () => AUDIT_PROPOSAL,
-    getAuditProposalDraft: () => ({
-      ok: true,
-      value: { title: "Show the diff to the review", description: "Body" },
-    }),
-    setAuditProposalTreatment: () => ({ ok: true, workItem: undefined }),
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -3166,73 +3164,6 @@ describe("POST /api/work-items", () => {
     await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
 
     expect(received.map((input) => input.pattern)).toEqual([undefined]);
-  });
-
-  test("passes the proposal that the body links the item to", async () => {
-    const received: AddInput[] = [];
-    const useCases = fakeUseCases({
-      addWorkItem: (input) => {
-        received.push(input);
-        return { ok: true, value: { id: ID } };
-      },
-    });
-
-    await send(
-      useCases,
-      "/api/work-items",
-      post(JSON.stringify({ ...VALID_BODY, auditProposal: 3 })),
-    );
-
-    expect(received.map((input) => input.auditProposal)).toEqual([3]);
-  });
-
-  test("passes no proposal when the body has none", async () => {
-    const received: AddInput[] = [];
-    const useCases = fakeUseCases({
-      addWorkItem: (input) => {
-        received.push(input);
-        return { ok: true, value: { id: ID } };
-      },
-    });
-
-    await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
-
-    expect(received.map((input) => input.auditProposal)).toEqual([undefined]);
-  });
-
-  test.each([
-    ["text", "3"],
-    ["a decimal", 1.5],
-    ["zero", 0],
-    ["a negative number", -1],
-  ])("rejects %s as the proposal", async (_case, auditProposal) => {
-    const result = await send(
-      fakeUseCases(),
-      "/api/work-items",
-      post(JSON.stringify({ ...VALID_BODY, auditProposal })),
-    );
-
-    expect(result.status).toBe(400);
-  });
-
-  test("returns the errors of a proposal that does not exist", async () => {
-    const useCases = fakeUseCases({
-      addWorkItem: () => ({
-        ok: false,
-        errors: [{ field: "auditProposal", code: "invalid_value" }],
-      }),
-    });
-
-    const result = await send(
-      useCases,
-      "/api/work-items",
-      post(JSON.stringify({ ...VALID_BODY, auditProposal: 9 })),
-    );
-
-    expect(result).toEqual({
-      status: 400,
-      body: { errors: [{ field: "auditProposal", code: "invalid_value" }] },
-    });
   });
 
   test("rejects a pattern that is not text", async () => {
@@ -12052,7 +11983,7 @@ describe("GET /api/audit-proposals", () => {
             number: 3,
             title: "Show the diff to the review",
             stage: "レビュー",
-            treatment: "open",
+            state: "candidate",
             count: 2,
             severity: "moderate",
             firstAt: "2026-12-01T01:00:00.000Z",
@@ -12067,7 +11998,7 @@ describe("GET /api/audit-proposals", () => {
                 at: "2026-12-03T01:00:00.000Z",
               },
             ],
-            workItem: { id: "item-90", number: 90, status: "todo" },
+            workItem: null,
             recurrences: 0,
           },
         ],
@@ -12123,7 +12054,7 @@ describe("GET /api/audit-proposals/:number", () => {
         number: 3,
         title: "Show the diff to the review",
         stage: "レビュー",
-        treatment: "accepted",
+        state: "linked",
         count: 2,
         severity: "moderate",
         workItem: {
@@ -12141,6 +12072,7 @@ describe("GET /api/audit-proposals/:number", () => {
             severity: "moderate",
             at: "2026-12-03T01:00:00.000Z",
             text: { title: "The diff is missing", body: "Nobody read it." },
+            afterFix: true,
           },
           {
             workItemId: "audit-40",
@@ -12149,6 +12081,7 @@ describe("GET /api/audit-proposals/:number", () => {
             severity: "minor",
             at: "2026-12-01T01:00:00.000Z",
             text: null,
+            afterFix: false,
           },
         ],
       },
@@ -12159,8 +12092,25 @@ describe("GET /api/audit-proposals/:number", () => {
     ["no item", null, null],
     [
       "an item that is not finished",
+      {
+        id: "item-90",
+        number: 90,
+        status: "todo",
+        finishedAt: null,
+        deleted: false,
+      },
       { id: "item-90", number: 90, status: "todo", finishedAt: null },
-      { id: "item-90", number: 90, status: "todo", finishedAt: null },
+    ],
+    [
+      "an item that was deleted",
+      {
+        id: "item-90",
+        number: 90,
+        status: "todo",
+        finishedAt: null,
+        deleted: true,
+      },
+      null,
     ],
   ] as const)(
     "returns a proposal with %s",
@@ -12201,203 +12151,6 @@ describe("GET /api/audit-proposals/:number", () => {
     const result = await send(fakeUseCases(), "/api/audit-proposals/03");
 
     expect(result.status).toBe(404);
-  });
-});
-
-describe("GET /api/audit-proposals/:number/draft", () => {
-  test("returns the title and the description of the draft", async () => {
-    const result = await send(fakeUseCases(), "/api/audit-proposals/3/draft");
-
-    expect(result).toEqual({
-      status: 200,
-      body: { title: "Show the diff to the review", description: "Body" },
-    });
-  });
-
-  test("passes the number to the use case", async () => {
-    const numbers: number[] = [];
-    const useCases = fakeUseCases({
-      getAuditProposalDraft: (number) => {
-        numbers.push(number);
-        return { ok: true, value: { title: "T", description: "D" } };
-      },
-    });
-
-    await send(useCases, "/api/audit-proposals/12/draft");
-
-    expect(numbers).toEqual([12]);
-  });
-
-  test("returns 404 for a proposal that does not exist", async () => {
-    const useCases = fakeUseCases({
-      getAuditProposalDraft: () => ({ ok: false, reason: "not_found" }),
-    });
-
-    const result = await send(useCases, "/api/audit-proposals/9/draft");
-
-    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
-  });
-
-  test("returns 404 for a number that is not a proposal number", async () => {
-    const result = await send(fakeUseCases(), "/api/audit-proposals/03/draft");
-
-    expect(result.status).toBe(404);
-  });
-});
-
-describe("PATCH /api/audit-proposals/:number", () => {
-  type SetInput = Parameters<ApiUseCases["setAuditProposalTreatment"]>;
-
-  test("returns 204 after a change", async () => {
-    const status = await statusOf(
-      fakeUseCases(),
-      "/api/audit-proposals/3",
-      patch(JSON.stringify({ treatment: "accepted" })),
-    );
-
-    expect(status).toBe(204);
-  });
-
-  test("passes the number and the treatment to the use case", async () => {
-    const calls: SetInput[] = [];
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: (...input) => {
-        calls.push(input);
-        return { ok: true, workItem: undefined };
-      },
-    });
-
-    await statusOf(
-      useCases,
-      "/api/audit-proposals/12",
-      patch(JSON.stringify({ treatment: "dismissed" })),
-    );
-
-    expect(calls).toEqual([[12, "dismissed", { source: "ui" }]]);
-  });
-
-  test("passes the entry cli when the body says so", async () => {
-    const calls: SetInput[] = [];
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: (...input) => {
-        calls.push(input);
-        return { ok: true, workItem: undefined };
-      },
-    });
-
-    await statusOf(
-      useCases,
-      "/api/audit-proposals/12",
-      patch(JSON.stringify({ treatment: "accepted", source: "cli" })),
-    );
-
-    expect(calls).toEqual([[12, "accepted", { source: "cli" }]]);
-  });
-
-  test("returns 200 with the made work item", async () => {
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: () => ({
-        ok: true,
-        workItem: { id: "item-94", number: 94 },
-      }),
-    });
-
-    const result = await send(
-      useCases,
-      "/api/audit-proposals/3",
-      patch(JSON.stringify({ treatment: "accepted" })),
-    );
-
-    expect(result).toEqual({
-      status: 200,
-      body: { workItem: { id: "item-94", number: 94 } },
-    });
-  });
-
-  test("returns 400 with the field errors when the made item breaks a rule", async () => {
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: () => ({
-        ok: false,
-        reason: "invalid",
-        errors: [{ field: "title", code: "required" }],
-      }),
-    });
-
-    const result = await send(
-      useCases,
-      "/api/audit-proposals/3",
-      patch(JSON.stringify({ treatment: "accepted" })),
-    );
-
-    expect(result).toEqual({
-      status: 400,
-      body: { errors: [{ field: "title", code: "required" }] },
-    });
-  });
-
-  test("returns 404 for a proposal that does not exist", async () => {
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: () => ({ ok: false, reason: "not_found" }),
-    });
-
-    const result = await send(
-      useCases,
-      "/api/audit-proposals/9",
-      patch(JSON.stringify({ treatment: "open" })),
-    );
-
-    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
-  });
-
-  test.each([
-    ["zero", "0"],
-    ["a leading zero", "03"],
-    ["a sign", "-3"],
-    ["a decimal", "1.5"],
-    ["letters", "abc"],
-    ["more digits than a number can hold exactly", "9007199254740993"],
-  ])("returns 404 for %s as the number", async (_case, number) => {
-    const status = await statusOf(
-      fakeUseCases(),
-      `/api/audit-proposals/${number}`,
-      patch(JSON.stringify({ treatment: "open" })),
-    );
-
-    expect(status).toBe(404);
-  });
-
-  test.each([
-    ["a word that is not a treatment", { treatment: "later" }],
-    ["no treatment", {}],
-    ["a number", { treatment: 1 }],
-    ["an extra field", { treatment: "open", title: "x" }],
-    ["the entry mcp", { treatment: "open", source: "mcp" }],
-  ])("returns 400 for %s", async (_case, body) => {
-    const result = await send(
-      fakeUseCases(),
-      "/api/audit-proposals/3",
-      patch(JSON.stringify(body)),
-    );
-
-    expect(result.status).toBe(400);
-  });
-
-  test("does not call the use case for a bad body", async () => {
-    const calls: SetInput[] = [];
-    const useCases = fakeUseCases({
-      setAuditProposalTreatment: (...input) => {
-        calls.push(input);
-        return { ok: true, workItem: undefined };
-      },
-    });
-
-    await statusOf(
-      useCases,
-      "/api/audit-proposals/3",
-      patch(JSON.stringify({ treatment: "later" })),
-    );
-
-    expect(calls).toEqual([]);
   });
 });
 

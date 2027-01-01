@@ -51,8 +51,7 @@ export type AwayNoticeData = {
   readonly title: string;
   readonly note: string | undefined;
   /** 行を押したときの行き先。 */
-  readonly target:
-    "none" | "settings" | "tasks" | "proposals" | "scheduled-checks";
+  readonly target: "none" | "settings" | "tasks" | "scheduled-checks";
 };
 
 // 状態ごとの、結果を読めないタスクが開くタブ。
@@ -200,9 +199,9 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
       return {
         key: "proposal",
         kind: "proposal",
-        title: `新しい提案が${notice.count}件あります`,
+        title: `監査の提案から、タスクを${notice.count}件追加しました`,
         note: undefined,
-        target: "proposals",
+        target: "tasks",
       };
     case "scheduled_checks": {
       const total = notice.counts.reduce((sum, { count }) => sum + count, 0);

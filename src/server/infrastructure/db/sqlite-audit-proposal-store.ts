@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import {
@@ -9,13 +9,20 @@ import {
   proposalTitleKey,
   readSeverity,
 } from "@/server/domain/audit-attribution";
-import {
-  type AuditProposalLink,
-  type AuditSightingPlace,
-  type AuditSightingRow,
-  isAuditProposalTreatment,
-  type KnownAuditProposal,
+import type {
+  AuditProposalFix,
+  AuditProposalSource,
+  AuditSightingPlace,
+  AuditSightingRow,
+  KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
+import {
+  type AuditProposalLinkedItem,
+  type AuditProposalTreatment,
+  isAfterFix,
+  isAuditProposalTreatment,
+  isDropped,
+} from "@/server/domain/audit-proposal-standing";
 import {
   isReviewAspect,
   type ReviewAspect,
@@ -38,11 +45,17 @@ const AUDIT_CLEAN = "audit_clean";
 const AUDIT_RECORDED = "audit_recorded";
 const REPORTED = "reported";
 
-// 中止の状態。値は domain が決める(`WorkItemStatus`)。
-const CANCELED = "canceled";
+// 見送った案の扱い。値は domain が決める。
+const DISMISSED: AuditProposalTreatment = "dismissed";
+
+// 完了の状態。値は domain が決める(`WorkItemStatus`)。
+const DONE = "done";
 
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+// 読むだけの相手。接続でも、トランザクションでもよい。
+type Reader = Pick<AppDatabase, "select">;
 
 // 新しい案の題に当たる案の番号を返す。扱いを問わず、題の鍵(`proposalTitleKey`)が同じ案があれば、その案に寄せ、なければ作る。
 // 見送った案に寄せても、扱いは見送りのままで、新しい案を作らない。見送った直し方が、案として何度も立ち上がらないため。
@@ -142,20 +155,20 @@ function checkedProposal(row: {
   return { stage, treatment };
 }
 
-// 結んだタスクが、生きている条件。削除の印がなく、中止でないこと。値は domain が決める(`WorkItemStatus`)。
-const LIVE_WORK_ITEM = and(
-  isNull(workItems.deletedAt),
-  ne(workItems.status, CANCELED),
-);
-
-// 接続か、トランザクション。読むだけの関数が受ける。
-type Source = Pick<AppDatabase, "select">;
+// 実行の行が持つ PR を、`owner/name#N` にする。実行が消えているか、PR を持たなければ null。
+function pullRequestOf(row: {
+  readonly repository: string | null;
+  readonly prNumber: number | null;
+}): string | null {
+  return row.repository === null || row.prNumber === null
+    ? null
+    : `${row.repository}#${row.prNumber}`;
+}
 
 // 案ごとの、案を挙げた監査ごとの時刻。古い順。期間で絞らず、すべての記録から読む。同じ監査の2件は、1つにする。
-// `known()` の回数と最後の時刻も、完了の後に挙がった回数(`liveLinks`)も、この関数だけから得る。2つが食い違わないため。
-function sightingTimes(source: Source): ReadonlyMap<number, readonly Date[]> {
+function sightingTimes(db: AppDatabase): ReadonlyMap<number, readonly Date[]> {
   const times = new Map<number, Date[]>();
-  const rows = source
+  const rows = db
     .select({
       number: auditProposalSightings.proposalNumber,
       at: sql<number>`max(${auditProposalSightings.createdAt})`.as("at"),
@@ -207,27 +220,20 @@ function proposalAspects(db: AppDatabase): ReadonlyMap<number, ReviewAspect> {
   return aspects;
 }
 
-/**
- * 案ごとに、結んだ、生きているタスクのうち、いちばん新しく結んだ1件を返す。
- *
- * 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
- *
- * @param source 接続か、トランザクション。
- */
-export function liveLinks(source: Source): readonly AuditProposalLink[] {
-  const newest = new Map<number, AuditProposalLink>();
-  const seen = sightingTimes(source);
-  const rows = source
+// 案ごとの、いちばん新しく結んだタスク。中止か削除のタスクも返す。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
+function newestItems(db: Reader): ReadonlyMap<number, AuditProposalLinkedItem> {
+  const newest = new Map<number, AuditProposalLinkedItem>();
+  const rows = db
     .select({
       proposalNumber: auditProposalWorkItems.proposalNumber,
       id: workItems.id,
       number: workItems.number,
       status: workItems.status,
       finishedAt: workItems.finishedAt,
+      deletedAt: workItems.deletedAt,
     })
     .from(auditProposalWorkItems)
     .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
-    .where(LIVE_WORK_ITEM)
     .orderBy(desc(auditProposalWorkItems.createdAt), desc(workItems.number))
     .all();
   for (const row of rows) {
@@ -239,17 +245,109 @@ export function liveLinks(source: Source): readonly AuditProposalLink[] {
       );
     }
     newest.set(row.proposalNumber, {
-      proposalNumber: row.proposalNumber,
-      workItem: {
-        id: row.id,
-        number: row.number,
-        status,
-        finishedAt: row.finishedAt,
-      },
-      seenAt: seen.get(row.proposalNumber) ?? [],
+      id: row.id,
+      number: row.number,
+      status,
+      finishedAt: row.finishedAt,
+      deleted: row.deletedAt !== null,
     });
   }
-  return [...newest.values()];
+  return newest;
+}
+
+// 案ごとの、案を挙げた指摘。期間で絞らず、すべての記録から読む。監査のタスクと、見直した PR も引く。
+function sightingPlaces(
+  db: Reader,
+): ReadonlyMap<number, readonly AuditSightingPlace[]> {
+  const places = new Map<number, AuditSightingPlace[]>();
+  const rows = db
+    .select({
+      proposalNumber: auditProposalSightings.proposalNumber,
+      workItemId: auditProposalSightings.workItemId,
+      workItemNumber: workItems.number,
+      repository: runs.repository,
+      prNumber: runs.prNumber,
+      startedAt: runs.startedAt,
+      findingIndex: auditProposalSightings.findingIndex,
+      severity: auditProposalSightings.severity,
+      at: auditProposalSightings.createdAt,
+    })
+    .from(auditProposalSightings)
+    .innerJoin(workItems, eq(workItems.id, auditProposalSightings.workItemId))
+    .leftJoin(audits, eq(audits.workItemId, auditProposalSightings.workItemId))
+    .leftJoin(runs, eq(runs.id, audits.runId))
+    .orderBy(
+      asc(auditProposalSightings.createdAt),
+      asc(auditProposalSightings.workItemId),
+      asc(auditProposalSightings.findingIndex),
+    )
+    .all();
+  for (const row of rows) {
+    const { severity } = row;
+    if (!isAuditSeverity(severity)) {
+      throw new Error(
+        `Invalid audit sighting row ${row.workItemId}: severity invalid_value`,
+      );
+    }
+    const place: AuditSightingPlace = {
+      workItemId: row.workItemId,
+      workItemNumber: row.workItemNumber,
+      pullRequest: pullRequestOf(row),
+      startedAt: row.startedAt,
+      findingIndex: row.findingIndex,
+      severity,
+      at: row.at,
+    };
+    const same = places.get(row.proposalNumber);
+    if (same === undefined) places.set(row.proposalNumber, [place]);
+    else same.push(place);
+  }
+  return places;
+}
+
+/**
+ * 完全に消すタスクの、提案との結びを消す。消えるタスクから決めていた案の状態が変わらないよう、先に結果を案の側へ写す。
+ * タスクを消すのと同じトランザクションの中で、実行を消す前に呼ぶ。見直した作業の始まりを、実行から読むためである。
+ *
+ * 案の状態は、いちばん新しく結んだタスクから決まるので、写すのも、そのタスクが消えるときだけである。
+ * 人がやめたタスクなら、案を見送りにする。写さないと、案がまたタスクになる。
+ * 完了したタスクなら、直す前に始めた作業の記録を消す。残すと、直した分まで数えて、案がまたタスクになる。
+ *
+ * @param tx タスクを消すトランザクション。
+ * @param itemIds 完全に消すタスクの ID。
+ */
+export function settleProposalsOfItems(
+  tx: Transaction,
+  itemIds: readonly string[],
+): void {
+  const leaving = new Set(itemIds);
+  const places = sightingPlaces(tx);
+  for (const [number, item] of newestItems(tx)) {
+    if (!leaving.has(item.id)) continue;
+    if (isDropped(item)) {
+      tx.update(auditProposals)
+        .set({ treatment: DISMISSED })
+        .where(eq(auditProposals.number, number))
+        .run();
+      continue;
+    }
+    const settled = (places.get(number) ?? []).filter(
+      (place) => !isAfterFix(item, place),
+    );
+    for (const { workItemId, findingIndex } of settled) {
+      tx.delete(auditProposalSightings)
+        .where(
+          and(
+            eq(auditProposalSightings.workItemId, workItemId),
+            eq(auditProposalSightings.findingIndex, findingIndex),
+          ),
+        )
+        .run();
+    }
+  }
+  tx.delete(auditProposalWorkItems)
+    .where(inArray(auditProposalWorkItems.workItemId, [...itemIds]))
+    .run();
 }
 
 /**
@@ -316,9 +414,6 @@ export function createSqliteAuditProposalStore(
       const rows = db
         .select({
           proposalNumber: auditProposalSightings.proposalNumber,
-          title: auditProposals.title,
-          stage: auditProposals.stage,
-          treatment: auditProposals.treatment,
           workItemId: auditProposalSightings.workItemId,
           workItemNumber: workItems.number,
           repository: runs.repository,
@@ -328,10 +423,6 @@ export function createSqliteAuditProposalStore(
           at: auditProposalSightings.createdAt,
         })
         .from(auditProposalSightings)
-        .innerJoin(
-          auditProposals,
-          eq(auditProposals.number, auditProposalSightings.proposalNumber),
-        )
         .innerJoin(
           workItems,
           eq(workItems.id, auditProposalSightings.workItemId),
@@ -362,18 +453,9 @@ export function createSqliteAuditProposalStore(
           }
           return {
             proposalNumber: row.proposalNumber,
-            title: row.title,
-            ...checkedProposal({
-              number: row.proposalNumber,
-              stage: row.stage,
-              treatment: row.treatment,
-            }),
             workItemId: row.workItemId,
             workItemNumber: row.workItemNumber,
-            pullRequest:
-              row.repository === null || row.prNumber === null
-                ? null
-                : `${row.repository}#${row.prNumber}`,
+            pullRequest: pullRequestOf(row),
             severity,
             fixTarget,
             at: row.at,
@@ -387,74 +469,71 @@ export function createSqliteAuditProposalStore(
           unreadable: counted.reduce((sum, row) => sum + row.unreadable, 0),
         },
         rows,
-        links: liveLinks(db),
       };
     },
 
-    link(number) {
-      return liveLinks(db).find((link) => link.proposalNumber === number);
-    },
-
-    source(number) {
-      const proposal = db
+    sources() {
+      const items = newestItems(db);
+      const places = sightingPlaces(db);
+      return db
         .select()
         .from(auditProposals)
-        .where(eq(auditProposals.number, number))
-        .get();
-      if (proposal === undefined) return undefined;
-      // `read` と同じ結合で、監査のタスクと見直した PR を引く。
-      const sightings = db
+        .orderBy(asc(auditProposals.number))
+        .all()
+        .map((row): AuditProposalSource => ({
+          number: row.number,
+          title: row.title,
+          ...checkedProposal(row),
+          workItem: items.get(row.number) ?? null,
+          sightings: places.get(row.number) ?? [],
+        }));
+    },
+
+    fixes(number) {
+      // PR を持つ最新の実行の PR が、直した PR である。
+      const pullRequests = db
         .select({
-          workItemId: auditProposalSightings.workItemId,
-          workItemNumber: workItems.number,
+          workItemId: runs.workItemId,
           repository: runs.repository,
           prNumber: runs.prNumber,
-          findingIndex: auditProposalSightings.findingIndex,
-          severity: auditProposalSightings.severity,
-          at: auditProposalSightings.createdAt,
         })
-        .from(auditProposalSightings)
+        .from(runs)
+        .innerJoin(
+          auditProposalWorkItems,
+          eq(auditProposalWorkItems.workItemId, runs.workItemId),
+        )
+        .where(
+          and(
+            eq(auditProposalWorkItems.proposalNumber, number),
+            isNotNull(runs.prNumber),
+          ),
+        )
+        .orderBy(asc(runs.startedAt), asc(runs.attempt))
+        .all();
+      const newest = new Map(
+        pullRequests.map(
+          (row) => [row.workItemId, pullRequestOf(row)] as const,
+        ),
+      );
+      return db
+        .select({ id: workItems.id, number: workItems.number })
+        .from(auditProposalWorkItems)
         .innerJoin(
           workItems,
-          eq(workItems.id, auditProposalSightings.workItemId),
+          eq(workItems.id, auditProposalWorkItems.workItemId),
         )
-        .leftJoin(
-          audits,
-          eq(audits.workItemId, auditProposalSightings.workItemId),
+        .where(
+          and(
+            eq(auditProposalWorkItems.proposalNumber, number),
+            eq(workItems.status, DONE),
+          ),
         )
-        .leftJoin(runs, eq(runs.id, audits.runId))
-        .where(eq(auditProposalSightings.proposalNumber, number))
-        .orderBy(
-          asc(auditProposalSightings.createdAt),
-          asc(auditProposalSightings.workItemId),
-          asc(auditProposalSightings.findingIndex),
-        )
+        .orderBy(desc(auditProposalWorkItems.createdAt), desc(workItems.number))
         .all()
-        .map((row): AuditSightingPlace => {
-          const { severity } = row;
-          if (!isAuditSeverity(severity)) {
-            throw new Error(
-              `Invalid audit sighting row ${row.workItemId}: severity invalid_value`,
-            );
-          }
-          return {
-            workItemId: row.workItemId,
-            workItemNumber: row.workItemNumber,
-            pullRequest:
-              row.repository === null || row.prNumber === null
-                ? null
-                : `${row.repository}#${row.prNumber}`,
-            findingIndex: row.findingIndex,
-            severity,
-            at: row.at,
-          };
-        });
-      return {
-        number: proposal.number,
-        title: proposal.title,
-        ...checkedProposal(proposal),
-        sightings,
-      };
+        .map((row): AuditProposalFix => ({
+          workItemNumber: row.number,
+          pullRequest: newest.get(row.id) ?? null,
+        }));
     },
 
     findingTexts(refs) {
@@ -487,21 +566,6 @@ export function createSqliteAuditProposalStore(
         }
         return { title: finding.title, body: finding.body };
       });
-    },
-
-    setTreatment({ number, treatment }) {
-      const current = db
-        .select({ treatment: auditProposals.treatment })
-        .from(auditProposals)
-        .where(eq(auditProposals.number, number))
-        .get();
-      if (current === undefined) return false;
-      if (current.treatment === treatment) return true;
-      db.update(auditProposals)
-        .set({ treatment })
-        .where(eq(auditProposals.number, number))
-        .run();
-      return true;
     },
   };
 }

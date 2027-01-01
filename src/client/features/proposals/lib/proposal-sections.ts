@@ -1,7 +1,12 @@
 import { proposalPath } from "@/client/features/proposals/lib/proposal-path";
-import type { AuditProposal, AuditSeverity } from "@/shared/api-types";
+import type {
+  AuditProposal,
+  AuditProposalState,
+  AuditSeverity,
+} from "@/shared/api-types";
 import {
   AUDIT_OFF_TEXT,
+  AUDIT_PROPOSAL_STATE_LABELS,
   AUDIT_SEVERITY_LABELS,
   NO_AUDIT_PROPOSALS_TEXT,
   recurrencesText,
@@ -9,63 +14,17 @@ import {
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-/**
- * 案を置く区切りの並び。画面の上から下の順である。
- *
- * - `critical`: 重さが「重大」の案。1回挙がっただけでも、畳まずに見せる
- * - `again`: 案から足したタスクが完了した後に、また挙がった案
- * - `repeated`: 2つ以上の監査が挙げた案
- * - `once`: 1つの監査だけが挙げた案
- * - `linked`: タスクにして、その後は挙がっていない案
- * - `dismissed`: 見送った案
- */
-const PROPOSAL_SECTIONS = [
-  "critical",
-  "again",
-  "repeated",
-  "once",
-  "linked",
-  "dismissed",
-] as const;
-
-/** 案を置く区切り。 */
-export type ProposalSectionId = (typeof PROPOSAL_SECTIONS)[number];
-
-/** 区切りの見出し。詳細の、題の上のラベルにも使う。 */
-export const PROPOSAL_SECTION_LABELS = {
-  critical: "重大",
-  again: "修正後に繰り返し",
-  repeated: "繰り返し",
-  once: "1回だけ",
-  linked: "タスクにした",
-  dismissed: "見送った",
-} as const satisfies Record<ProposalSectionId, string>;
-
-// 初めは見出しだけを出す区切り。決めることがないか、急いで決めなくてよい案である。
-const FOLDED: ReadonlySet<ProposalSectionId> = new Set([
-  "once",
-  "linked",
-  "dismissed",
-]);
-
-/** 区切りを決めるのに読む、案の項目。一覧の案も、詳細の案も持つ。 */
-type SectionFacts = Pick<
-  AuditProposal,
-  "treatment" | "recurrences" | "count" | "severity"
-> & { readonly workItem: object | null };
-
-/**
- * 案を置く区切りを決める。
- *
- * @param proposal サーバーが返した案。
- */
-export function sectionOf(proposal: SectionFacts): ProposalSectionId {
-  if (proposal.treatment === "dismissed") return "dismissed";
-  if (proposal.workItem !== null && proposal.recurrences === 0) return "linked";
-  if (proposal.severity === "critical") return "critical";
-  if (proposal.recurrences > 0) return "again";
-  return proposal.count > 1 ? "repeated" : "once";
-}
+// 案の状態ごとの区切り。画面の上から下の順である。`startsOpen` は、初めから行を出すか。
+// 初めに見出しだけを出すのは、まだ何も起きていない案と、直さない案である。
+const SECTIONS = [
+  { id: "candidate", startsOpen: true },
+  { id: "linked", startsOpen: true },
+  { id: "once", startsOpen: false },
+  { id: "dismissed", startsOpen: false },
+] as const satisfies readonly {
+  readonly id: AuditProposalState;
+  readonly startsOpen: boolean;
+}[];
 
 /**
  * 重さの文字。
@@ -95,53 +54,55 @@ export type ProposalRowView = {
   /** 行が開く詳細のパス。行を見分けるのにも使う。 */
   readonly path: string;
   readonly title: string;
-  /** 行の左に出す回数。修正後に繰り返した案は修正後の回数、ほかは案を挙げた監査の数である。 */
+  /** 案を挙げた監査の数。 */
   readonly count: number;
   /** 行の右に添える文字。いつもと同じなら undefined。 */
   readonly note: string | undefined;
+  /** 控えめに描くか。直し終えて、また挙がっていない案と、直さない案である。 */
+  readonly quiet: boolean;
 };
 
-// 行の右に添える文字。多くの案は「軽微」なので、軽微は言わない。見出しが言うことは、もう一度言わない。
-function noteOf(
-  proposal: AuditProposal,
-  section: ProposalSectionId,
-): string | undefined {
-  if (section === "linked" && proposal.workItem !== null) {
-    const { number, status } = proposal.workItem;
-    return `${workItemRef(number)} ${STATUS_LABELS[status]}`;
+// 行の右に添える文字。結んだタスクがあれば、そのタスクと、直した後にまた挙がった回数を言う。
+// なければ、重さを言う。多くの案は「軽微」なので、軽微は言わない。
+function noteOf({
+  workItem,
+  recurrences,
+  severity,
+}: AuditProposal): string | undefined {
+  if (workItem !== null) {
+    const item = `${workItemRef(workItem.number)} ${STATUS_LABELS[workItem.status]}`;
+    return recurrences > 0 ? `${recurrencesText(recurrences)} · ${item}` : item;
   }
-  if (section === "critical") {
-    return proposal.recurrences > 0
-      ? recurrencesText(proposal.recurrences)
-      : undefined;
-  }
-  return proposal.severity === "minor"
-    ? undefined
-    : severityText(proposal.severity);
+  return severity === "minor" ? undefined : severityText(severity);
 }
 
-function toRow(
-  proposal: AuditProposal,
-  section: ProposalSectionId,
-): ProposalRowView {
+// 直し終えて、また挙がっていない案か。結んだタスクが読めないのは、完了した後に削除したときだけである。
+function isSettled({ state, workItem, recurrences }: AuditProposal): boolean {
+  return (
+    state === "linked" &&
+    recurrences === 0 &&
+    (workItem === null || workItem.status === "done")
+  );
+}
+
+function toRow(proposal: AuditProposal): ProposalRowView {
+  const { number, title, count, state } = proposal;
   return {
-    number: proposal.number,
-    path: proposalPath(proposal.number),
-    title: proposal.title,
-    count: countOf(proposal, section),
-    note: noteOf(proposal, section),
+    number,
+    path: proposalPath(number),
+    title,
+    count,
+    note: noteOf(proposal),
+    quiet: state === "dismissed" || isSettled(proposal),
   };
-}
-
-function countOf(proposal: AuditProposal, section: ProposalSectionId): number {
-  return section === "again" ? proposal.recurrences : proposal.count;
 }
 
 /** 一覧の区切り1つ。 */
 export type ProposalSectionView = {
-  readonly id: ProposalSectionId;
-  /** 初めは見出しだけを出すか。 */
-  readonly folds: boolean;
+  readonly id: AuditProposalState;
+  readonly label: string;
+  /** 初めから行を出すか。 */
+  readonly startsOpen: boolean;
   readonly rows: readonly ProposalRowView[];
 };
 
@@ -156,7 +117,7 @@ export type ProposalListModel = {
 /**
  * 提案の一覧を組み立てる。
  *
- * 案は、行に出す回数の多い順に並べる。同じ回数なら、サーバーが返した順(最後に挙がった日の新しい順)を保つ。
+ * 案は、挙がった回数の多い順に並べる。同じ回数なら、サーバーが返した順(最後に挙がった日の新しい順)を保つ。
  * 案がなければ、設定の「マージした PR の監査」が切のときは、切であることを伝える。切る前の監査の案が残っていれば、案を並べる。
  *
  * @param input `proposals` は、サーバーが返した、すべての期間の案。`enabled` は、設定の「マージした PR の監査」が入か。
@@ -174,13 +135,14 @@ export function proposalListModel(input: {
   }
   return {
     emptyText: undefined,
-    sections: PROPOSAL_SECTIONS.map((id) => ({
+    sections: SECTIONS.map(({ id, startsOpen }) => ({
       id,
-      folds: FOLDED.has(id),
+      label: AUDIT_PROPOSAL_STATE_LABELS[id],
+      startsOpen,
       rows: proposals
-        .filter((proposal) => sectionOf(proposal) === id)
-        .toSorted((a, b) => countOf(b, id) - countOf(a, id))
-        .map((proposal) => toRow(proposal, id)),
+        .filter(({ state }) => state === id)
+        .toSorted((a, b) => b.count - a.count)
+        .map(toRow),
     })).filter(({ rows }) => rows.length > 0),
   };
 }

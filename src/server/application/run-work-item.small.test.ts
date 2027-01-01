@@ -1243,6 +1243,7 @@ function setUp(options: Options = {}) {
     log: () => {},
     auditProposals: { known: () => [], numbers: () => new Set<number>() },
     makeDefectItems: () => ({ items: [], left: 0 }),
+    addProposalItems: () => {},
     onItemsAdded: () => {},
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);

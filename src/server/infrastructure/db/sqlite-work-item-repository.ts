@@ -58,7 +58,6 @@ import {
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
-  auditProposalWorkItems,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -109,7 +108,10 @@ import {
   workItemSplits,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { recordAuditSightings } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import {
+  recordAuditSightings,
+  settleProposalsOfItems,
+} from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import {
   hasOpenRevision,
@@ -938,6 +940,8 @@ export function createSqliteWorkItemRepository(
             .all()
             .map(({ id }) => id);
           if (expiredIds.length === 0) return 0;
+          // 提案から足したタスクの結びは、タスクを指すので、先に消す。監査が見直した作業の始まりを読むので、実行よりも先に呼ぶ。
+          settleProposalsOfItems(tx, expiredIds);
           // 実行の行は消えるので、片付けに要る値をここで予定に写す。
           // 一時停止のままの実行の worktree とブランチも、ここで片付ける予定にする。
           const purgedRuns = tx
@@ -1202,10 +1206,6 @@ export function createSqliteWorkItemRepository(
           // 再発防止の元になった失敗の行は、タスクを指すので、タスクより先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
-            .run();
-          // 提案から足したタスクの結びも、タスクを指すので、先に消す。案は消さない。
-          tx.delete(auditProposalWorkItems)
-            .where(inArray(auditProposalWorkItems.workItemId, expiredIds))
             .run();
           // 監査の指摘が提案に当たった記録も、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalSightings)

@@ -46,7 +46,6 @@ import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
-import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
@@ -121,7 +120,6 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
-import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
@@ -156,7 +154,6 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
@@ -478,7 +475,6 @@ beforeEach(() => {
   const addWorkItem = createAddWorkItem({
     repository,
     products: productRepository,
-    links: createSqliteAuditProposalLinkStore(db),
     ...ports,
   });
   api = createApi({
@@ -829,20 +825,6 @@ beforeEach(() => {
     }),
     getAuditProposal: createGetAuditProposal({
       proposals: createSqliteAuditProposalStore(db),
-    }),
-    getAuditProposalDraft: createGetAuditProposalDraft({
-      proposals: createSqliteAuditProposalStore(db),
-    }),
-    setAuditProposalTreatment: createSetAuditProposalTreatment({
-      proposals: createSqliteAuditProposalStore(db),
-      links: createSqliteAuditProposalLinkStore(db),
-      draft: createGetAuditProposalDraft({
-        proposals: createSqliteAuditProposalStore(db),
-      }),
-      settings: settingsRepository,
-      products: productRepository,
-      clock: systemClock,
-      idGenerator: uuidV7IdGenerator,
     }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),
@@ -5626,14 +5608,6 @@ function raiseProposal() {
   });
 }
 
-function setTreatment(number: string, body: unknown) {
-  return api.request(`/api/audit-proposals/${number}`, {
-    method: "PATCH",
-    headers: { ...HEADERS, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
 describe("assembled audit proposals API", () => {
   test("returns no audit and no proposal for an empty database", async () => {
     expect(await get("/api/audit-proposals")).toEqual({
@@ -5652,7 +5626,7 @@ describe("assembled audit proposals API", () => {
           number: 1,
           title: "Run the tests in the check",
           stage: "検証",
-          treatment: "open",
+          state: "candidate",
           count: 1,
           severity: "critical",
           firstAt: "2026-12-04T00:00:00.000Z",
@@ -5674,313 +5648,13 @@ describe("assembled audit proposals API", () => {
     });
   });
 
-  test("returns the draft of a work item, with the finding read from the report of the audit", async () => {
+  test("returns one proposal with the findings that raised it", async () => {
     raiseProposal();
-    const runs = createSqliteRunRepository(db);
-    runs.add({
-      extensionRepository: null,
-      extensionSha: null,
-      id: "audit-run-1",
-      workItemId: "audit-1",
-      attempt: 1,
-      repository: "acme/web",
-      branch: "audit/1",
-      startedAt: new Date("2026-12-04T00:00:00.000Z"),
-    });
-    runs.update("audit-run-1", {
-      report: {
-        overview: null,
-        conclusion: "Found.",
-        confidence: null,
-        confidenceReason: null,
-        findings: [
-          {
-            title: "【重大】The check skips the tests",
-            body: "The check never runs them.",
-            references: [],
-          },
-        ],
-        scope: [],
-        unverified: [],
-        nextSteps: [],
-        unstructured: false,
-        truncated: false,
-      },
-    });
 
-    expect(await get("/api/audit-proposals/1/draft")).toMatchObject({
+    expect(await get("/api/audit-proposals/1")).toMatchObject({
       title: "Run the tests in the check",
-      description: expect.stringContaining(
-        "> 【重大】The check skips the tests\n>\n> The check never runs them.",
-      ),
-    });
-  });
-
-  test("answers 404 for the draft of a proposal that does not exist", async () => {
-    expect(
-      (await api.request("/api/audit-proposals/7/draft", { headers: HEADERS }))
-        .status,
-    ).toBe(404);
-  });
-
-  test("links an item that is added from a proposal, and shows it in the list", async () => {
-    raiseProposal();
-
-    const added = await post({
-      title: "Run the tests in the check",
-      kind: "chore",
-      auditProposal: 1,
-    });
-    const { id } = z.object({ id: z.uuid() }).parse(await added.json());
-
-    expect(
-      z
-        .object({
-          proposals: z.array(z.object({ workItem: z.unknown() })),
-        })
-        .parse(await get("/api/audit-proposals")).proposals[0]?.workItem,
-    ).toEqual({ id, number: 2, status: "todo" });
-  });
-
-  // 案を挙げた時刻(2026-12-04)の前後に、タスクを完了にして、再発を読む。
-  async function recurrencesAfterDoneAt(finishedAt: string): Promise<unknown> {
-    raiseProposal();
-    await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
-    db.run(
-      sql`UPDATE work_items SET status = 'done', finished_at = ${Date.parse(finishedAt)} WHERE number = 2`,
-    );
-    return z
-      .object({ proposals: z.array(z.object({ recurrences: z.unknown() })) })
-      .parse(await get("/api/audit-proposals")).proposals[0]?.recurrences;
-  }
-
-  test("counts the audits that raised a proposal after its item was done", async () => {
-    expect(await recurrencesAfterDoneAt("2026-12-01T00:00:00.000Z")).toBe(1);
-  });
-
-  test("counts none when the item was done after the last time the proposal was raised", async () => {
-    expect(await recurrencesAfterDoneAt("2026-12-10T00:00:00.000Z")).toBe(0);
-  });
-
-  test("accepts a proposal that an item was added from", async () => {
-    raiseProposal();
-
-    await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
-
-    expect(
-      z
-        .object({ proposals: z.array(z.object({ treatment: z.string() })) })
-        .parse(await get("/api/audit-proposals")).proposals,
-    ).toEqual([{ treatment: "accepted" }]);
-  });
-
-  test("rejects an item that names a proposal that does not exist, and adds nothing", async () => {
-    raiseProposal();
-
-    const rejected = await post({
-      title: "Fix it",
-      kind: "chore",
-      auditProposal: 9,
-    });
-
-    expect([rejected.status, await rejected.json()]).toEqual([
-      400,
-      { errors: [{ field: "auditProposal", code: "invalid_value" }] },
-    ]);
-  });
-
-  test("keeps the work items as they were when an item names a proposal that does not exist", async () => {
-    raiseProposal();
-    await post({ title: "Fix it", kind: "chore", auditProposal: 9 });
-
-    expect(db.values(sql`SELECT count(*) FROM work_items`)).toEqual([[1]]);
-  });
-
-  test("changes the treatment of a proposal and reads it back", async () => {
-    raiseProposal();
-
-    await setTreatment("1", { treatment: "accepted" });
-
-    expect(
-      z
-        .object({
-          proposals: z.array(
-            z.object({
-              treatment: z.string(),
-            }),
-          ),
-        })
-        .parse(await get("/api/audit-proposals")).proposals,
-    ).toEqual([{ treatment: "accepted" }]);
-  });
-
-  describe("when the destination of the audit items is set", () => {
-    // 生きているプロダクトと、その作業するリポジトリを、行き先にする。
-    async function setDestination(): Promise<string> {
-      const productId = await addProduct("ブログ");
-      await addRepository(productId, "acme/blog-web");
-      await send("PATCH", "/api/factory/settings", {
-        auditItemDestination: { productId, repository: "acme/blog-web" },
-      });
-      return productId;
-    }
-
-    test("answers 200 with the made work item when it accepts a proposal", async () => {
-      raiseProposal();
-      await setDestination();
-
-      const response = await setTreatment("1", { treatment: "accepted" });
-
-      expect([response.status, await response.json()]).toEqual([
-        200,
-        { workItem: { id: expect.any(String), number: 2 } },
-      ]);
-    });
-
-    test("makes a chore in the destination, linked to the proposal", async () => {
-      raiseProposal();
-      const productId = await setDestination();
-
-      await setTreatment("1", { treatment: "accepted" });
-
-      expect(
-        db.values(
-          sql`SELECT w.kind, w.status, w.source, w.product_id, w.repository, w.title FROM work_items w JOIN audit_proposal_work_items l ON l.work_item_id = w.id WHERE l.proposal_number = 1`,
-        ),
-      ).toEqual([
-        [
-          "chore",
-          "todo",
-          "ui",
-          productId,
-          "acme/blog-web",
-          "Run the tests in the check",
-        ],
-      ]);
-    });
-
-    test("sets the treatment of the proposal in the same request", async () => {
-      raiseProposal();
-      await setDestination();
-
-      await setTreatment("1", { treatment: "accepted" });
-
-      expect(
-        db.values(sql`SELECT treatment FROM audit_proposals WHERE number = 1`),
-      ).toEqual([["accepted"]]);
-    });
-
-    test("shows the made item as the link of the proposal", async () => {
-      raiseProposal();
-      await setDestination();
-      const response = await setTreatment("1", { treatment: "accepted" });
-      const { workItem } = z
-        .object({ workItem: z.object({ id: z.string(), number: z.number() }) })
-        .parse(await response.json());
-
-      expect(
-        z
-          .object({ proposals: z.array(z.object({ workItem: z.unknown() })) })
-          .parse(await get("/api/audit-proposals")).proposals[0]?.workItem,
-      ).toEqual({ ...workItem, status: "todo" });
-    });
-
-    test("takes the source cli from the body", async () => {
-      raiseProposal();
-      await setDestination();
-
-      await setTreatment("1", { treatment: "accepted", source: "cli" });
-
-      expect(
-        db.values(sql`SELECT source FROM work_items WHERE number = 2`),
-      ).toEqual([["cli"]]);
-    });
-
-    test("makes no second item when the proposal is accepted again after it was reopened", async () => {
-      raiseProposal();
-      await setDestination();
-      await setTreatment("1", { treatment: "accepted" });
-      await setTreatment("1", { treatment: "open" });
-
-      const again = await setTreatment("1", { treatment: "accepted" });
-
-      expect([
-        again.status,
-        db.values(sql`SELECT count(*) FROM work_items`),
-      ]).toEqual([204, [[2]]]);
-    });
-
-    test("makes a new item when the linked item was canceled and the proposal is accepted again", async () => {
-      raiseProposal();
-      await setDestination();
-      await setTreatment("1", { treatment: "accepted" });
-      db.run(sql`UPDATE work_items SET status = 'canceled' WHERE number = 2`);
-      await setTreatment("1", { treatment: "open" });
-
-      const again = await setTreatment("1", { treatment: "accepted" });
-
-      expect(again.status).toBe(200);
-    });
-
-    test("keeps the item when the treatment is changed away from accepted", async () => {
-      raiseProposal();
-      await setDestination();
-      await setTreatment("1", { treatment: "accepted" });
-
-      await setTreatment("1", { treatment: "dismissed" });
-
-      expect(
-        db.values(
-          sql`SELECT status, deleted_at FROM work_items WHERE number = 2`,
-        ),
-      ).toEqual([["todo", null]]);
-    });
-
-    test("makes no item when the treatment is dismissed", async () => {
-      raiseProposal();
-      await setDestination();
-
-      const response = await setTreatment("1", { treatment: "dismissed" });
-
-      expect([
-        response.status,
-        db.values(sql`SELECT count(*) FROM work_items`),
-      ]).toEqual([204, [[1]]]);
-    });
-
-    test("makes no item and still sets the treatment when the product was deleted after the setting", async () => {
-      raiseProposal();
-      const productId = await setDestination();
-      await send("DELETE", `/api/products/${productId}`, undefined);
-
-      const response = await setTreatment("1", { treatment: "accepted" });
-
-      expect([
-        response.status,
-        db.values(sql`SELECT count(*) FROM work_items`),
-      ]).toEqual([204, [[1]]]);
-    });
-
-    test("makes an item again after the deleted product is restored", async () => {
-      raiseProposal();
-      const productId = await setDestination();
-      await send("DELETE", `/api/products/${productId}`, undefined);
-      await send("POST", `/api/products/${productId}/restore`, {});
-
-      const response = await setTreatment("1", { treatment: "accepted" });
-
-      expect(response.status).toBe(200);
-    });
-
-    test("answers 404 and makes no item for a proposal that does not exist", async () => {
-      await setDestination();
-
-      const response = await setTreatment("7", { treatment: "accepted" });
-
-      expect([
-        response.status,
-        db.values(sql`SELECT count(*) FROM work_items`),
-      ]).toEqual([404, [[0]]]);
+      state: "candidate",
+      findings: [{ workItemId: "audit-1", text: null, afterFix: false }],
     });
   });
 
@@ -5995,18 +5669,11 @@ describe("assembled audit proposals API", () => {
     ]);
   });
 
-  test("answers 204 when it changes the treatment", async () => {
-    raiseProposal();
-
-    expect((await setTreatment("1", { treatment: "dismissed" })).status).toBe(
-      204,
-    );
-  });
-
   test("answers 404 for a proposal that does not exist", async () => {
-    expect((await setTreatment("7", { treatment: "dismissed" })).status).toBe(
-      404,
-    );
+    expect(
+      (await api.request("/api/audit-proposals/7", { headers: HEADERS }))
+        .status,
+    ).toBe(404);
   });
 });
 

@@ -2,13 +2,26 @@ import type {
   AuditProposalDetail,
   AuditProposalReport,
 } from "@/server/domain/audit-proposal";
+import type { AuditProposalLinkedItem } from "@/server/domain/audit-proposal-standing";
+
+// 結んだタスク。削除したタスクは、画面で開けないので、ないものとして返す。
+function linkedItem(workItem: AuditProposalLinkedItem | null) {
+  return workItem === null || workItem.deleted
+    ? null
+    : {
+        id: workItem.id,
+        number: workItem.number,
+        status: workItem.status,
+        finishedAt: workItem.finishedAt?.toISOString() ?? null,
+      };
+}
 
 /**
  * 監査の提案の一覧を、画面の API の応答の形にする。
  *
  * 時刻は ISO の文字列にする。案の題は、監査のエージェントが書いた文である。
- * `workItem` は、案に結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。
- * `recurrences` は、そのタスクが完了した後に、案が挙がった回数。画面と `afktory audits` が、同じ値を読む。
+ * `state` は、案の状態(`AUDIT_PROPOSAL_STATES`)。`workItem` は、いちばん新しく結んだタスク。なければ null。
+ * `recurrences` は、そのタスクが完了した後に始めた作業で、案が挙がった回数。画面と `afktory audits` が、同じ値を読む。
  *
  * @param report ユースケースの答え。
  */
@@ -19,7 +32,7 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
       number: proposal.number,
       title: proposal.title,
       stage: proposal.stage,
-      treatment: proposal.treatment,
+      state: proposal.state,
       count: proposal.count,
       severity: proposal.severity,
       firstAt: proposal.firstAt.toISOString(),
@@ -32,14 +45,7 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
         fixTarget: line.fixTarget,
         at: line.at.toISOString(),
       })),
-      workItem:
-        proposal.workItem === null
-          ? null
-          : {
-              id: proposal.workItem.id,
-              number: proposal.workItem.number,
-              status: proposal.workItem.status,
-            },
+      workItem: linkedItem(proposal.workItem),
       recurrences: proposal.recurrences,
     })),
   };
@@ -58,18 +64,10 @@ export function toAuditProposalResponse(proposal: AuditProposalDetail) {
     number: proposal.number,
     title: proposal.title,
     stage: proposal.stage,
-    treatment: proposal.treatment,
+    state: proposal.state,
     count: proposal.count,
     severity: proposal.severity,
-    workItem:
-      proposal.workItem === null
-        ? null
-        : {
-            id: proposal.workItem.id,
-            number: proposal.workItem.number,
-            status: proposal.workItem.status,
-            finishedAt: proposal.workItem.finishedAt?.toISOString() ?? null,
-          },
+    workItem: linkedItem(proposal.workItem),
     recurrences: proposal.recurrences,
     findings: proposal.findings.map((finding) => ({
       workItemId: finding.workItemId,
@@ -78,6 +76,7 @@ export function toAuditProposalResponse(proposal: AuditProposalDetail) {
       severity: finding.severity,
       at: finding.at.toISOString(),
       text: finding.text,
+      afterFix: finding.afterFix,
     })),
   };
 }

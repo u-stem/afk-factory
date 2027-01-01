@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
-  auditProposals,
   products,
   repositories,
   runs,
@@ -299,39 +298,17 @@ describe("the history of the auto-run", () => {
   });
 });
 
-describe("openProposalCount", () => {
-  function addProposal(treatment: string, minutes: number) {
-    db.insert(auditProposals)
-      .values({
-        title: `Proposal ${minutes} ${treatment}`,
-        stage: "design",
-        treatment,
-        createdAt: at(minutes),
-      })
-      .run();
-  }
-
-  test("counts the open proposals made in the period", () => {
-    addProposal("open", 5);
-    addProposal("open", 50);
-    addProposal("accepted", 6);
-    addProposal("open", 500);
-
-    expect(history().openProposalCount(at(0), at(60))).toBe(2);
-  });
-
-  test("counts 0 when there is none", () => {
-    expect(history().openProposalCount(at(0), at(60))).toBe(0);
-  });
-});
-
-describe("defectItemCount", () => {
-  test("counts the tasks made in the period from the defects of the audits", () => {
+describe("auditItemCount", () => {
+  test.each([
+    ["audit_defect", 2],
+    ["audit_proposal", 1],
+  ] as const)("counts the tasks of %s made in the period", (source, count) => {
     for (const [id, source, minutes, deletedAt] of [
       ["early", "audit_defect", 5, null],
       ["late", "audit_defect", 50, null],
       ["after", "audit_defect", 500, null],
       ["deleted", "audit_defect", 7, at(8)],
+      ["proposal", "audit_proposal", 20, null],
       ["by-hand", "ui", 6, null],
     ] as const) {
       createSqliteWorkItemRepository(db).add({
@@ -349,7 +326,7 @@ describe("defectItemCount", () => {
       db.update(workItems).set({ deletedAt }).where(eq(workItems.id, id)).run();
     }
 
-    expect(history().defectItemCount(at(0), at(60))).toBe(2);
+    expect(history().auditItemCount(source, at(0), at(60))).toBe(count);
   });
 });
 

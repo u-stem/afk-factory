@@ -28,13 +28,11 @@ type DialogProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   description: ReactNode;
-  showsDescription?: boolean;
   lifecycle: ReturnType<typeof useWorkItemDialogLifecycle>;
   inputs: WorkItemInputs;
   controls: WorkItemDialogControls;
   emptied?: number;
   images?: { readonly attached: AttachedImages; readonly dragging: boolean };
-  losesInput: boolean;
   onSave: () => void;
 };
 
@@ -51,7 +49,6 @@ type Layout = Pick<
 // スマホの幅。題と説明を枠なしで書き、ほかの欄は、キーボードのすぐ上の札から選ぶ。
 function usePhoneLayout({
   open,
-  showsDescription = false,
   inputs,
   controls,
   emptied = 0,
@@ -62,7 +59,7 @@ function usePhoneLayout({
   const composer = useComposer(`${session}-${emptied}`);
   return {
     composer: {
-      showsDescription,
+      showsDescription: false,
       actions: (
         <ComposerActions
           controls={controls}
@@ -103,7 +100,6 @@ function usePhoneLayout({
 
 // ほかの幅。1枚の紙のように書く窓にし、ほかの欄は、紙の下の札から選ぶ。
 function usePaperLayout({
-  showsDescription = false,
   lifecycle: { tabs },
   inputs,
   controls,
@@ -125,7 +121,7 @@ function usePaperLayout({
   }
   return {
     paper: {
-      showsDescription,
+      showsDescription: false,
       fitsContent: height.fitsContent,
       actions: (
         <DescriptionSwitch
@@ -174,23 +170,13 @@ function usePaperLayout({
  * スマホの幅では、画面いっぱいに広げ、札からは、下から出る面を開く。ほかの幅では、窓にして、札の隣にメニューを開く。
  * どちらも同じ入力を受けるので、開いたまま幅が変わっても、書いた内容は残る。
  *
- * @param description 見出しの下の文。
- * @param showsDescription その文を見せるか。書く人が知らないこと(元にした提案など)を言うときに見せ、ほかでは、読み上げだけに残す。
+ * @param description ダイアログの説明。読み上げだけが使い、画面には出さない。
  * @param emptied 開いたまま、入力を空に戻した回数。
  * @param images 付けている画像と、ファイルを運んでいる途中か。画像を付けられないダイアログでは省く。
- * @param losesInput 閉じると消える書きかけがあるか(`FormDialog`)。
  * @param onSave 保存する関数。
  */
 export function WorkItemDialog(props: DialogProps) {
-  const {
-    open,
-    onOpenChange,
-    title,
-    description,
-    lifecycle,
-    losesInput,
-    onSave,
-  } = props;
+  const { open, onOpenChange, title, description, lifecycle, onSave } = props;
   const { tabs, dialogProps } = lifecycle;
   const onPhone = usePhoneWidth();
   const id = useId();
@@ -223,7 +209,7 @@ export function WorkItemDialog(props: DialogProps) {
         title={title}
         description={description}
         {...dialogProps}
-        losesInput={losesInput}
+        losesInput={false}
         onSubmit={onSave}
         onKeyDown={onKeyDown}
         {...layout}

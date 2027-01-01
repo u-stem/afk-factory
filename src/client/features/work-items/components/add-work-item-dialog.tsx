@@ -3,29 +3,17 @@ import { useLayoutEffect, useState } from "react";
 import type { RepositorySetup } from "@/client/features/work-items/api/work-items-api";
 import { WorkItemDialog } from "@/client/features/work-items/components/work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
-import {
-  type AddOrigin,
-  useAddWorkItemForm,
-} from "@/client/features/work-items/hooks/use-add-work-item-form";
+import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useFileIntake } from "@/client/features/work-items/hooks/use-file-intake";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
-import { seededDescription } from "@/client/features/work-items/lib/add-form";
 import { factoryChoicePending } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
-import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
-import type { Destination } from "@/client/lib/audit-item-destination";
 import {
   finishDescription,
   usesTemplate,
   withTemplate,
 } from "@/shared/description-template";
-
-type DialogProps = {
-  products: readonly ProductOption[];
-  pageProductId: string | undefined;
-  setups: readonly RepositorySetup[] | null;
-};
 
 /**
  * タスクを追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
@@ -40,76 +28,29 @@ type DialogProps = {
  * 一覧そのものが読めていない(null)ときは、種別を絞らず、録画の欄も出さない。
  * ダイアログは案内で、種別の可否はサーバーが着手のときに決める。
  */
-export function AddWorkItemDialog(props: DialogProps) {
-  return (
-    <AddDialog
-      {...props}
-      dialog={useAddWorkItemDialog()}
-      origin={{ kind: "draft" }}
-    />
-  );
-}
-
-/**
- * 用意した入力から開く、タスクを追加するダイアログ。提案の詳細の「タスクにする」が開く。
- *
- * 通常のダイアログと同じ入力欄と保存の動きで、次が違う。
- * - 開くたびに、用意した入力(`AddSeed`)から始める
- * - 種別を、選べるなら「改善」にする。使える設定の行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始め、なければ選ばない
- * - どの選びも、人が選び直せる
- * - 入力と画像はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
- * - 「破棄」と「続けて追加」は置かない。閉じれば入力は捨てられ、追加したら閉じる
- * - 保存すると、足したタスクを、案に結ぶ
- * - 閉じ終えたとき、開く前の押した要素がもうなければ、開いた画面が決めた先(`AddSeed.returnFocus`)へフォーカスを移す
- */
-export function SeededAddWorkItemDialog({
-  destination,
-  ...props
-}: DialogProps & {
-  /** 使える設定の行き先(`liveDestination`)。なければ undefined。 */
-  destination: Destination | undefined;
-}) {
-  const dialog = useSeededAddDialog();
-  return (
-    <AddDialog
-      {...props}
-      dialog={dialog}
-      origin={{ kind: "seed", seed: dialog.seed, destination }}
-    />
-  );
-}
-
-// 通常のダイアログと、用意した入力から開くダイアログが、共有する本体。違いは、開閉の状態(`dialog`)と、入力の出どころ(`origin`)だけである。
-function AddDialog({
+export function AddWorkItemDialog({
   products,
   pageProductId,
   setups,
-  dialog,
-  origin,
-}: DialogProps & {
-  dialog: ReturnType<typeof useAddWorkItemDialog>;
-  origin: AddOrigin;
+}: {
+  products: readonly ProductOption[];
+  pageProductId: string | undefined;
+  setups: readonly RepositorySetup[] | null;
 }) {
-  const { open, setOpen, discardFocusReturn, focusRequests } = dialog;
-  const seeded = origin.kind === "seed";
-  // 用意した入力から開いたときは、押した要素がもうなければ(タスクにした案の詳細から、一覧へ戻ったときなど)、開いた画面が決めた先へ移す。
-  const restoreFocus = () =>
-    seeded
-      ? dialog.restoreFocusOr(origin.seed?.returnFocus)
-      : dialog.restoreFocus();
+  const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
+    useAddWorkItemDialog();
   const form = useAddWorkItemForm(
     open,
     () => setOpen(false),
     products,
     pageProductId,
     setups,
-    origin,
   );
   const { values, errors, notice, elements, focusTitle } = form;
   const dragging = useFileIntake(open, form.attached.attach);
   // 開いたまま「タスクを追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
-  // 「続けて追加」。覚えずに、開くたびにオフから始める。用意した入力から開いたときは、置かず、いつもオフである。
+  // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);
   const lifecycle = useWorkItemDialogLifecycle({
     open,
@@ -128,14 +69,8 @@ function AddDialog({
       open={open}
       onOpenChange={setOpen}
       title="タスクを追加"
-      description={
-        origin.kind === "seed" && origin.seed !== undefined
-          ? seededDescription(origin.seed.auditProposal)
-          : "質問されなくても進められるように書きます。"
-      }
-      showsDescription={seeded}
+      description="質問されなくても進められるように書きます。"
       lifecycle={lifecycle}
-      losesInput={form.losesInput}
       onSave={() => {
         void form.save(continuous);
       }}
@@ -144,16 +79,14 @@ function AddDialog({
       controls={{
         save: { label: "追加", saving: form.saving, pending: form.pending },
         discard: {
-          visible: !seeded && !form.blank,
+          visible: !form.blank,
           onDiscard: () => {
             // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
             form.discard();
             setOpen(false);
           },
         },
-        keepAdding: seeded
-          ? undefined
-          : { checked: continuous, onChange: setContinuous },
+        keepAdding: { checked: continuous, onChange: setContinuous },
         insertHeadings: usesTemplate(values.description)
           ? undefined
           : () =>

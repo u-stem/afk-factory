@@ -296,13 +296,12 @@ export function flowLines(
 ): string[] {
   const { first, width, paint } = options;
   const rest = options.rest ?? " ".repeat(displayWidth(first));
+  // どの行も同じ幅で折るので、頭に置く字の広いほうを引く。
+  const head = Math.max(displayWidth(first), displayWidth(rest));
   const pieces =
     width === undefined
       ? [text]
-      : wrapKeepingWords(
-          text,
-          Math.min(width, READING_WIDTH) - displayWidth(first),
-        );
+      : wrapKeepingWords(text, Math.min(width, READING_WIDTH) - head);
   return pieces.map(
     (piece, index) =>
       `${index === 0 ? first : rest}${paint === undefined || piece === "" ? piece : paint(piece)}`,

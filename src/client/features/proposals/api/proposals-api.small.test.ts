@@ -2,9 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import {
   fetchProposal,
-  fetchProposalDraft,
   fetchProposals,
-  updateAuditTreatment,
 } from "@/client/features/proposals/api/proposals-api";
 import { RequestFailure } from "@/client/lib/request-failure";
 
@@ -74,105 +72,5 @@ describe("fetchProposal", () => {
     stubFetch(answerOf(500));
 
     expect(await rejectionOf(fetchProposal(3))).toBeInstanceOf(RequestFailure);
-  });
-});
-
-describe("updateAuditTreatment", () => {
-  test.each<[number, unknown]>([
-    [204, { ok: true, workItem: undefined }],
-    [400, { ok: false, reason: "server" }],
-    [404, { ok: false, reason: "not_found" }],
-    [500, { ok: false, reason: "server" }],
-  ])("answers %d with %j", async (status, expected) => {
-    stubFetch(answerOf(status));
-
-    expect<unknown>(await updateAuditTreatment(3, "accepted")).toEqual(
-      expected,
-    );
-  });
-
-  test("returns the made work item of a 200", async () => {
-    stubFetch(answerOf(200, { workItem: { id: "item-94", number: 94 } }));
-
-    expect<unknown>(await updateAuditTreatment(3, "accepted")).toEqual({
-      ok: true,
-      workItem: { id: "item-94", number: 94 },
-    });
-  });
-
-  test("turns a failed request into network", async () => {
-    stubFetch("network");
-
-    expect<unknown>(await updateAuditTreatment(3, "accepted")).toEqual({
-      ok: false,
-      reason: "network",
-    });
-  });
-});
-
-describe("fetchProposalDraft", () => {
-  test("returns the title and the description of a 200", async () => {
-    stubFetch(answerOf(200, { title: "題", description: "本文" }));
-
-    expect<unknown>(await fetchProposalDraft(3)).toEqual({
-      ok: true,
-      title: "題",
-      description: "本文",
-    });
-  });
-
-  test("asks for the draft of the proposal", async () => {
-    const urls: string[] = [];
-    spyOn(globalThis, "fetch").mockImplementation(
-      Object.assign(
-        async (input: Request | string | URL): Promise<Response> => {
-          urls.push(input instanceof Request ? input.url : String(input));
-          return answerOf(404);
-        },
-        { preconnect: globalThis.fetch.preconnect },
-      ),
-    );
-
-    await fetchProposalDraft(3);
-
-    expect(
-      urls.map((url) => new URL(url, "http://localhost").pathname),
-    ).toEqual(["/api/audit-proposals/3/draft"]);
-  });
-
-  test("answers not_found for a 404", async () => {
-    stubFetch(answerOf(404));
-
-    expect<unknown>(await fetchProposalDraft(3)).toEqual({
-      ok: false,
-      reason: "not_found",
-    });
-  });
-
-  test("answers server for another status", async () => {
-    stubFetch(answerOf(500));
-
-    expect<unknown>(await fetchProposalDraft(3)).toEqual({
-      ok: false,
-      reason: "server",
-    });
-  });
-
-  test("answers server for a body that is not JSON", async () => {
-    stubFetch(answerOf(200, "<html></html>"));
-
-    expect<unknown>(await fetchProposalDraft(3)).toEqual({
-      ok: false,
-      reason: "server",
-    });
-  });
-
-  test("turns a failed request into network", async () => {
-    stubFetch("network");
-
-    expect<unknown>(await fetchProposalDraft(3)).toEqual({
-      ok: false,
-      reason: "network",
-    });
   });
 });

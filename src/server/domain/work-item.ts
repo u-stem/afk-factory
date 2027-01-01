@@ -75,6 +75,7 @@ export const WORK_ITEM_STATUSES = [
  * - `improvement`: 再発防止。同じ失敗が繰り返されたときに、ファクトリーが保留のタスクとして足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しのタスクも含む(`model-review.ts`)
  * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査のタスクとして足した(`merged-audit.ts`)
  * - `audit_defect`: 監査が見つけた不具合。監査の報告から、直すタスクとして、ファクトリーが足した(`make-defect-items.ts`)
+ * - `audit_proposal`: 繰り返し挙がった監査の提案。ファクトリーを直すタスクとして、ファクトリーが足した(`add-proposal-items.ts`)
  * - `scheduled_check`: 点検。人が認めたコマンドが見つけた問題を、ファクトリーが足した(`scheduled-check-item.ts`)
  */
 export const WORK_ITEM_SOURCES = [
@@ -87,6 +88,7 @@ export const WORK_ITEM_SOURCES = [
   "improvement",
   "audit",
   "audit_defect",
+  "audit_proposal",
   "scheduled_check",
 ] as const;
 
@@ -141,7 +143,7 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
 /**
  * ファクトリーが、着手の前にパターンを選ぶタスクの入口。
  *
- * タスクの文を外から受け取る入口である。点検のタスクも、頼みはリポジトリの登録から、出力はコマンドから受け取る。監査が見つけた不具合のタスクは、監査のエージェントの文から作る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
+ * タスクの文を外から受け取る入口である。点検のタスクも、頼みはリポジトリの登録から、出力はコマンドから受け取る。監査が見つけた不具合と、監査の提案のタスクは、監査のエージェントの文から作る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
  * レビューのタスク(`github_pull_request`)と、ファクトリーが決まった文で足すタスク(`improvement`、`audit`)は、含まない。
  */
 export const ROUTED_SOURCES = [
@@ -150,6 +152,7 @@ export const ROUTED_SOURCES = [
   "cli",
   "github_issue",
   "audit_defect",
+  "audit_proposal",
   "scheduled_check",
 ] as const satisfies readonly WorkItemSource[];
 

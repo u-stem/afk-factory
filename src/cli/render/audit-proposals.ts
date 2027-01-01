@@ -4,14 +4,11 @@ import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
 import { formatTable, markedCell } from "@/cli/table";
-import type {
-  AuditProposals,
-  AuditProposalTreatment,
-} from "@/shared/api-types";
+import type { AuditProposals, AuditProposalState } from "@/shared/api-types";
 import {
   AUDIT_COUNT_LABELS,
+  AUDIT_PROPOSAL_STATE_LABELS,
   AUDIT_SEVERITY_LABELS,
-  AUDIT_TREATMENT_LABELS,
   noAuditProposalsText,
   recurrencesText,
 } from "@/shared/audit-proposal-text";
@@ -19,10 +16,11 @@ import { formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-// 扱いの印。未決は、あなたの決めが要るので `!`、対応すると決めたものは、進める途中なので `›`、見送ったものは `-` である。
-const TREATMENT_MARKS: Record<AuditProposalTreatment, MarkKind> = {
-  open: "attention",
-  accepted: "running",
+// 状態の印。タスクの候補は、行き先を選ぶまで進まないので `!`、タスクにしたものは、進める途中なので `›`、ほかは `-` である。
+const STATE_MARKS: Record<AuditProposalState, MarkKind> = {
+  candidate: "attention",
+  linked: "running",
+  once: "idle",
   dismissed: "idle",
 };
 
@@ -44,8 +42,8 @@ function auditsLine(report: Report): string {
  *
  * 1行が1つの案で、回数の多い順、同じなら最後が新しい順に並ぶ。重さは、案を挙げた指摘のうち、いちばん重いものである。
  * 先頭に、期間の監査の数を1行で添える。
- * 端末では、扱いの頭に印を付け、題を太字にする。番号と防げた段と最後は薄くする。
- * 幅が足りなければ、題を折る。それでも足りなければ、最後と扱いを、行の下の1行に移す。
+ * 端末では、状態の頭に印を付け、題を太字にする。番号と防げた段と最後は薄くする。
+ * 幅が足りなければ、題を折る。それでも足りなければ、最後と状態を、行の下の1行に移す。
  *
  * @param report 提案の一覧。
  * @param env 端末の状態。
@@ -58,7 +56,7 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
       noAuditProposalsText(report.audits.total),
     ];
   }
-  const header = ["番号", "回数", "重さ", "防げた段", "題", "最後", "扱い"];
+  const header = ["番号", "回数", "重さ", "防げた段", "題", "最後", "状態"];
   const table = formatTable(
     [
       { cells: header.map((text) => ({ text, paint: env.style.dim })) },
@@ -79,8 +77,8 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
           },
           markedCell(
             env.style,
-            TREATMENT_MARKS[proposal.treatment],
-            AUDIT_TREATMENT_LABELS[proposal.treatment],
+            STATE_MARKS[proposal.state],
+            AUDIT_PROPOSAL_STATE_LABELS[proposal.state],
           ),
         ],
       })),
@@ -104,9 +102,9 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
 /**
  * 1つの提案の、根拠の一覧にする。
  *
- * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
- * 案から足したタスクが、生きていれば、見出しの次の行に、番号と状態を書く。
- * そのタスクが完了した後に案が再発していれば、同じ行の終わりに「修正後に2回」のように書く。
+ * 案の題と、防げた段、状態、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
+ * 案から足したタスクがあれば、見出しの次の行に、番号と状態を書く。
+ * そのタスクが完了した後に始めた作業で、案がまた挙がっていれば、同じ行の終わりに「修正後に2回」のように書く。
  * 監査の番号とタスクの番号は、`afktory show` に渡せる。
  *
  * @param proposal 提案。
@@ -129,7 +127,7 @@ export function renderAuditProposalEvidence(
       paint: env.style.bold,
     }),
     ...line(
-      `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
+      `防げた段: ${proposal.stage}　状態: ${AUDIT_PROPOSAL_STATE_LABELS[proposal.state]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
     ),
     ...(proposal.workItem === null
       ? []

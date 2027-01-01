@@ -47,8 +47,7 @@ src/client/features/products/hooks/use-set-extension-form.ts
 src/client/features/products/hooks/use-settings-arrival.ts
 src/client/features/products/lib/row-focus.ts
 src/client/features/proposals/components/section-icons.ts
-src/client/features/proposals/hooks/use-list-memory.ts
-src/client/features/proposals/hooks/use-proposal-actions.ts
+src/client/features/proposals/hooks/use-toggled-sections.ts
 src/client/features/settings/hooks/use-mcp-client.ts
 src/client/features/sign-in/api/sign-in-api.ts
 src/client/features/stats/api/audit-api.ts
@@ -135,7 +134,6 @@ src/client/hooks/use-saved-text-field.ts
 src/client/hooks/use-screen-activity.ts
 src/client/hooks/use-screen-presence.ts
 src/client/hooks/use-scroll-spy.ts
-src/client/hooks/use-seeded-add-dialog.ts
 src/client/hooks/use-shared-dialog.ts
 src/client/hooks/use-spoken-result.ts
 src/client/hooks/use-stale-data.ts

@@ -764,8 +764,7 @@ MCP の入口には、渡していません。
   - 画面か、`afktory leftover-issues` で読めます
 - マージの後に残った、元の Issue を閉じる操作と、残す操作
   - 画面か、`afktory close-issue` と `afktory keep-issue` で選べます
-- 監査の提案を読む操作と、扱いを選ぶ操作
-  - 扱いを「対応する」にすると、設定の行き先に、タスクも作るためです
+- 監査の提案を読む操作
   - 行き先の設定（`auditItemDestination`）も、入力にも結果にも出しません
     - 行き先は、画面の設定で選びます
 - 設定の履歴を読む操作
@@ -858,12 +857,15 @@ MCP の入口から足したタスクは、`afktory show` の「追加元」に�
   - 結果の報告は、調査と同じに、MCP の入口に返しません
 - 監査が見つけた不具合から、ファクトリーが追加するタスクの追加元は、いつも `audit_defect` です（[audit.md](./audit.md)）
   - MCP の入口は、追加元を `audit_defect` にできません
+- 繰り返し挙がった監査の提案から、ファクトリーが追加するタスクの追加元は、いつも `audit_proposal` です（[audit.md](./audit.md)）
+  - MCP の入口は、追加元を `audit_proposal` にできません
+  - MCP の入口から削除か中止にしても、その提案は、以後タスクになりません
 - 点検が問題を見つけたとき、ファクトリーが追加するタスクの追加元は、いつも `scheduled_check` です（[scheduled-checks.md](./scheduled-checks.md)）
   - MCP の入口は、追加元を `scheduled_check` にできません
 - 一覧のツール（`list_work_items` など）の `source` は、次のどれかです
   - `ui`、`mcp`、`cli`
   - `github_issue`、`github_pull_request`
-  - `improvement`、`audit`、`audit_defect`、`scheduled_check`
+  - `improvement`、`audit`、`audit_defect`、`audit_proposal`、`scheduled_check`
 
 ## 自動進行が入っているとき
 

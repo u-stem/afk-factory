@@ -1041,6 +1041,7 @@ function setUp(options: Options = {}) {
     },
     auditProposals: { known: () => [], numbers: () => new Set<number>() },
     makeDefectItems: () => ({ items: [], left: 0 }),
+    addProposalItems: () => {},
     onItemsAdded: () => {},
     readProductStage: async () => ({
       ok: true,

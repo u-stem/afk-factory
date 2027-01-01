@@ -3,11 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";
-import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
@@ -203,17 +201,6 @@ describe("recording the sightings of an audit", () => {
     report("a2", [sighting()]);
 
     expect(sightingRows().map((row) => row[2])).toEqual([1, 1]);
-  });
-
-  test("gathers an accepted proposal of the same title", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    db.update(auditProposals).set({ treatment: "accepted" }).run();
-    addAudit("a2");
-
-    report("a2", [sighting()]);
-
-    expect(proposalRows()).toHaveLength(1);
   });
 
   test("gathers a dismissed proposal of the same title and makes no new one", () => {
@@ -701,14 +688,10 @@ describe("read", () => {
     );
   });
 
-  test("refuses a stored stage of a proposal that is not a word of the list", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    db.update(auditProposals).set({ stage: "どこか" }).run();
+  test("reads the id of the audit item", () => {
+    raiseOne();
 
-    expect(() => store().read(ALL)).toThrow(
-      "Invalid audit proposal row 1: stage invalid_value",
-    );
+    expect(store().read(ALL).rows[0]?.workItemId).toBe("a1");
   });
 });
 
@@ -882,443 +865,44 @@ describe("read: the audits of the period", () => {
   });
 });
 
-describe("setTreatment", () => {
-  function treatmentOf(number: number) {
-    return proposalRows().find((row) => row[0] === number)?.[3];
-  }
-
-  test("answers false for a number that no proposal has", () => {
-    expect(store().setTreatment({ number: 5, treatment: "accepted" })).toBe(
-      false,
-    );
-  });
-
-  test("answers true for a proposal that exists", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
-      true,
-    );
-  });
-
-  test("writes the treatment", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    store().setTreatment({ number: 1, treatment: "dismissed" });
-
-    expect(treatmentOf(1)).toBe("dismissed");
-  });
-
-  test("answers true when the same treatment is chosen again", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    store().setTreatment({ number: 1, treatment: "accepted" });
-
-    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
-      true,
-    );
-  });
-
-  test("keeps the treatment when the same treatment is chosen again", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    store().setTreatment({ number: 1, treatment: "accepted" });
-    store().setTreatment({ number: 1, treatment: "accepted" });
-
-    expect(treatmentOf(1)).toBe("accepted");
-  });
-
-  test("does not touch another proposal", () => {
-    addAudit("a1");
-    report("a1", [
-      sighting(),
-      sighting({
-        index: 1,
-        proposal: { kind: "new", title: "Another proposal" },
-      }),
-    ]);
-
-    store().setTreatment({ number: 1, treatment: "dismissed" });
-
-    expect(proposalRows().map((row) => row[3])).toEqual(["dismissed", "open"]);
-  });
-
-  test("does not change the title or the sightings", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    const before = [proposalRows()[0]?.[1], sightingRows()];
-
-    store().setTreatment({ number: 1, treatment: "dismissed" });
-
-    expect([proposalRows()[0]?.[1], sightingRows()]).toEqual(before);
-  });
-
-  test("reads the id of the audit item", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    expect(store().read(ALL).rows[0]?.workItemId).toBe("a1");
-  });
-});
-
-// 案から足したタスク。結びと一緒に書く。
-function linkedItem(id: string, createdAt: Date): NewWorkItem {
-  return {
-    id,
-    title: `Title of ${id}`,
-    kind: "chore",
-    description: "",
-    productId: null,
-    repository: null,
-    source: "ui",
-    status: "todo",
-    causedBy: null,
-    pattern: null,
-    createdAt,
-    updatedAt: createdAt,
-  };
-}
-
-function link(
-  id: string,
-  proposalNumber: number,
-  createdAt: Date,
-  images: readonly NewWorkItemImage[] = [],
-) {
-  return createSqliteAuditProposalLinkStore(db).addLinkedWorkItem({
-    item: linkedItem(id, createdAt),
-    images,
-    proposalNumber,
-  });
-}
-
-describe("the work item that is linked to a proposal", () => {
-  function linkOf(number: number) {
-    return store()
-      .read(ALL)
-      .links.find((found) => found.proposalNumber === number);
-  }
-
-  test("reads no link for a proposal that nobody linked", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    expect(store().read(ALL).links).toEqual([]);
-  });
-
-  test("reads the id, the number and the status of the linked item", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-
-    expect(linkOf(1)?.workItem).toEqual({
-      id: "w1",
-      number: 3,
-      status: "todo",
-      finishedAt: null,
-    });
-  });
-
-  test("reads the newest of the linked items", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    link("w2", 1, T3);
-
-    expect(linkOf(1)?.workItem.id).toBe("w2");
-  });
-
-  test("reads the item with the larger number when the times are equal", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    link("w2", 1, T2);
-
-    expect(linkOf(1)?.workItem.id).toBe("w2");
-  });
-
-  test("skips an item that was marked as deleted", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    link("w2", 1, T3);
-    items().markDeleted("w2", T3);
-
-    expect(linkOf(1)?.workItem.id).toBe("w1");
-  });
-
-  test("skips an item that was canceled", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
-
-    expect(linkOf(1)).toBeUndefined();
-  });
-
-  test("keeps an item that is done", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
-
-    expect(linkOf(1)?.workItem.status).toBe("done");
-  });
-
-  test("reads when each audit raised the proposal, in every period", () => {
-    addAudit("a1");
-    addAudit("a2");
-    report("a1", [sighting()], T1);
-    report("a2", [sighting()], T3);
-    link("w1", 1, T2);
-
-    expect(
-      store()
-        .read({ since: null, until: T2 })
-        .links.find((found) => found.proposalNumber === 1)?.seenAt,
-    ).toEqual([T1, T3]);
-  });
-
-  test("counts the later audits of a proposal in a period that leaves out the later sighting", () => {
-    addAudit("a1");
-    addAudit("a2");
-    report("a1", [sighting()], T1);
-    report("a2", [sighting()], T3);
-    link("w1", 1, T2);
-    db.run(
-      sql`UPDATE work_items SET status = 'done', finished_at = ${T2.getTime()} WHERE id = 'w1'`,
-    );
-
-    expect(
-      summarizeAuditProposals(store().read({ since: null, until: T2 }))
-        .proposals[0]?.recurrences,
-    ).toBe(1);
-  });
-
-  test("reads no time for a linked proposal that no audit raised", () => {
-    db.run(
-      sql`INSERT INTO audit_proposals (title, stage, treatment, created_at) VALUES ('Never raised', 'レビュー', 'open', ${T1.getTime()})`,
-    );
-    link("w1", 1, T2);
-
-    expect(linkOf(1)?.seenAt).toEqual([]);
-  });
-
-  test("reads the time a done item finished", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    db.run(
-      sql`UPDATE work_items SET status = 'done', finished_at = ${T3.getTime()} WHERE id = 'w1'`,
-    );
-
-    expect(linkOf(1)?.workItem.finishedAt).toEqual(T3);
-  });
-
-  test("reads the link of each proposal", () => {
-    addAudit("a1");
-    report("a1", [
-      sighting(),
-      sighting({
-        index: 1,
-        proposal: { kind: "new", title: "Another proposal" },
-      }),
-    ]);
-    link("w1", 2, T2);
-
-    expect(
-      store()
-        .read(ALL)
-        .links.map((found) => found.proposalNumber),
-    ).toEqual([2]);
-  });
-
-  test("reads the link whatever the period is", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-
-    expect(store().read({ since: T3, until: null }).links).toHaveLength(1);
-  });
-
-  test("refuses a stored status that is not a word of the list", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'w1'`);
-
-    expect(() => store().read(ALL)).toThrow(
-      "Invalid audit proposal link row w1: status invalid_value",
-    );
-  });
-});
-
-function accept(id: string, proposalNumber: number, createdAt: Date) {
-  return createSqliteAuditProposalLinkStore(db).acceptWithWorkItem({
-    item: linkedItem(id, createdAt),
-    proposalNumber,
-  });
-}
-
 // 案が1つある状態を作る。
 function raiseOne() {
   addAudit("a1");
   report("a1", [sighting()]);
 }
 
-describe("link", () => {
-  test("reads the live item of the given proposal", () => {
+// 案から、タスクを足す。
+function link(id: string, proposalNumber: number, createdAt: Date) {
+  createSqliteAuditProposalLinkStore(db).addWorkItem({
+    item: {
+      ...auditItem(id, createdAt),
+      kind: "chore",
+      source: "audit_proposal",
+    },
+    proposalNumber,
+  });
+}
+
+// 案から足したタスクを、その時刻に完了にする。
+function finish(id: string, at: Date) {
+  items().finish(id, "todo", "done", {
+    at,
+    actor: "human",
+    reason: "no_change_needed",
+    runId: null,
+  });
+}
+
+describe("addWorkItem", () => {
+  test("adds the item", () => {
     raiseOne();
     link("w1", 1, T2);
 
-    expect(store().link(1)?.workItem.id).toBe("w1");
-  });
-
-  test("answers nothing for a proposal that nobody linked", () => {
-    raiseOne();
-
-    expect(store().link(1)).toBeUndefined();
-  });
-});
-
-describe("acceptWithWorkItem", () => {
-  test("makes the item and returns its number", () => {
-    raiseOne();
-
-    expect(accept("w1", 1, T2)).toEqual({ kind: "created", number: 3 });
-  });
-
-  test("sets the treatment to accepted", () => {
-    raiseOne();
-    accept("w1", 1, T2);
-
-    expect(proposalRows()[0]?.[3]).toBe("accepted");
-  });
-
-  test("writes the link with the time of the item", () => {
-    raiseOne();
-    accept("w1", 1, T2);
-
-    expect(
-      db.values(
-        sql`SELECT work_item_id, proposal_number, created_at FROM audit_proposal_work_items`,
-      ),
-    ).toEqual([["w1", 1, T2.getTime()]]);
-  });
-
-  test("reads the made item as the link of the proposal", () => {
-    raiseOne();
-    accept("w1", 1, T2);
-
-    expect(store().read(ALL).links[0]?.workItem.id).toBe("w1");
-  });
-
-  test("answers not_found and writes nothing for a proposal that does not exist", () => {
-    expect([accept("w1", 9, T2), items().findById("w1")]).toEqual([
-      { kind: "not_found" },
-      undefined,
-    ]);
-  });
-
-  test("answers already_linked and adds no item when a live item is linked", () => {
-    raiseOne();
-    link("w1", 1, T2);
-
-    expect([accept("w2", 1, T3), items().findById("w2")]).toEqual([
-      { kind: "already_linked" },
-      undefined,
-    ]);
-  });
-
-  test("sets the treatment even when a live item is already linked", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    accept("w2", 1, T3);
-
-    expect(proposalRows()[0]?.[3]).toBe("accepted");
-  });
-
-  test("adds an item again when the linked item was canceled", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
-
-    expect(accept("w2", 1, T3).kind).toBe("created");
-  });
-
-  test("adds an item again when an audit raised the proposal after the item was done", () => {
-    raiseOne();
-    link("w1", 1, T1);
-    db.run(
-      sql`UPDATE work_items SET status = 'done', finished_at = ${T1.getTime()} WHERE id = 'w1'`,
-    );
-
-    expect(accept("w2", 1, T3).kind).toBe("created");
-  });
-
-  test("adds no item when no audit raised the proposal after the item was done", () => {
-    raiseOne();
-    link("w1", 1, T1);
-    db.run(
-      sql`UPDATE work_items SET status = 'done', finished_at = ${T3.getTime()} WHERE id = 'w1'`,
-    );
-
-    expect(accept("w2", 1, T3).kind).toBe("already_linked");
-  });
-
-  test("adds the item for a proposal that was accepted before it had an item", () => {
-    raiseOne();
-    store().setTreatment({ number: 1, treatment: "accepted" });
-
-    expect(accept("w1", 1, T2).kind).toBe("created");
-  });
-
-  test("adds only one item when it is accepted twice", () => {
-    raiseOne();
-    accept("w1", 1, T2);
-    accept("w2", 1, T3);
-
-    expect(
-      db.values(sql`SELECT count(*) FROM audit_proposal_work_items`),
-    ).toEqual([[1]]);
-  });
-
-  test("throws when the item cannot be written", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
-
-    expect(() => accept("w1", 1, T3)).toThrow();
-  });
-
-  test("leaves the treatment as it was when the item cannot be written", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
-    store().setTreatment({ number: 1, treatment: "open" });
-    try {
-      accept("w1", 1, T3);
-    } catch {
-      // 同じ ID のタスクは書けない。トランザクションが、扱いの書き込みも戻す。
-    }
-
-    expect(proposalRows()[0]?.[3]).toBe("open");
-  });
-});
-
-describe("addLinkedWorkItem", () => {
-  test("adds the item and the link when the proposal exists", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    expect(link("w1", 1, T2)).toBe(true);
+    expect(items().findById("w1")?.source).toBe("audit_proposal");
   });
 
   test("writes the link with the number of the proposal and the time of the item", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
+    raiseOne();
     link("w1", 1, T2);
 
     expect(
@@ -1328,47 +912,18 @@ describe("addLinkedWorkItem", () => {
     ).toEqual([["w1", 1, T2.getTime()]]);
   });
 
-  test("adds nothing when the proposal does not exist", () => {
-    expect(link("w1", 9, T2)).toBe(false);
+  test("throws for a proposal that does not exist", () => {
+    expect(() => link("w1", 9, T2)).toThrow();
   });
 
-  test("does not add the item when the proposal does not exist", () => {
-    link("w1", 9, T2);
+  test("leaves no item behind for a proposal that does not exist", () => {
+    try {
+      link("w1", 9, T2);
+    } catch {
+      // トランザクションが、タスクの書き込みも戻す。
+    }
 
     expect(items().findById("w1")).toBeUndefined();
-  });
-
-  test("sets the treatment to accepted", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-
-    expect(proposalRows()[0]?.[3]).toBe("accepted");
-  });
-
-  test("writes the images of the item with the item", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2, [
-      {
-        id: "image-1",
-        mediaType: "image/png",
-        createdAt: T2,
-        data: new Uint8Array([1]),
-      },
-    ]);
-
-    expect(
-      db.values(sql`SELECT id, work_item_id FROM work_item_images`),
-    ).toEqual([["image-1", "w1"]]);
-  });
-
-  test("adds nothing when the link cannot be written", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    link("w1", 1, T2);
-
-    expect(() => link("w1", 1, T3)).toThrow();
   });
 });
 
@@ -1541,32 +1096,50 @@ describe("findingTexts", () => {
   });
 });
 
-describe("source", () => {
-  test("returns undefined for a proposal that does not exist", () => {
-    expect(store().source(1)).toBeUndefined();
+describe("sources", () => {
+  const sourceOf = (number: number) =>
+    store()
+      .sources()
+      .find((source) => source.number === number);
+
+  test("returns none for an empty ledger", () => {
+    expect(store().sources()).toEqual([]);
   });
 
   test("reads the title, the stage and the treatment of the proposal", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
+    raiseOne();
 
-    expect(store().source(1)).toMatchObject({
-      number: 1,
+    expect(sourceOf(1)).toMatchObject({
       title: "Show the diff to the review",
       stage: "レビュー",
       treatment: "open",
     });
   });
 
-  test("reads where each finding was raised", () => {
+  test("lists the proposals by their numbers", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({ index: 1, proposal: { kind: "new", title: "Another" } }),
+    ]);
+
+    expect(
+      store()
+        .sources()
+        .map(({ number }) => number),
+    ).toEqual([1, 2]);
+  });
+
+  test("reads where each finding was raised, and when the audited work started", () => {
     addAudit("a1");
     report("a1", [sighting({ index: 2 })]);
 
-    expect(store().source(1)?.sightings).toEqual([
+    expect(sourceOf(1)?.sightings).toEqual([
       {
         workItemId: "a1",
         workItemNumber: 1,
         pullRequest: "acme/blog#7",
+        startedAt: T1,
         findingIndex: 2,
         severity: "moderate",
         at: T2,
@@ -1574,55 +1147,185 @@ describe("source", () => {
     ]);
   });
 
-  test("reads the findings of the audit that was marked as deleted", () => {
+  test("reads every finding of a proposal from the oldest", () => {
     addAudit("a1");
-    report("a1", [sighting()]);
+    addAudit("a2");
+    report("a2", [sighting()], T3);
+    report("a1", [sighting()], T2);
+
+    expect(sourceOf(1)?.sightings.map(({ workItemId }) => workItemId)).toEqual([
+      "a1",
+      "a2",
+    ]);
+  });
+
+  test("reads the findings of the audit that was marked as deleted", () => {
+    raiseOne();
     items().markDeleted("a1", T3);
 
-    expect(store().source(1)?.sightings).toHaveLength(1);
+    expect(sourceOf(1)?.sightings).toHaveLength(1);
   });
 
   test("reads only the findings of the proposal", () => {
     addAudit("a1");
     report("a1", [
       sighting(),
-      sighting({
-        index: 1,
-        proposal: { kind: "new", title: "Another proposal" },
-      }),
+      sighting({ index: 1, proposal: { kind: "new", title: "Another" } }),
     ]);
 
     expect(
-      store()
-        .source(2)
-        ?.sightings.map((found) => found.findingIndex),
+      sourceOf(2)?.sightings.map(({ findingIndex }) => findingIndex),
     ).toEqual([1]);
   });
 
-  test("reads a missing pull request as null", () => {
+  test("reads no finding for a proposal that no audit raises any more", () => {
+    db.run(
+      sql`INSERT INTO audit_proposals (title, stage, treatment, created_at) VALUES ('Never raised', 'レビュー', 'open', ${T1.getTime()})`,
+    );
+
+    expect(sourceOf(1)?.sightings).toEqual([]);
+  });
+
+  test("reads the pull request and the start of the work as null when the run is gone", () => {
     addAudit("a1", { pullRequest: false });
     report("a1", [sighting()]);
 
-    expect(store().source(1)?.sightings[0]?.pullRequest).toBeNull();
+    expect(sourceOf(1)?.sightings[0]).toMatchObject({
+      pullRequest: null,
+      startedAt: null,
+    });
+  });
+
+  test("reads no item for a proposal that has none", () => {
+    raiseOne();
+
+    expect(sourceOf(1)?.workItem).toBeNull();
+  });
+
+  test("reads the newest item of the proposal", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    link("w2", 1, T3);
+
+    expect(sourceOf(1)?.workItem).toEqual({
+      id: "w2",
+      number: 4,
+      status: "todo",
+      finishedAt: null,
+      deleted: false,
+    });
+  });
+
+  test("reads the item with the larger number when the times are equal", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    link("w2", 1, T2);
+
+    expect(sourceOf(1)?.workItem?.id).toBe("w2");
+  });
+
+  test("reads an item that was canceled", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+
+    expect(sourceOf(1)?.workItem?.status).toBe("canceled");
+  });
+
+  test("reads an item that was marked as deleted", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    items().markDeleted("w1", T3);
+
+    expect(sourceOf(1)?.workItem?.deleted).toBe(true);
+  });
+
+  test("reads the time a done item finished", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    finish("w1", T3);
+
+    expect(sourceOf(1)?.workItem?.finishedAt).toEqual(T3);
+  });
+
+  test("refuses a stored status that is not a word of the list", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'w1'`);
+
+    expect(() => store().sources()).toThrow(
+      "Invalid audit proposal link row w1: status invalid_value",
+    );
   });
 
   test("refuses a stored weight that is not a word of the list", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
+    raiseOne();
     db.update(auditProposalSightings).set({ severity: "heavy" }).run();
 
-    expect(() => store().source(1)).toThrow(
+    expect(() => store().sources()).toThrow(
       "Invalid audit sighting row a1: severity invalid_value",
     );
   });
 
   test("refuses a stored stage that is not a word of the list", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
+    raiseOne();
     db.update(auditProposals).set({ stage: "どこか" }).run();
 
-    expect(() => store().source(1)).toThrow(
+    expect(() => store().sources()).toThrow(
       "Invalid audit proposal row 1: stage invalid_value",
     );
+  });
+});
+
+describe("fixes", () => {
+  // 案から足したタスクの実行を足す。
+  function addRun(workItemId: string, attempt: number, prNumber: number) {
+    const runRepository = createSqliteRunRepository(db);
+    const id = `run-${workItemId}-${attempt}`;
+    runRepository.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id,
+      workItemId,
+      attempt,
+      repository: "acme/factory",
+      branch: `fix/${id}`,
+      startedAt: T2,
+    });
+    runRepository.update(id, { prNumber });
+  }
+
+  test("returns none before an item is done", () => {
+    raiseOne();
+    link("w1", 1, T2);
+
+    expect(store().fixes(1)).toEqual([]);
+  });
+
+  test("returns the done items from the newest, with the newest pull request of each", () => {
+    raiseOne();
+    link("w1", 1, T1);
+    link("w2", 1, T2);
+    addRun("w1", 1, 20);
+    addRun("w1", 2, 21);
+    finish("w1", T2);
+    finish("w2", T3);
+
+    expect(store().fixes(1)).toEqual([
+      { workItemNumber: 4, pullRequest: null },
+      { workItemNumber: 3, pullRequest: "acme/factory#21" },
+    ]);
+  });
+
+  test("leaves out the items of another proposal", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({ index: 1, proposal: { kind: "new", title: "Another" } }),
+    ]);
+    link("w1", 2, T2);
+    finish("w1", T3);
+
+    expect(store().fixes(1)).toEqual([]);
   });
 });

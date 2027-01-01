@@ -410,11 +410,15 @@ describe("the finished away of the showcase", () => {
     expect(progressOf(changes)).toHaveLength(6);
   });
 
-  test("has an open audit proposal that was made while it lasted", () => {
+  test("has a task that was added from an audit proposal while it lasted", () => {
     const away = lastAway();
 
     expect(
-      awayHistory().openProposalCount(away.startedAt, away.end.endedAt),
+      awayHistory().auditItemCount(
+        "audit_proposal",
+        away.startedAt,
+        away.end.endedAt,
+      ),
     ).toBe(1);
   });
 

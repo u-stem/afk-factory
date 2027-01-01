@@ -1,6 +1,6 @@
 import type {
   AuditProposals,
-  AuditProposalTreatment,
+  AuditProposalState,
   AuditSeverity,
 } from "@/shared/api-types";
 
@@ -11,15 +11,16 @@ export const AUDIT_SEVERITY_LABELS = {
   minor: "軽微",
 } as const satisfies Record<AuditSeverity, string>;
 
-/** 案の扱いの呼び名。`afktory audits` が使う。 */
-export const AUDIT_TREATMENT_LABELS = {
-  open: "未決",
-  accepted: "対応する",
-  dismissed: "見送る",
-} as const satisfies Record<AuditProposalTreatment, string>;
+/** 案の状態の呼び名。画面の一覧の区切りの見出しと、`afktory audits` が使う。 */
+export const AUDIT_PROPOSAL_STATE_LABELS = {
+  candidate: "タスクの候補",
+  linked: "タスクにした",
+  once: "1回だけ",
+  dismissed: "見送った",
+} as const satisfies Record<AuditProposalState, string>;
 
 /**
- * 結んだタスクが完了した後にも、案が挙がったことを伝える文字。画面と `afktory audits` が、同じ語で伝える。
+ * 結んだタスクが完了した後に始めた作業でも、案が挙がったことを伝える文字。画面と `afktory audits` が、同じ語で伝える。
  *
  * @param recurrences 完了の後に、案が挙がった回数。1以上。
  */
