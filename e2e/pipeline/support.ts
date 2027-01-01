@@ -11,6 +11,8 @@ import {
   type PatchSettings,
 } from "@tools/e2e-support/api";
 
+import type { FlowPattern } from "@/shared/flow-pattern";
+
 type ItemKind = "feature" | "bug";
 
 /**
@@ -71,6 +73,7 @@ export async function addWorkItem(
     readonly description: string;
     readonly productId: string;
     readonly repository: string;
+    readonly pattern?: FlowPattern;
   },
 ): Promise<string> {
   const created = await expectStatus(
