@@ -92,6 +92,7 @@ export function findingsMayReplace(
  * タスクの PR がマージ済みかを答える。マージの後は、並んだまま残った依頼を始めない。
  *
  * 理由のある完了(変更不要など)と、最新の実行が PR を持たない完了は、マージではない。
+ * MCP から確認して完了にした理由(`confirmed_over_mcp`)は、入口を言い分けるためのもので、画面から確認した完了と同じに読む。
  *
  * @param item タスクの状態と、完了の理由(PR のマージで完了にしたタスクは null)と、最新の実行の PR の番号(なければ null)。
  */
@@ -103,7 +104,7 @@ export function isPullRequestMerged(item: {
   return (
     item.status === "merge_checking" ||
     (item.status === "done" &&
-      item.doneReason === null &&
+      (item.doneReason === null || item.doneReason === "confirmed_over_mcp") &&
       item.latestPrNumber !== null)
   );
 }
