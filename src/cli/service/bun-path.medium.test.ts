@@ -46,6 +46,16 @@ describe("resolveBun", () => {
     expect(await resolveBun("/r", env)).toBe("/opt/bun/bin/bun");
   });
 
+  test("runs mise in a process group of its own", async () => {
+    // 端末の Ctrl-C は、CLI と同じグループの子に届く。自分が先頭のグループなら、届かない。
+    const { env } = await stubMise('echo "$$ $(/bin/ps -o pgid= -p $$)"');
+
+    const answer = await resolveBun("/r", env);
+
+    const [pid, group] = (answer ?? "").split(/\s+/);
+    expect(group).toBe(pid);
+  });
+
   test("gives nothing when mise fails", async () => {
     const { env } = await stubMise("echo oops >&2; exit 1");
 

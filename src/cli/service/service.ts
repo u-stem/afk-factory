@@ -28,6 +28,7 @@ import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
 import { removeNotifier } from "@/cli/service/notifier-app";
 import { withServiceLock } from "@/cli/service/service-lock";
+import { guardSignals } from "@/cli/service/signal-guard";
 import { markingStop } from "@/cli/service/stop-mark";
 import { checkTools } from "@/cli/service/tools";
 import { retireUpdateJob, withJobLock } from "@/cli/service/update-job";
@@ -487,6 +488,22 @@ async function waitForProcesses(
     return hold;
   } finally {
     waiting.step?.clear();
+  }
+}
+
+// サービスを外してから、起こし直すまでを、シグナルで途切れさせない。途切れると、止まったまま、何も伝えずに残るため。
+// 起こした後の、サーバーの答えを待つ間は、見張らない。やめても、サービスは動いているため。
+async function guardingRestart(
+  say: Say,
+  action: () => Promise<void>,
+): Promise<void> {
+  const guard = guardSignals(() =>
+    say.note("中断の合図を受けました。サービスを起こすまで、続けます。"),
+  );
+  try {
+    await action();
+  } finally {
+    guard.release();
   }
 }
 
@@ -985,6 +1002,26 @@ function flagsKeepingPlaces(
   );
 }
 
+// 入れ直しで移るチェックアウトと、引き継ぐ場所とポートを、1行ずつ伝える。
+function reportReinstall(
+  { host, say }: ServiceDeps,
+  previous: Definition,
+  given: InstallFlags,
+  kept: InstallFlags,
+): void {
+  if (
+    previous.kind === "ok" &&
+    previous.installed.workingDirectory !== host.root
+  ) {
+    say.line(
+      `サービスを、別のチェックアウトに移します: ${toOneLine(say.place(previous.installed.workingDirectory))} → ${toOneLine(say.place(host.root))}`,
+    );
+  }
+  if (kept.database !== given.database || kept.port !== given.port) {
+    say.line("指定のない場所とポートは、入っている定義の値のままにします。");
+  }
+}
+
 // 鍵を持って、入れる。
 async function installLocked(
   deps: ServiceDeps,
@@ -1020,33 +1057,26 @@ async function installLocked(
   );
   const started = { answered: true };
   await releasingOnFailure(hold, async () => {
-    if (
-      previous.kind === "ok" &&
-      previous.installed.workingDirectory !== host.root
-    ) {
-      say.line(
-        `サービスを、別のチェックアウトに移します: ${toOneLine(say.place(previous.installed.workingDirectory))} → ${toOneLine(say.place(host.root))}`,
-      );
-    }
-    if (
-      flags.database !== options.flags.database ||
-      flags.port !== options.flags.port
-    ) {
-      say.line("指定のない場所とポートは、入っている定義の値のままにします。");
-    }
-    if (state.loaded) {
-      await stepped(say, "サービスを止めています", "サービスを止めました", () =>
-        stopByHand(deps, previous, state, async () => {
-          await backend.unload();
-          await waitUntilUnloaded(host, backend);
-        }),
-      );
-    }
-    await host.files.makeDir(dirname(backend.unitPath), 0o755);
-    await makeLogDir(host, backend);
-    await host.files.writeText(backend.unitPath, text, 0o600);
-    await rotateLog(host, backend, say);
-    await backend.start();
+    reportReinstall(deps, previous, options.flags, flags);
+    await guardingRestart(say, async () => {
+      if (state.loaded) {
+        await stepped(
+          say,
+          "サービスを止めています",
+          "サービスを止めました",
+          () =>
+            stopByHand(deps, previous, state, async () => {
+              await backend.unload();
+              await waitUntilUnloaded(host, backend);
+            }),
+        );
+      }
+      await host.files.makeDir(dirname(backend.unitPath), 0o755);
+      await makeLogDir(host, backend);
+      await host.files.writeText(backend.unitPath, text, 0o600);
+      await rotateLog(host, backend, say);
+      await backend.start();
+    });
     // 書く文は、答えを待った後に並べる。端末で、待つ間の行が、文の間に挟まらないようにする。
     const answered = await awaitAnswer(deps, locations.port);
     started.answered = answered;
@@ -1280,18 +1310,24 @@ async function restartLocked(
     );
   }
   await releasingOnFailure(hold, async () => {
-    if (state.loaded) {
-      await stepped(say, "サービスを止めています", "サービスを止めました", () =>
-        stopByHand(deps, definition, state, async () => {
-          await backend.unload();
-          await waitUntilUnloaded(host, backend);
-        }),
-      );
-    }
-    // 古いプロセスが消えてから、ログを退避する。
-    await makeLogDir(host, backend);
-    await rotateLog(host, backend, say);
-    await backend.start();
+    await guardingRestart(say, async () => {
+      if (state.loaded) {
+        await stepped(
+          say,
+          "サービスを止めています",
+          "サービスを止めました",
+          () =>
+            stopByHand(deps, definition, state, async () => {
+              await backend.unload();
+              await waitUntilUnloaded(host, backend);
+            }),
+        );
+      }
+      // 古いプロセスが消えてから、ログを退避する。
+      await makeLogDir(host, backend);
+      await rotateLog(host, backend, say);
+      await backend.start();
+    });
     const answered = await awaitAnswer(deps, definition.port);
     await reportStarted(deps, backend, answered, "再起動しました");
   });

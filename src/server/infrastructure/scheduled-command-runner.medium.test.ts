@@ -90,6 +90,20 @@ describe("createScheduledCommandRunner", () => {
     },
   );
 
+  test("keeps only the start and the end of a very long output", async () => {
+    const command =
+      "echo first; head -c 4000000 /dev/zero | tr '\\0' 'x'; echo; echo last";
+
+    const result = await run(command);
+
+    const stdout = result.kind === "exited" ? result.stdout : "";
+    expect([
+      stdout.startsWith("first\n"),
+      stdout.endsWith("\nlast\n"),
+      stdout.length < 3_000_000,
+    ]).toEqual([true, true, true]);
+  });
+
   describe("in the confinement", () => {
     const confined = {
       worktree: "/w",

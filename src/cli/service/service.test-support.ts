@@ -60,6 +60,8 @@ export type FakeLaunchdState = {
   slowUnload: number;
   /** `bootout` が成功しても、読み込みが消えない。 */
   stuckLoaded: boolean;
+  /** `bootout` の間に、Ctrl-C を受けたことにする。 */
+  signalOnUnload: boolean;
   /** 起こされたか。偽のサーバーが、答え始める印。 */
   started: boolean;
   tearing: number;
@@ -158,6 +160,7 @@ function fakeLaunchd(
     printBroken: false,
     slowUnload: 0,
     stuckLoaded: false,
+    signalOnUnload: false,
     started: false,
     tearing: 0,
     unreadable: false,
@@ -269,6 +272,7 @@ function fakeLaunchd(
         state.printBroken = state.breakPrintAfterStart;
         return OK;
       case "bootout":
+        if (state.signalOnUnload) process.emit("SIGINT");
         if (!state.stuckLoaded) {
           state.loaded = false;
           state.running = false;

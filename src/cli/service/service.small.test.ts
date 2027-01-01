@@ -469,6 +469,23 @@ describe("installService when it is already installed", () => {
     ]);
   });
 
+  test("goes on to the start when it is interrupted while the former service stops", async () => {
+    const run = install({
+      texts: { [UNIT]: plist({ LANG: "C" }) },
+      server: IDLE,
+      portHeld: true,
+      launchd: { loaded: true, running: true, signalOnUnload: true },
+    });
+    await run.result;
+
+    expect([
+      run.notes.includes(
+        "中断の合図を受けました。サービスを起こすまで、続けます。",
+      ),
+      run.launchd.state.running,
+    ]).toEqual([true, true]);
+  });
+
   test("reloads when the plist changed: bootout, enable, bootstrap", async () => {
     const run = install({
       launchd: { loaded: true, running: true },
@@ -1178,6 +1195,32 @@ describe("restartService", () => {
       `bootstrap gui/501 ${UNIT}`,
       `print ${TARGET}`,
     ]);
+  });
+
+  test("goes on to the start when it is interrupted while the service stops", async () => {
+    const run = restart({
+      texts: { [UNIT]: plist() },
+      launchd: { loaded: true, running: true, signalOnUnload: true },
+      server: IDLE,
+    });
+    await run.result;
+
+    expect([run.notes, run.launchd.state.running]).toEqual([
+      ["中断の合図を受けました。サービスを起こすまで、続けます。"],
+      true,
+    ]);
+  });
+
+  test("leaves no handler of signals behind", async () => {
+    const before = process.listenerCount("SIGINT");
+    const run = restart({
+      texts: { [UNIT]: plist() },
+      launchd: { loaded: true, running: true },
+      server: IDLE,
+    });
+    await run.result;
+
+    expect(process.listenerCount("SIGINT")).toBe(before);
   });
 
   test("shows the stop and the wait for the answer as steps", async () => {
