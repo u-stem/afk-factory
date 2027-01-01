@@ -196,12 +196,11 @@ function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
     runKey: PARENT_RUN,
     run: { pauseReason: "design_review", pausedAt: ago(at(25)) },
   });
-  const design = designs.findByRun(runId);
   const parent = context.items.findById(context.itemId(PARENT));
-  if (design === undefined || parent === undefined) {
-    throw new Error("The design or the parent was not saved");
+  if (parent === undefined) {
+    throw new Error("The parent was not saved");
   }
-  return { runId, design, parent };
+  return { runId, parent };
 }
 
 // 分ける案のある設計を、人が承認して、サブタスクを足す。
@@ -210,7 +209,10 @@ function approveSplitGate(
   spec: SplitSpec,
   gate: ReturnType<typeof seedSplitGate>,
 ): void {
-  const { runId, design, parent } = gate;
+  const { runId, parent } = gate;
+  // 承認は、指紋を照らす。門に置いた後にモックアップを足すと指紋が変わるので、承認の直前に読み直す。
+  const design = createSqliteRunDesignRepository(context.db).findByRun(runId);
+  if (design === undefined) throw new Error("The design was not saved");
   const approvedAt = context.ago(spec.agoMinutes - 60);
   const written = context.items.approveSplit({
     parentId: parent.id,
