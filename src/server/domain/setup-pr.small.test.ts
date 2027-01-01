@@ -27,7 +27,7 @@ describe("setupPrNotice", () => {
 
   test("says that the notes are the explanation of the agent and are not verified", () => {
     expect(setupPrNotice(NOT_ADDED).split("\n")[1]).toBe(
-      "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
+      "- 下の「あなたがすること」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
     );
   });
 
@@ -80,7 +80,7 @@ describe("setupPrSections", () => {
 
   test("lists the points that need a decision before the left out commands", () => {
     expect(setupPrSections(NOTES, CI, ADDED).split("\n\n").slice(1)).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- e2e のテストを入れるか",
       "#### 入れなかったコマンド",
       "- `bun e2e`: secrets が要る",
@@ -93,7 +93,7 @@ describe("setupPrSections", () => {
     expect(
       setupPrSections(undefined, CI, ADDED).split("\n\n").slice(1, 5),
     ).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- エージェントは決まった形で返しませんでした",
       "#### 入れなかったコマンド",
       "- エージェントは決まった形で返しませんでした",
@@ -104,7 +104,7 @@ describe("setupPrSections", () => {
     expect(
       setupPrSections(undefined, CI, ADDED, true).split("\n\n").slice(1, 5),
     ).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
       "#### 入れなかったコマンド",
       "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
@@ -191,7 +191,7 @@ describe("setupPrSections", () => {
     );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- なし",
       "#### 入れなかったコマンド",
       "- なし",
@@ -224,7 +224,7 @@ describe("setupPrSections", () => {
     );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- なし",
       "#### 入れなかったコマンド",
       "- なし",
@@ -237,7 +237,7 @@ describe("setupPrSections", () => {
     expect(
       setupPrSections(undefined, CI, ADDED).split("\n\n").slice(1),
     ).toEqual([
-      "#### 見てほしい点",
+      "#### あなたがすること",
       "- エージェントは決まった形で返しませんでした",
       "#### 入れなかったコマンド",
       "- エージェントは決まった形で返しませんでした",
@@ -263,13 +263,13 @@ describe("setupPrBody", () => {
   test("keeps the heading that the agent wrote after the sections of the factory", () => {
     const body = setupPrBody(
       NOTES,
-      "#### 見てほしい点\n\n- 何もありません",
+      "#### あなたがすること\n\n- 何もありません",
       CI,
       ADDED,
     );
 
     expect(body.indexOf("- e2e のテストを入れるか")).toBeLessThan(
-      body.lastIndexOf("#### 見てほしい点"),
+      body.lastIndexOf("#### あなたがすること"),
     );
   });
 });
