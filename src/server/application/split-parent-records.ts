@@ -84,6 +84,25 @@ export function findSplitParentRecords(
     : { state: "found", parentId, requirements, design, children, child };
 }
 
+/**
+ * 分けたサブタスクの PR の記録に足す、親の承認の行。
+ *
+ * 親の設計を MCP の入口で承認したサブタスクは、自分の流れに承認がないので、マージする人が、代わりのエージェントの承認だと読めるようにする。
+ *
+ * @param deps 分割、実行、要件、設計の保存先。
+ * @param childId タスクの ID。
+ * @returns 親の設計が MCP から承認されていれば1行。そうでないか、親の記録を読めなければ空。
+ */
+export function parentApprovalLines(
+  deps: SplitParentDeps,
+  childId: string,
+): string[] {
+  const parent = findSplitParentRecords(deps, childId);
+  return parent.state === "found" && parent.design.approvedEntry === "mcp"
+    ? ["要件と設計: 親のタスクで MCP から承認"]
+    : [];
+}
+
 /** 変更を照らす物差し。人が承認した要件の、すべての欄。 */
 export type ApprovedMeasure = Pick<
   Requirements,

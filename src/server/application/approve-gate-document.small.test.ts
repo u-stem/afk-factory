@@ -481,6 +481,7 @@ describe("createApproveGateDocument with a split", () => {
       readonly written?: boolean;
       readonly split?: { readonly runId: string; readonly digest: string };
       readonly parent?: { readonly recording: boolean };
+      readonly entry?: "screen" | "phone" | "mcp";
     } = {},
   ) {
     const written: Parameters<
@@ -549,10 +550,27 @@ describe("createApproveGateDocument with a split", () => {
     const approve = () =>
       use("design", ITEM.id, "run-1", {
         digest: RECORDED.digest,
-        entry: "screen",
+        entry: options.entry ?? "screen",
       });
     return { approve, written, started };
   }
+
+  test.each([
+    ["screen", "ui"],
+    ["phone", "phone"],
+    ["mcp", "mcp"],
+  ] as const)(
+    "names the source of the children after the entry that approved the split (%s)",
+    async (entry, source) => {
+      const { approve, written } = setUpSplit({ entry });
+
+      await approve();
+
+      expect(written[0]?.children.map((child) => child.item.source)).toEqual([
+        source,
+      ]);
+    },
+  );
 
   test.each([
     ["on", { parent: { recording: true } }, true],

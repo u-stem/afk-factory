@@ -626,6 +626,8 @@ type Options = {
   pushTarget?: PushTargetOutcome;
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
+  /** 分けた親の、設計の実行と指紋。省くと、親の記録は読めない。 */
+  splitParent?: { readonly runId: string; readonly approvedDigest: string };
   /** 囲いを開いた結果。省くと、囲いが効かない。 */
   confined?: Awaited<ReturnType<RunWorkItemDeps["openConfinement"]>>;
   /** VM を開いた結果。省くと、VM を使えない Mac である。 */
@@ -1175,8 +1177,22 @@ function setUp(options: Options = {}) {
     issues: { findByWorkItem: () => undefined },
     splits: {
       findParentOf: () => (options.splitChild === true ? "parent" : undefined),
-      findByParent: () => undefined,
-      listChildren: () => [],
+      findByParent: () =>
+        options.splitParent === undefined
+          ? undefined
+          : { parentId: "parent", createdAt: NOW, ...options.splitParent },
+      listChildren: () =>
+        options.splitParent === undefined
+          ? []
+          : [
+              {
+                childId: ITEM.id,
+                parentId: "parent",
+                order: 1,
+                dependsOn: [],
+                criteria: [1],
+              },
+            ],
       recordArrival: () => undefined,
     },
     products: {
@@ -10967,6 +10983,51 @@ const RESUMED_WITH_EXTENSION: Run = {
   extensionRepository: EXTENSION,
   extensionSha: EXTENSION_SHA,
 };
+
+describe("createRunWorkItem for a child of a design that was approved over MCP", () => {
+  test("writes it into the record of the pull request", async () => {
+    const recorded = {
+      runId: "parent-run",
+      digest: "p".repeat(64),
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: NOW,
+      approvedAt: NOW,
+      approvedDigest: "p".repeat(64),
+      approvedEntry: "mcp",
+    } as const;
+    const world = setUp({
+      splitChild: true,
+      splitParent: { runId: "parent-run", approvedDigest: recorded.digest },
+      stoppedRun: { ...RUN, id: "parent-run" },
+      designs: [
+        {
+          ...DESIGN,
+          ...recorded,
+          split: {
+            children: [
+              {
+                title: "Add a search box",
+                description: "Filter the list.",
+                criteria: [1],
+                order: 1,
+                dependsOn: [],
+              },
+            ],
+            noSplitReason: "",
+          },
+        },
+      ],
+      requirements: [{ ...REQUIREMENTS, ...recorded }],
+    });
+
+    await world.start();
+
+    expect(world.created[0]?.body).toContain(
+      "\n\n要件と設計: 親のタスクで MCP から承認\n\n",
+    );
+  });
+});
 
 describe("createRunWorkItem for a child whose parent cannot be read", () => {
   test("implements the child, and asks to tell it in the pull request", async () => {

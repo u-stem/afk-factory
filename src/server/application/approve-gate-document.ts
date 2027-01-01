@@ -27,7 +27,11 @@ import {
 } from "@/server/domain/gate-document";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
-import { keepsRecording, type WorkItem } from "@/server/domain/work-item";
+import {
+  keepsRecording,
+  type WorkItem,
+  type WorkItemSource,
+} from "@/server/domain/work-item";
 import {
   childDescription,
   type DesignChild,
@@ -90,6 +94,14 @@ function approvalOf<D extends GateDocument>(
         }),
   };
 }
+
+// 分けたサブタスクの追加元。エージェントが承認した分は、MCP から足したタスクとして、足せる数の上限に数え、追加元にも出す。
+// 承認そのものは、上限を超えても断らない。
+const CHILD_SOURCE = {
+  screen: "ui",
+  phone: "phone",
+  mcp: "mcp",
+} as const satisfies Record<ApprovalEntry, WorkItemSource>;
 
 // 分けたサブタスクのパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
@@ -244,8 +256,8 @@ export function createApproveGateDocument(deps: {
           }),
           productId: item.productId,
           repository: item.repository,
-          // サブタスクは、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
-          source: "ui",
+          // 追加元は、承認した入口にする。元の Issue は、親だけが持つ。
+          source: CHILD_SOURCE[approval.entry],
           status: "todo",
           causedBy: null,
           startAfter: null,

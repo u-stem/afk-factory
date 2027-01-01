@@ -66,6 +66,7 @@ import {
   scanTestFiles,
   unreadWithoutDiff,
 } from "@/server/application/scan-test-files";
+import { parentApprovalLines } from "@/server/application/split-parent-records";
 import {
   type DependencyCheck,
   dependencyRecordLines,
@@ -1855,7 +1856,7 @@ function mutationTestLines(context: RunContext, head: string): string[] {
 function gateReviewLines(context: RunContext): string[] {
   const { deps } = context;
   const owner = workTreeOwnerId(context.run);
-  return GATE_DOCUMENT_NAMES.flatMap((document) => {
+  const own = GATE_DOCUMENT_NAMES.flatMap((document) => {
     const latest = byDocument(document, {
       requirements: () => deps.runRequirements.findLatestOfFlow(owner),
       design: () => findCurrentDesignOfFlow(deps, owner),
@@ -1866,6 +1867,7 @@ function gateReviewLines(context: RunContext): string[] {
     const label = latest.approvedEntry === "mcp" ? labels.mcp : labels.person;
     return [redone === 0 ? label : `${label}（やり直し${redone}回）`];
   });
+  return [...parentApprovalLines(deps, context.item.id), ...own];
 }
 
 /**
