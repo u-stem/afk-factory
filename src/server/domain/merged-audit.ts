@@ -49,7 +49,8 @@ export const AUDIT_WINDOW_MS = 14 * DAY_MS;
  * - `sample`: 抜き取り。1日の数の上限(設定の `auditDailySampleLimit`)を掛ける
  * - `caution`: 注意が必要な変更(`hasCaution`)の PR。1日の数の上限を掛けない
  * - `many_lines`: 大きい変更(`isLargeChange`)の PR。1日の数の上限を掛けない。注意が必要な変更でもあれば、`caution` にする
- * - `manual`: 人が、1件の PR の監査を頼んだ。終わっていない監査の数の上限(設定の `auditOpenItemLimit`)にも、1日の数の上限にも掛けない
+ * - `manual`: 人か、利用者が判断を任せたエージェントが、1件の PR の監査を頼んだ。1日の数の上限には掛けない
+ *   - 終わっていない監査の数の上限(設定の `auditOpenItemLimit`)は、MCP の入口からの依頼にだけ掛ける
  */
 export const AUDIT_BASES = [
   "sample",
@@ -66,7 +67,7 @@ export type AuditBasis = (typeof AUDIT_BASES)[number];
  *
  * 人が前の監査の結果を読み終える前に、次の監査で積まないため。
  * 1日の数の上限を掛けない監査も、これに従うので、既定では1件ずつ進む。
- * 人が頼んだ監査(`manual`)は、この上限に掛けない。ただし、終わっていない間は、この数に入る。
+ * 画面と CLI で頼んだ監査(`manual`)は、この上限に掛けない。MCP の入口で頼んだ監査(これも `manual`)は掛ける。どれも、終わっていない間は、この数に入る。
  */
 export const AUDIT_OPEN_ITEM_LIMIT = 1;
 
@@ -98,7 +99,7 @@ export type AuditLimits = {
 /**
  * 監査を足す理由と、その理由に掛ける上限。
  *
- * 人が頼んだ監査は、上限に掛けないので、上限を持たない。
+ * 頼まれた監査(`manual`)は、自動で足すときの上限を掛けないので、上限を持たない。MCP の入口の依頼の上限は、依頼のユースケース(`createRequestMcpAudit`)が掛ける。
  */
 export type AuditReason =
   | { readonly basis: Extract<AuditBasis, "manual"> }

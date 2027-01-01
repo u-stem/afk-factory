@@ -230,7 +230,7 @@ export function remedyFor(item: Safe<WorkItemDetail>): string[] {
 /**
  * `--pattern` のオプション。`afktory add` と `afktory edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)である。MCP の入口は、パターンを選ばせない。
+ * 値は、パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)である。MCP の入口がパターンを選べるのは、作業の依頼を任せる間だけである。
  */
 export const PATTERN_OPTION = {
   type: "string",

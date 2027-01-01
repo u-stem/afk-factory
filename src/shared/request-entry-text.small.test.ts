@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  CHANGE_REQUEST_ENTRY_KINDS,
+  isDelegatedEntryKind,
+} from "@/server/domain/change-request";
 import type { ChangeRequestStop } from "@/shared/api-types";
 import {
   type ChangeRequestWait,
@@ -304,4 +308,17 @@ describe("commentIntakeNotice", () => {
   test("tells nothing for an item that does not receive comments", () => {
     expect(commentIntakeNotice(null, AHEAD, NOW, TOKYO)).toBeUndefined();
   });
+});
+
+describe("entrySourceWords and isDelegatedEntryKind of the server", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "agree on whether an entry of the kind %s came over MCP",
+    (kind) => {
+      const words = entrySourceWords({ kind, github: null }) ?? [];
+
+      expect(words.some(({ text }) => text === DELEGATED_SOURCE_LABEL)).toBe(
+        isDelegatedEntryKind(kind),
+      );
+    },
+  );
 });

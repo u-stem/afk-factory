@@ -227,7 +227,7 @@ function deciderOf(part: readonly string[]): ListedOmission["decidedBy"] {
  * 本文から読み戻した、入れなかった部分の1つ。文は、エージェントが書いた信頼しない文である。
  *
  * `reason` は、理由が書いていなければ null。
- * `decidedBy` は、誰が外したか。`human_request` は、修正依頼で変えた部分、`unreadable` は、誰が外したかを読み取れない部分である。
+ * `decidedBy` は、誰が外したか。`human_request` は、人か、利用者が判断を任せたエージェントの修正依頼で変えた部分、`unreadable` は、誰が外したかを読み取れない部分である。
  */
 export type ListedOmission = {
   readonly part: string;

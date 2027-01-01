@@ -94,7 +94,7 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:
-    "承認か自動マージがあるか、読めなかったため、ファクトリーかエージェントが依頼した修正を進めませんでした",
+    "承認か自動マージがあるか、読めなかったため、ファクトリーか、MCP で接続したエージェントが依頼した修正を進めませんでした",
   sandbox_failed: "作業を動かす VM か、コマンドの囲いを使えなくなりました",
   services_failed: "サービスを起動するコマンドが通りませんでした",
 };
