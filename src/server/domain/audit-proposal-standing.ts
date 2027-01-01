@@ -6,7 +6,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * 提案の扱い。保存する値である。
  *
  * - `open`: 見送っていない。タスクを足した案も、ここである。足したかは、結んだタスクで見分ける
- * - `dismissed`: 人が見送った。今は選べない。前に選んだものだけが残る
+ * - `dismissed`: 直さないと決めた。人が前の版で見送ったか、人がやめたタスクを完全に消した
  */
 export const AUDIT_PROPOSAL_TREATMENTS = ["open", "dismissed"] as const;
 
@@ -87,8 +87,15 @@ export type AuditProposalStanding = {
   readonly needsItem: boolean;
 };
 
-// 人がやめたタスクか。完了したタスクの削除は、履歴の片付けなので、やめたとはみなさない。
-function isDropped({ status, deleted }: AuditProposalLinkedItem): boolean {
+/**
+ * 案から足したタスクを、人がやめたかを答える。完了したタスクの削除は、履歴の片付けなので、やめたとはみなさない。
+ *
+ * @param workItem 案に結んだタスク。
+ */
+export function isDropped({
+  status,
+  deleted,
+}: AuditProposalLinkedItem): boolean {
   return status === "canceled" || (deleted && status !== "done");
 }
 

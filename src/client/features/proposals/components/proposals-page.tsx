@@ -15,7 +15,7 @@ function NoDestinationNote() {
       <Phrases text="設定の「提案のタスクの行き先」を選ぶと、次の監査の後にタスクになります。" />{" "}
       <Link
         to="/settings/review"
-        className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         レビューの設定を開く
       </Link>

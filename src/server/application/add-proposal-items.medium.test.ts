@@ -148,6 +148,12 @@ function finishFix(id: string) {
   now = new Date(now.getTime() + HOUR_MS);
 }
 
+// タスクを削除し、戻せる期間が過ぎたものとして、完全に消す。
+function purge(id: string) {
+  items().markDeleted(id, now);
+  items().purgeDeletedBefore(now.getTime(), now.getTime());
+}
+
 describe("the tasks of a proposal that keeps coming", () => {
   test("start with the second audit, and stay one while the task is open", () => {
     workAndAudit();
@@ -214,15 +220,48 @@ describe("the tasks of a proposal that keeps coming", () => {
     expect(fixes()).toEqual([["fix-2", "todo"]]);
   });
 
-  test("stay stopped after the time to keep a deleted task has passed", () => {
+  test("stay stopped after the deleted task is purged", () => {
     workAndAudit();
     workAndAudit();
-    items().markDeleted("fix-2", now);
-    items().purgeDeletedBefore(now.getTime(), now.getTime());
+    purge("fix-2");
     workAndAudit();
     workAndAudit();
 
-    expect(fixes()).toEqual([["fix-2", "todo"]]);
+    expect(fixes()).toEqual([]);
+  });
+
+  // 直す前の2回を数え続けると、次の監査だけで、もう一度タスクになる。
+  test("do not come again with one audit after the finished task is purged", () => {
+    workAndAudit();
+    workAndAudit();
+    finishFix("fix-2");
+    purge("fix-2");
+    workAndAudit();
+
+    expect(fixes()).toEqual([]);
+  });
+
+  test("keep counting the audits of the work after the fix when the finished task is purged", () => {
+    workAndAudit();
+    workAndAudit();
+    finishFix("fix-2");
+    workAndAudit();
+    purge("fix-2");
+    workAndAudit();
+
+    expect(fixes()).toEqual([["fix-4", "todo"]]);
+  });
+
+  test("follow the newest task when an older one is purged", () => {
+    workAndAudit();
+    workAndAudit();
+    finishFix("fix-2");
+    workAndAudit();
+    workAndAudit();
+    purge("fix-2");
+    workAndAudit();
+
+    expect(fixes()).toEqual([["fix-4", "todo"]]);
   });
 
   test("come again after a person restores the deleted task and it is done", () => {

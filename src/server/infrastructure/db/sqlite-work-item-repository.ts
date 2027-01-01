@@ -58,7 +58,6 @@ import {
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
-  auditProposalWorkItems,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -109,7 +108,10 @@ import {
   workItemSplits,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { recordAuditSightings } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import {
+  recordAuditSightings,
+  settleProposalsOfItems,
+} from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import {
   hasOpenRevision,
@@ -500,13 +502,6 @@ function parentsStillNeeded(tx: Transaction, threshold: Date) {
         or(isNull(child.deletedAt), gt(child.deletedAt, threshold)),
       ),
     );
-}
-
-// 監査の提案から足したタスク。結びは、人がやめた提案と、直した時刻を、後から見分ける手がかりなので、タスクごと残す。
-function itemsOfProposals(tx: Transaction) {
-  return tx
-    .select({ id: auditProposalWorkItems.workItemId })
-    .from(auditProposalWorkItems);
 }
 
 // 親がサブタスクの完了待ちで、サブタスクがすべて完了なら、同じトランザクションで親を完了にする。サブタスクでも、分けていないタスクでも、何もしない。
@@ -940,12 +935,13 @@ export function createSqliteWorkItemRepository(
               and(
                 lte(workItems.deletedAt, threshold),
                 notInArray(workItems.id, parentsStillNeeded(tx, threshold)),
-                notInArray(workItems.id, itemsOfProposals(tx)),
               ),
             )
             .all()
             .map(({ id }) => id);
           if (expiredIds.length === 0) return 0;
+          // 提案から足したタスクの結びは、タスクを指すので、先に消す。監査が見直した作業の始まりを読むので、実行よりも先に呼ぶ。
+          settleProposalsOfItems(tx, expiredIds);
           // 実行の行は消えるので、片付けに要る値をここで予定に写す。
           // 一時停止のままの実行の worktree とブランチも、ここで片付ける予定にする。
           const purgedRuns = tx

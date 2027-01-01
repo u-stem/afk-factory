@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import {
@@ -18,7 +18,10 @@ import type {
 } from "@/server/domain/audit-proposal";
 import {
   type AuditProposalLinkedItem,
+  type AuditProposalTreatment,
+  isAfterFix,
   isAuditProposalTreatment,
+  isDropped,
 } from "@/server/domain/audit-proposal-standing";
 import {
   isReviewAspect,
@@ -42,11 +45,17 @@ const AUDIT_CLEAN = "audit_clean";
 const AUDIT_RECORDED = "audit_recorded";
 const REPORTED = "reported";
 
+// 見送った案の扱い。値は domain が決める。
+const DISMISSED: AuditProposalTreatment = "dismissed";
+
 // 完了の状態。値は domain が決める(`WorkItemStatus`)。
 const DONE = "done";
 
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+// 読むだけの相手。接続でも、トランザクションでもよい。
+type Reader = Pick<AppDatabase, "select">;
 
 // 新しい案の題に当たる案の番号を返す。扱いを問わず、題の鍵(`proposalTitleKey`)が同じ案があれば、その案に寄せ、なければ作る。
 // 見送った案に寄せても、扱いは見送りのままで、新しい案を作らない。見送った直し方が、案として何度も立ち上がらないため。
@@ -212,9 +221,7 @@ function proposalAspects(db: AppDatabase): ReadonlyMap<number, ReviewAspect> {
 }
 
 // 案ごとの、いちばん新しく結んだタスク。中止か削除のタスクも返す。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
-function newestItems(
-  db: AppDatabase,
-): ReadonlyMap<number, AuditProposalLinkedItem> {
+function newestItems(db: Reader): ReadonlyMap<number, AuditProposalLinkedItem> {
   const newest = new Map<number, AuditProposalLinkedItem>();
   const rows = db
     .select({
@@ -250,7 +257,7 @@ function newestItems(
 
 // 案ごとの、案を挙げた指摘。期間で絞らず、すべての記録から読む。監査のタスクと、見直した PR も引く。
 function sightingPlaces(
-  db: AppDatabase,
+  db: Reader,
 ): ReadonlyMap<number, readonly AuditSightingPlace[]> {
   const places = new Map<number, AuditSightingPlace[]>();
   const rows = db
@@ -296,6 +303,51 @@ function sightingPlaces(
     else same.push(place);
   }
   return places;
+}
+
+/**
+ * 完全に消すタスクの、提案との結びを消す。消えるタスクから決めていた案の状態が変わらないよう、先に結果を案の側へ写す。
+ * タスクを消すのと同じトランザクションの中で、実行を消す前に呼ぶ。見直した作業の始まりを、実行から読むためである。
+ *
+ * 案の状態は、いちばん新しく結んだタスクから決まるので、写すのも、そのタスクが消えるときだけである。
+ * 人がやめたタスクなら、案を見送りにする。写さないと、案がまたタスクになる。
+ * 完了したタスクなら、直す前に始めた作業の記録を消す。残すと、直した分まで数えて、案がまたタスクになる。
+ *
+ * @param tx タスクを消すトランザクション。
+ * @param itemIds 完全に消すタスクの ID。
+ */
+export function settleProposalsOfItems(
+  tx: Transaction,
+  itemIds: readonly string[],
+): void {
+  const leaving = new Set(itemIds);
+  const places = sightingPlaces(tx);
+  for (const [number, item] of newestItems(tx)) {
+    if (!leaving.has(item.id)) continue;
+    if (isDropped(item)) {
+      tx.update(auditProposals)
+        .set({ treatment: DISMISSED })
+        .where(eq(auditProposals.number, number))
+        .run();
+      continue;
+    }
+    const settled = (places.get(number) ?? []).filter(
+      (place) => !isAfterFix(item, place),
+    );
+    for (const { workItemId, findingIndex } of settled) {
+      tx.delete(auditProposalSightings)
+        .where(
+          and(
+            eq(auditProposalSightings.workItemId, workItemId),
+            eq(auditProposalSightings.findingIndex, findingIndex),
+          ),
+        )
+        .run();
+    }
+  }
+  tx.delete(auditProposalWorkItems)
+    .where(inArray(auditProposalWorkItems.workItemId, [...itemIds]))
+    .run();
 }
 
 /**

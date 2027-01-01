@@ -1857,7 +1857,7 @@ export const auditProposalSightings = sqliteTable(
 
 // 提案から足したタスクの、結び。ファクトリーが案から足したときに、タスクと同じトランザクションで1行書く。
 // 1つの案に、結んだタスクは何件でもある。案の状態は、いちばん新しく結んだタスクから決める(`standingOf`)。
-// 結んだタスクは、完全には消さない(docs/development/database.md の「削除」)。人がやめた案と、直した時刻を、後から見分けるため。
+// タスクを完全に消すときは、結果を案の側へ写してから、この表の行を消す(docs/development/database.md の「削除」)。案は消さない。
 export const auditProposalWorkItems = sqliteTable(
   "audit_proposal_work_items",
   {
