@@ -414,10 +414,14 @@ export function parseCloseReason(text: string): CloseReason {
 }
 
 // 本文が、サーバーが受け取れる本文の上限を超えたときの失敗。`noun` は、入力の呼び名(説明、修正依頼の内容)。
-function tooLarge(noun: string, source: string): CliError {
+function tooLarge(
+  noun: string,
+  source: string,
+  hint = `${noun}を短くしてください。`,
+): CliError {
   return failure(
     `${noun}が大きすぎます（${source}）。${MAX_REQUEST_BODY_BYTES / 1024} KiB までです。`,
-    `${noun}を短くしてください。`,
+    hint,
   );
 }
 
@@ -650,7 +654,11 @@ export async function editDescription(
         'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
       );
     case "too_large":
-      throw tooLarge("説明", "エディタ");
+      throw tooLarge(
+        "説明",
+        "エディタ",
+        `書いた説明は、ファイルに残しました。短くしてから、--edit の代わりに --description-file ${shellWord(outcome.path)} を付けてください。`,
+      );
     case "invalid_command":
       throw failure(
         `${outcome.variable} の書き方を読めません。引用符が閉じていません。`,

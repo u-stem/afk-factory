@@ -18,7 +18,7 @@ export type Choice = {
  * サーバーから引く候補の種類。
  *
  * `item` は終わっていないタスクの番号、`canceled-item` は中止したタスクの番号、
- * `retryable-item` はやり直せる(失敗か中止の)タスクの番号、`in-review-item` は確認待ちのタスクの番号、`awaiting-input-item` は入力待ちのタスクの番号、`done-item` は完了したタスクの番号、`product` はプロダクトの名前である。
+ * `retryable-item` はやり直せる(失敗、中止、入力待ち、確認待ちの調査とレビューの)タスクの番号、`in-review-item` は確認待ちのタスクの番号、`awaiting-input-item` は入力待ちのタスクの番号、`done-item` は完了したタスクの番号、`product` はプロダクトの名前である。
  */
 export type DynamicKind =
   | "item"

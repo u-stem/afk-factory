@@ -19,7 +19,11 @@ import {
   streamOnDemand,
 } from "@/cli/input";
 import { guardCursor, realClock } from "@/cli/lib/step-host";
-import { quietWriter, tolerateOutputErrors } from "@/cli/lib/stream-errors";
+import {
+  outlivesReader,
+  quietWriter,
+  tolerateOutputErrors,
+} from "@/cli/lib/stream-errors";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
@@ -34,7 +38,7 @@ Object.assign(process.env, loopbackNoProxy(process.env));
 // 端末を閉じた後の書き込みの失敗も、更新の途中で、プロセスを終わらせない。
 tolerateOutputErrors(
   { stdout: process.stdout, stderr: process.stderr },
-  { guarded: isGuarded, exit: (code) => process.exit(code) },
+  { guarded: isGuarded, outlivesReader, exit: (code) => process.exit(code) },
 );
 
 // チェックアウトの一番上。`bin/afktory` が、リンクをたどって求めた場所で、このファイルは `src/cli/` にある。

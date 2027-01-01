@@ -726,6 +726,20 @@ describe("afktory restore", () => {
     expect(result.stdout).toBe(`${ITEM.id}を元に戻しました。\n`);
   });
 
+  test("succeeds when the server cannot be reached to read the name back", async () => {
+    const result = await cli(["restore", ITEM.id], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: () => {
+        throw Object.assign(new Error("closed"), { code: "ECONNRESET" });
+      },
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      `${ITEM.id}を元に戻しました。\n`,
+    ]);
+  });
+
   test.each([
     ["a number", "16"],
     ["the start of an id", "0192ce07"],
