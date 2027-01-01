@@ -12,7 +12,7 @@ import type { AuditProposal } from "@/shared/api-types";
 function NoDestinationNote() {
   return (
     <p className="pb-3 text-note text-pretty text-muted-foreground">
-      <Phrases text="設定の「提案のタスクの行き先」を選ぶと、自動でタスクになります。" />{" "}
+      <Phrases text="設定の「提案のタスクの行き先」を選ぶと、次の監査の後にタスクになります。" />{" "}
       <Link
         to="/settings/review"
         className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

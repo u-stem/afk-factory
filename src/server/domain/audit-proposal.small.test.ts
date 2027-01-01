@@ -68,7 +68,7 @@ const DONE = {
   deleted: false,
 } as const;
 const RECURRED: Partial<AuditProposalSource> = {
-  treatment: "accepted",
+  treatment: "open",
   workItem: DONE,
   sightings: [place(), place({ workItemId: "audit-2", startedAt: T3 })],
 };

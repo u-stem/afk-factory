@@ -2392,6 +2392,37 @@ describe("0190_backfill_ci_rerun_problem", () => {
   );
 });
 
+describe("0202_settle_accepted_proposals", () => {
+  const FILE = "0202_settle_accepted_proposals.sql";
+
+  // 結んだタスクのない提案を `open` にすると、次の監査の後に、もう一度タスクになる。
+  test("opens an accepted proposal that has a task and lets go of one without", () => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+    db.run(
+      `INSERT INTO audit_proposals (number, title, stage, treatment, created_at)
+       VALUES (1, 'a', 'レビュー', 'accepted', 1000), (2, 'b', 'レビュー', 'accepted', 1000),
+              (3, 'c', 'レビュー', 'open', 1000), (4, 'd', 'レビュー', 'dismissed', 1000)`,
+    );
+    db.run(
+      "INSERT INTO audit_proposal_work_items (work_item_id, proposal_number, created_at) VALUES ('w', 1, 2000)",
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db
+        .query("SELECT number, treatment FROM audit_proposals ORDER BY number")
+        .values(),
+    ).toEqual([
+      [1, "open"],
+      [2, "dismissed"],
+      [3, "open"],
+      [4, "dismissed"],
+    ]);
+  });
+});
+
 describe("0195_remake_sandboxes", () => {
   const FILE = "0195_remake_sandboxes.sql";
 

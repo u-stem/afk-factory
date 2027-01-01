@@ -5,15 +5,10 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 /**
  * 提案の扱い。保存する値である。
  *
- * - `open`: まだタスクにしていない
- * - `accepted`: タスクを足した。足したタスクが完全に消えても、もう一度足さないための印でもある
+ * - `open`: 見送っていない。タスクを足した案も、ここである。足したかは、結んだタスクで見分ける
  * - `dismissed`: 人が見送った。今は選べない。前に選んだものだけが残る
  */
-export const AUDIT_PROPOSAL_TREATMENTS = [
-  "open",
-  "accepted",
-  "dismissed",
-] as const;
+export const AUDIT_PROPOSAL_TREATMENTS = ["open", "dismissed"] as const;
 
 /** 提案の扱い。 */
 export type AuditProposalTreatment = (typeof AUDIT_PROPOSAL_TREATMENTS)[number];
@@ -109,6 +104,7 @@ function isEnough(works: readonly AuditedWork[]): boolean {
  * 指摘を挙げた監査の数を数える。同じ監査の2件は、1回と数える。
  *
  * @param sightings 案を挙げた指摘。
+ * @returns 監査の数。指摘がなければ 0。
  */
 export function countAudits(
   sightings: readonly Pick<AuditedWork, "workItemId">[],
@@ -142,15 +138,13 @@ export function isAfterFix(
  * 人がやめた案は、何回挙がっても、タスクにしない。
  *
  * @param history 案の事実。
+ * @returns 案の状態と、直した後に挙げた監査の数と、タスクを足す番か。
  */
 export function standingOf(
   history: AuditProposalHistory,
 ): AuditProposalStanding {
   const { treatment, workItem, sightings } = history;
-  // 「対応した」のに、結んだタスクがないのは、そのタスクが完全に消えた案である。もう一度足さない。
-  const stopped =
-    workItem === null ? treatment === "accepted" : isDropped(workItem);
-  if (treatment === "dismissed" || stopped) {
+  if (treatment === "dismissed" || (workItem !== null && isDropped(workItem))) {
     return { state: "dismissed", recurrences: 0, needsItem: false };
   }
   if (workItem !== null) {

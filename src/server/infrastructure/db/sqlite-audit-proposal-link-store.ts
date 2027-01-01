@@ -1,16 +1,7 @@
-import { eq } from "drizzle-orm";
-
 import type { AuditProposalLinkStore } from "@/server/application/ports/audit-proposal-link-store";
-import type { AuditProposalTreatment } from "@/server/domain/audit-proposal-standing";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import {
-  auditProposals,
-  auditProposalWorkItems,
-} from "@/server/infrastructure/db/schema";
+import { auditProposalWorkItems } from "@/server/infrastructure/db/schema";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
-
-// タスクを足した案の扱い。値は domain が決める。
-const ACCEPTED: AuditProposalTreatment = "accepted";
 
 /**
  * SQLite に保存する `AuditProposalLinkStore` を作る。
@@ -36,10 +27,6 @@ export function createSqliteAuditProposalLinkStore(
               proposalNumber,
               createdAt: item.createdAt,
             })
-            .run();
-          tx.update(auditProposals)
-            .set({ treatment: ACCEPTED })
-            .where(eq(auditProposals.number, proposalNumber))
             .run();
         },
         { behavior: "immediate" },

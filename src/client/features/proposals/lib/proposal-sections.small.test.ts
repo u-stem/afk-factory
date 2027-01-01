@@ -99,11 +99,29 @@ describe("proposalListModel", () => {
 
   test.each<[string, Partial<AuditProposal>, boolean]>([
     ["waits for its task", {}, false],
-    ["has a task in progress", { workItem: ITEM }, false],
-    ["was fixed", { workItem: { ...ITEM, status: "done" } }, true],
+    ["has a task in progress", { state: "linked", workItem: ITEM }, false],
+    [
+      "was fixed",
+      { state: "linked", workItem: { ...ITEM, status: "done" } },
+      true,
+    ],
     [
       "came again after the fix",
-      { workItem: { ...ITEM, status: "done" }, recurrences: 1 },
+      {
+        state: "linked",
+        workItem: { ...ITEM, status: "done" },
+        recurrences: 1,
+      },
+      false,
+    ],
+    [
+      "was fixed by a task that is deleted now",
+      { state: "linked", workItem: null },
+      true,
+    ],
+    [
+      "came again after a fix whose task is deleted now",
+      { state: "linked", workItem: null, recurrences: 1 },
       false,
     ],
     ["was let go", { state: "dismissed" }, true],

@@ -1977,8 +1977,8 @@ describe("number", () => {
     ).toEqual([["alive"]]);
   });
 
-  // 案から足したタスクの結びも、タスクを指すので、タスクより先に消す。案そのものは残す。
-  test("purges the links to the proposals of the purged items and keeps the others", () => {
+  // 結びが消えると、人がやめた案が、もう一度タスクになる。
+  test("keeps a deleted item that was added from a proposal", () => {
     const repository = deletedAroundThreshold();
     db.insert(auditProposals)
       .values({
@@ -1988,17 +1988,19 @@ describe("number", () => {
         createdAt: CREATED_AT,
       })
       .run();
-    for (const id of ["before", "alive"]) {
-      db.insert(auditProposalWorkItems)
-        .values({ workItemId: id, proposalNumber: 1, createdAt: CREATED_AT })
-        .run();
-    }
+    db.insert(auditProposalWorkItems)
+      .values({
+        workItemId: "before",
+        proposalNumber: 1,
+        createdAt: CREATED_AT,
+      })
+      .run();
 
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(
-      db.values(sql`SELECT work_item_id FROM audit_proposal_work_items`),
-    ).toEqual([["alive"]]);
+      db.values(sql`SELECT id FROM work_items WHERE id = 'before'`),
+    ).toEqual([["before"]]);
   });
 
   test("keeps the proposals when the audits that raised them are purged", () => {

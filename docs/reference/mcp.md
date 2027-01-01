@@ -859,6 +859,7 @@ MCP の入口から足したタスクは、`afktory show` の「追加元」に�
   - MCP の入口は、追加元を `audit_defect` にできません
 - 繰り返し挙がった監査の提案から、ファクトリーが追加するタスクの追加元は、いつも `audit_proposal` です（[audit.md](./audit.md)）
   - MCP の入口は、追加元を `audit_proposal` にできません
+  - MCP の入口から削除か中止にしても、その提案は、以後タスクになりません
 - 点検が問題を見つけたとき、ファクトリーが追加するタスクの追加元は、いつも `scheduled_check` です（[scheduled-checks.md](./scheduled-checks.md)）
   - MCP の入口は、追加元を `scheduled_check` にできません
 - 一覧のツール（`list_work_items` など）の `source` は、次のどれかです

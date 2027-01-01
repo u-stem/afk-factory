@@ -37,7 +37,7 @@ function setUp(sightings: readonly AuditSightingPlace[]) {
           number: 3,
           title: "題",
           stage: "レビュー",
-          treatment: "accepted",
+          treatment: "open",
           workItem: DONE,
           sightings,
         },

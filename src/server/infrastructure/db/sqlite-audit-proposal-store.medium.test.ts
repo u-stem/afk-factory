@@ -203,17 +203,6 @@ describe("recording the sightings of an audit", () => {
     expect(sightingRows().map((row) => row[2])).toEqual([1, 1]);
   });
 
-  test("gathers an accepted proposal of the same title", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    db.update(auditProposals).set({ treatment: "accepted" }).run();
-    addAudit("a2");
-
-    report("a2", [sighting()]);
-
-    expect(proposalRows()).toHaveLength(1);
-  });
-
   test("gathers a dismissed proposal of the same title and makes no new one", () => {
     addAudit("a1");
     report("a1", [sighting()]);
@@ -910,13 +899,6 @@ describe("addWorkItem", () => {
     link("w1", 1, T2);
 
     expect(items().findById("w1")?.source).toBe("audit_proposal");
-  });
-
-  test("sets the treatment to accepted", () => {
-    raiseOne();
-    link("w1", 1, T2);
-
-    expect(proposalRows()[0]?.[3]).toBe("accepted");
   });
 
   test("writes the link with the number of the proposal and the time of the item", () => {

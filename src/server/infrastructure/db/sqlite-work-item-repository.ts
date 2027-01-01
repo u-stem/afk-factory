@@ -502,6 +502,13 @@ function parentsStillNeeded(tx: Transaction, threshold: Date) {
     );
 }
 
+// 監査の提案から足したタスク。結びは、人がやめた提案と、直した時刻を、後から見分ける手がかりなので、タスクごと残す。
+function itemsOfProposals(tx: Transaction) {
+  return tx
+    .select({ id: auditProposalWorkItems.workItemId })
+    .from(auditProposalWorkItems);
+}
+
 // 親がサブタスクの完了待ちで、サブタスクがすべて完了なら、同じトランザクションで親を完了にする。サブタスクでも、分けていないタスクでも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
 // 中止か失敗のサブタスクか、ごみ箱のサブタスクが1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
@@ -933,6 +940,7 @@ export function createSqliteWorkItemRepository(
               and(
                 lte(workItems.deletedAt, threshold),
                 notInArray(workItems.id, parentsStillNeeded(tx, threshold)),
+                notInArray(workItems.id, itemsOfProposals(tx)),
               ),
             )
             .all()
@@ -1202,10 +1210,6 @@ export function createSqliteWorkItemRepository(
           // 再発防止の元になった失敗の行は、タスクを指すので、タスクより先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
-            .run();
-          // 提案から足したタスクの結びも、タスクを指すので、先に消す。案は消さない。
-          tx.delete(auditProposalWorkItems)
-            .where(inArray(auditProposalWorkItems.workItemId, expiredIds))
             .run();
           // 監査の指摘が提案に当たった記録も、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalSightings)

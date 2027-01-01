@@ -76,17 +76,24 @@ function noteOf({
   return severity === "minor" ? undefined : severityText(severity);
 }
 
+// 直し終えて、また挙がっていない案か。結んだタスクが読めないのは、完了した後に削除したときだけである。
+function isSettled({ state, workItem, recurrences }: AuditProposal): boolean {
+  return (
+    state === "linked" &&
+    recurrences === 0 &&
+    (workItem === null || workItem.status === "done")
+  );
+}
+
 function toRow(proposal: AuditProposal): ProposalRowView {
-  const { number, title, count, state, workItem, recurrences } = proposal;
+  const { number, title, count, state } = proposal;
   return {
     number,
     path: proposalPath(number),
     title,
     count,
     note: noteOf(proposal),
-    quiet:
-      state === "dismissed" ||
-      (workItem?.status === "done" && recurrences === 0),
+    quiet: state === "dismissed" || isSettled(proposal),
   };
 }
 

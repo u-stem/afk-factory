@@ -109,7 +109,6 @@ describe("standingOf", () => {
     [
       "needs no task while its task is in progress",
       {
-        treatment: "accepted",
         workItem: item({ status: "running", finishedAt: null }),
         sightings: TWO_AFTER,
       },
@@ -117,18 +116,17 @@ describe("standingOf", () => {
     ],
     [
       "needs no task when one audit of later work raised it",
-      { treatment: "accepted", workItem: item(), sightings: ONE_AFTER },
+      { workItem: item(), sightings: ONE_AFTER },
       { state: "linked", recurrences: 1, needsItem: false },
     ],
     [
       "needs another task when two audits of later work raised it",
-      { treatment: "accepted", workItem: item(), sightings: TWO_AFTER },
+      { workItem: item(), sightings: TWO_AFTER },
       { state: "linked", recurrences: 2, needsItem: true },
     ],
     [
       "needs another task when an audit of later work raised it as critical",
       {
-        treatment: "accepted",
         workItem: item(),
         sightings: [work({ severity: "critical", startedAt: AFTER })],
       },
@@ -137,7 +135,6 @@ describe("standingOf", () => {
     [
       "needs no task when a person canceled its task",
       {
-        treatment: "accepted",
         workItem: item({ status: "canceled" }),
         sightings: TWO_AFTER,
       },
@@ -146,7 +143,6 @@ describe("standingOf", () => {
     [
       "needs no task when a person deleted its task before it was done",
       {
-        treatment: "accepted",
         workItem: item({ status: "todo", finishedAt: null, deleted: true }),
         sightings: TWO_AFTER,
       },
@@ -155,16 +151,10 @@ describe("standingOf", () => {
     [
       "keeps counting after a person deleted its finished task",
       {
-        treatment: "accepted",
         workItem: item({ deleted: true }),
         sightings: TWO_AFTER,
       },
       { state: "linked", recurrences: 2, needsItem: true },
-    ],
-    [
-      "needs no task when its task is gone",
-      { treatment: "accepted", sightings: TWO_AFTER },
-      { state: "dismissed", recurrences: 0, needsItem: false },
     ],
     [
       "needs no task when a person dismissed it",

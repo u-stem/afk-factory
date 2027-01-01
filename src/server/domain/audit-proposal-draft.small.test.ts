@@ -149,7 +149,7 @@ const RECURRED = source(
     }),
   ],
   {
-    treatment: "accepted",
+    treatment: "open",
     workItem: {
       id: "fix",
       number: 90,

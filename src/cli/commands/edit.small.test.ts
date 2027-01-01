@@ -482,7 +482,7 @@ describe("afktory edit", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(
-        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。",
+        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、監査、点検から追加した、機能、不具合、改善のタスクだけです。",
       ),
     ]);
   });

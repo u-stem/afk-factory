@@ -31,7 +31,7 @@ const FIXED_PATHS = [
   "/stats/costs",
   "/stats/failures",
   "/proposals",
-  // 提案の詳細。重大、見送った、修正後に繰り返し、タスクにしたの4つ(`audit-fixtures.ts`)。
+  // 提案の詳細。タスクの候補(重大)、見送った、修正後にまた挙がった、タスクにしたの4つ(`audit-fixtures.ts`)。
   "/proposals/1",
   "/proposals/4",
   "/proposals/5",

@@ -185,18 +185,58 @@ describe("the tasks of a proposal that keeps coming", () => {
     ]);
   });
 
+  // 着手した後のタスクは、中止でやめる。着手する前のタスクには、中止がない。
   test("stop for good when a person cancels the task", () => {
     workAndAudit();
     workAndAudit();
-    items().finish("fix-2", "todo", "canceled", {
-      at: now,
-      actor: "human",
+    const change = { at: now, actor: "human", runId: null } as const;
+    items().setStatus("fix-2", "todo", "running", {
+      ...change,
+      reason: "start",
+    });
+    items().finish("fix-2", "running", "canceled", {
+      ...change,
       reason: "cancel",
-      runId: null,
     });
     workAndAudit();
     workAndAudit();
 
     expect(fixes()).toEqual([["fix-2", "canceled"]]);
+  });
+
+  test("stop for good when a person deletes the task before it starts", () => {
+    workAndAudit();
+    workAndAudit();
+    items().markDeleted("fix-2", now);
+    workAndAudit();
+    workAndAudit();
+
+    expect(fixes()).toEqual([["fix-2", "todo"]]);
+  });
+
+  test("stay stopped after the time to keep a deleted task has passed", () => {
+    workAndAudit();
+    workAndAudit();
+    items().markDeleted("fix-2", now);
+    items().purgeDeletedBefore(now.getTime(), now.getTime());
+    workAndAudit();
+    workAndAudit();
+
+    expect(fixes()).toEqual([["fix-2", "todo"]]);
+  });
+
+  test("come again after a person restores the deleted task and it is done", () => {
+    workAndAudit();
+    workAndAudit();
+    items().markDeleted("fix-2", now);
+    items().restore("fix-2", now);
+    finishFix("fix-2");
+    workAndAudit();
+    workAndAudit();
+
+    expect(fixes()).toEqual([
+      ["fix-2", "done"],
+      ["fix-4", "todo"],
+    ]);
   });
 });
