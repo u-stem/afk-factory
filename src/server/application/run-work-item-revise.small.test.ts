@@ -2158,6 +2158,27 @@ describe("a revision run", () => {
         );
       });
 
+      test.each([
+        ["asks", "the factory has a copy of the body", [PR_PROSE], true],
+        ["does not ask", "the factory has no copy of the body", [], false],
+      ])(
+        "the fix of a failed check %s to do the touched checks again when %s",
+        async (_asks, _case, prCopies, asked) => {
+          const world = setUp({
+            prCopies,
+            commandResults: { "bun test": [false, true] },
+          });
+
+          await world.start();
+
+          expect(
+            world.requests[1]?.prompt.includes(
+              "直した後のコードでやり直してください。",
+            ),
+          ).toBe(asked);
+        },
+      );
+
       test("are not handed over before the work when the factory has no copy of the body", async () => {
         const world = setUp({ prCopies: [], prBodyHead: WRITTEN });
 

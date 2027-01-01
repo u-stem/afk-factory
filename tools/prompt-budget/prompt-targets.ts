@@ -736,6 +736,7 @@ function* fixes({ word, body }: Sample): Iterable<string> {
     yield fixPrompt(
       problems.filter((_problem, index) => (bits & (2 ** index)) !== 0),
       sampleNonce,
+      true,
     );
   }
 }

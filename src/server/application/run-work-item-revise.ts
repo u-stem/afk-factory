@@ -1153,7 +1153,7 @@ export async function revisionTask(
   );
 }
 
-// 作業の前に渡す、今の本文と、その後に変わったファイル。取り込んだ実行では、起点が取り込みのコミットなので、取り込んだ変更も入る。
+// 作業の前に渡す、ファクトリーが最後に書いた本文と、その後に変わったファイル。取り込んだ実行では、起点が取り込みのコミットなので、取り込んだ変更も入る。
 // 控えがない PR は、本文を書き直させないので、渡さない。
 async function earlierBodyOf(
   context: RunContext,
@@ -1343,6 +1343,8 @@ async function verifyOrFinish(
   try {
     return await verifyWithFixes(context, {
       introduction: () => revisionTask(context, originRunId),
+      // 控えがない PR は、本文を書き直させないので、頼まない。
+      recheck: () => context.deps.runs.prBodies(originRunId).length > 0,
       // 検証の前に聞いた答え(取り込みだけで直った)は、直させると正しくなくなる。直しの途中で止まっても残らないよう、直させる前に消し、後で聞き直す。
       // ファクトリーが見送らせた CI の修正の答えは、直させても変わらないので、残す。
       beforeFix: () => {

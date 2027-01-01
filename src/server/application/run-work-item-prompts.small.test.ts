@@ -670,6 +670,14 @@ describe("revisionPrompt", () => {
       expect(prompt).not.toContain("changed-since-body");
     });
 
+    test("are to be done again, with what was unverified, only as far as they are named", () => {
+      expect(
+        promptOf({ current, since: { head: "abc1234", paths: [] } }),
+      ).toContain(
+        "コミットを足すなら、そうした確認と、前に「未確認」と書いたもののうち、自分で流せるものを、最後のコードでやり直してから、作業を終えてください。",
+      );
+    });
+
     test("are left out when the body is not rewritten", () => {
       expect(promptOf()).not.toContain("current-pr-body");
     });
@@ -2781,6 +2789,16 @@ describe("fixPrompt", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain(
       "既存の関数に誤りがあると分かったら",
     );
+  });
+
+  const RECHECK = "直した後のコードでやり直してください。";
+
+  test("asks to do the checks again that the fix touches, for a revision", () => {
+    expect(fixPrompt([FAILED], nonce, true)).toContain(RECHECK);
+  });
+
+  test("does not ask to do the checks again by default", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain(RECHECK);
   });
 
   const CAUSE = "直す前に、落ちた原因を1文で書いてください。";
