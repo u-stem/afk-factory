@@ -266,7 +266,7 @@ export type WorkItemDetail = WorkItem & {
     "headSha" | "state" | "cause" | "reason" | "rerun"
   >[];
   /**
-   * PR の確認待ちのタスクの PR の本文に、人が決める点(「見てほしい点」)が並んでいる数(`openPointCount`)。ほかの状態と、点がないときは 0。
+   * PR の確認待ちのタスクの PR の本文に、マージの前に人が決める点が並んでいる数(`openPointCount`)。ほかの状態と、点がないときは 0。
    * ファクトリーが書いた本文の控えから数える。人が GitHub で書き換えた分は、数えない。
    * 画面と CLI が、マージの前に答えを決めるよう伝えるのに使う。MCP の入口には出さない。
    */

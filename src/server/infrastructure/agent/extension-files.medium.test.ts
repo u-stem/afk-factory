@@ -207,7 +207,7 @@ describe("FACTORY_SETUP_STAGE", () => {
 
 describe("FACTORY_PR_TEMPLATE", () => {
   test("is the bundled pull request template", () => {
-    expect(FACTORY_PR_TEMPLATE).toStartWith("## 何を変えたか");
+    expect(FACTORY_PR_TEMPLATE.split("\n")).toContain("## 何が変わるか");
   });
 
   test("keeps the comments of the bundled file, which are instructions", async () => {

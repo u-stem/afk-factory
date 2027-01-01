@@ -5,17 +5,22 @@ import { setupPrBody } from "@/server/domain/setup-pr";
 
 const section = (...lines: readonly string[]) =>
   [
-    "## 何を変えたか",
+    "## 何が変わるか",
     "",
     "- 並べ替えを足した",
     "",
-    "## 見てほしい点",
+    "## あなたがすること",
     "",
     ...lines,
     "",
-    "## 確認したこと",
+    "**マージの後にすること:** 次の2つ",
     "",
-    "- 動かした",
+    "- 環境変数を足す",
+    "- 本番で確かめる",
+    "",
+    "## 知っておくこと",
+    "",
+    "- **戻し方:** revert で戻る",
   ].join("\n");
 
 describe("openPointCount", () => {
@@ -26,10 +31,10 @@ describe("openPointCount", () => {
           "> [!IMPORTANT]",
           "> 答えが出るまで、マージしないでください。",
           ">",
-          "> 1. 古い順のままでよいか",
-          ">    - 答えがなければ: 古い順のままにする",
-          "> 2. 上限を50件にしてよいか",
-          ">    - 答えがなければ: 50件にする",
+          "> 1. **古い順のままにするか**",
+          ">    - 勧め: する",
+          "> 2. **上限を50件にするか**",
+          ">    - 勧め: する",
         ),
       ),
     ).toBe(2);
@@ -46,17 +51,29 @@ describe("openPointCount", () => {
         "> [!IMPORTANT]",
         "> 答えが出るまで、マージしないでください。",
         ">",
-        "> 1.",
+        "> 1. **〜か**",
+        ">    -",
+        ">    - 勧め:",
       ],
       0,
     ],
     [
-      "a point whose default is not indented",
+      "a point whose answer to choose is not indented",
+      ["1. a か", "- 勧め: 出す"],
+      1,
+    ],
+    [
+      "a point of the version before, whose default is not indented",
       ["1. a か", "- 答えがなければ: 出す"],
       1,
     ],
     ["nothing with a reason", ["なし（すべて確かめた）"], 0],
     ["nothing in other words", ["決めることはありません。"], 0],
+    [
+      "nothing in the words of the template",
+      ["マージの前に決めることは、ありません。"],
+      0,
+    ],
     ["nothing with a line under it", ["なし", "", "---", "<br>"], 0],
     ["a line of marks with spaces", ["- a か", "", "- - -"], 1],
     [
@@ -76,18 +93,21 @@ describe("openPointCount", () => {
     ["code of one line in three marks", "```bun test``` を通した"],
     ["an open comment mark in a code block", "```html\n<!-- 閉じない\n```"],
   ])("reads on after %s", (_case, line) => {
-    expect(openPointCount(`${line}\n\n## 見てほしい点\n\n- a か`)).toBe(1);
+    expect(openPointCount(`${line}\n\n## あなたがすること\n\n- a か`)).toBe(1);
   });
 
-  test.each(["見てほしい点（2つ）", "⚠️ 見てほしい点"])(
-    "reads the heading %s",
-    (heading) => {
-      expect(openPointCount(`## ${heading}\n\n- a か`)).toBe(1);
-    },
-  );
+  // 最後の2つは、前の版の見出しである。
+  test.each([
+    "あなたがすること（2つ）",
+    "⚠️ あなたがすること",
+    "見てほしい点",
+    "見てほしい点（2つ）",
+  ])("reads the heading %s", (heading) => {
+    expect(openPointCount(`## ${heading}\n\n- a か`)).toBe(1);
+  });
 
   test("does not read another heading that only starts alike", () => {
-    expect(openPointCount("## 見てほしい点への答え\n\n- a")).toBe(0);
+    expect(openPointCount("## あなたがすることへの答え\n\n- a")).toBe(0);
   });
 
   test("counts the points of a setup pull request", () => {
@@ -121,6 +141,14 @@ describe("openPointCount", () => {
   });
 
   test("counts up to the end when no heading follows", () => {
-    expect(openPointCount("## 見てほしい点\n\n- a か")).toBe(1);
+    expect(openPointCount("## あなたがすること\n\n- a か")).toBe(1);
+  });
+
+  test("does not count what comes after the merge under a heading of its own", () => {
+    expect(
+      openPointCount(
+        "## あなたがすること\n\n- a か\n\n### マージの後にすること\n\n- b",
+      ),
+    ).toBe(1);
   });
 });

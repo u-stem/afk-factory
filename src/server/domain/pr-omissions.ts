@@ -74,7 +74,7 @@ export function withCurrentOmissionWords(prose: string): string {
 /**
  * PR の本文に足す、頼まれた範囲で入れなかった部分の節を作る。
  *
- * 部分ごとに、理由と、誰が外したかを並べる。なければ「なし」と書く。
+ * 部分ごとに、理由と、誰が外したかを並べ、折りたたみに入れる。件数と、エージェントの判断で外した数は、開かなくても見える所に書く。なければ「なし」と書く。
  * 読めなかったとき(`undefined`)は、読めなかったと書く。入れなかった部分が、ないと読めてしまわないため。
  * 部分と理由は、エージェントが書いた文なので、1行のふつうの文にしてから置く(`proseText`)。
  *
@@ -92,15 +92,32 @@ function omissionLines(omitted: readonly PrOmission[] | undefined): string {
     return OMISSIONS_UNREAD;
   }
   if (omitted.length === 0) return "なし";
-  return omitted
-    .map((omission) =>
-      [
-        `- ${textOr(omission.part, "部分の説明なし")}`,
-        `  - 理由: ${textOr(omission.reason, "理由なし")}`,
-        `  - ${DECIDER_LABELS[omission.decidedBy]}`,
-      ].join("\n"),
-    )
-    .join("\n");
+  const parts = omitted.map((omission) =>
+    [
+      `- ${textOr(omission.part, "部分の説明なし")}`,
+      `  - 理由: ${textOr(omission.reason, "理由なし")}`,
+      `  - ${DECIDER_LABELS[omission.decidedBy]}`,
+    ].join("\n"),
+  );
+  const byAgent = omitted.filter(({ decidedBy }) => decidedBy === "agent");
+  return [
+    "<details>",
+    `<summary>${omissionCountText(omitted.length, byAgent.length)}</summary>`,
+    "",
+    ...parts,
+    "",
+    "</details>",
+  ].join("\n");
+}
+
+/**
+ * 入れなかった部分の数の文。折りたたみの名前にする。修正の実行に、数を直すよう頼む文も使う。
+ *
+ * @param all 入れなかった部分の数。
+ * @param byAgent そのうち、エージェントの判断で外した数。
+ */
+export function omissionCountText(all: number, byAgent: number): string {
+  return `${all}件（エージェントの判断: ${byAgent}件）`;
 }
 
 function textOr(text: string, fallback: string): string {

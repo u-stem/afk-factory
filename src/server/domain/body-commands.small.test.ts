@@ -337,4 +337,29 @@ describe("verifiedCommands", () => {
       verifiedCommands(`## 確認したこと\n\n${lines.join("\n")}`),
     ).toHaveLength(50);
   });
+
+  test.each([
+    [
+      "inside",
+      "<details>\n<summary>確認したこと</summary>\n\n- `bun run e2e`\n\n</details>",
+      ["bun run e2e"],
+    ],
+    [
+      "after",
+      "<details>\n<summary>確認したこと</summary>\n\n</details>\n\n`bun run e2e`",
+      [],
+    ],
+    [
+      "inside another part",
+      "<details>\n<summary>確認したこと</summary>\n\n</details>\n<details>\n<summary>主な変更点</summary>\n\n`bun run e2e`\n\n</details>",
+      [],
+    ],
+    [
+      "under a heading inside",
+      "<details>\n<summary>確認したこと</summary>\n\n### 手元\n\n`bun run e2e`\n\n</details>",
+      ["bun run e2e"],
+    ],
+  ])("reads the folded part, and a command %s it", (_name, body, commands) => {
+    expect(verifiedCommands(body)).toEqual(commands);
+  });
 });

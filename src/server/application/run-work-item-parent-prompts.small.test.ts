@@ -147,7 +147,7 @@ describe("parentPlan", () => {
 describe("UNREADABLE_PARENT_PLAN", () => {
   test("asks to tell in the pull request that the constraints were not checked", () => {
     expect(UNREADABLE_PARENT_PLAN.lines("n1").join("")).toContain(
-      "確認したことの欄に、未確認として書いてください。",
+      "「未確認」の欄に書いてください。",
     );
   });
 });

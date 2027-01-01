@@ -4,8 +4,8 @@ import { openPointsText } from "@/shared/open-points-text";
 
 describe("openPointsText", () => {
   test.each([
-    [2, "本文に見てほしい点が2つあります"],
-    [10, "本文に見てほしい点が10件あります"],
+    [2, "マージの前に決めることが2つあります"],
+    [10, "マージの前に決めることが10件あります"],
   ])("says how many points are open (%d)", (openPointCount, title) => {
     expect(openPointsText({ status: "in_review", openPointCount })).toBe(title);
   });

@@ -37,10 +37,13 @@ describe("omissionsSection", () => {
     );
   });
 
-  test("lists each part with its reason and who left it out", () => {
+  test("folds the parts, each with its reason and who left it out, under their count", () => {
     expect(omissionsSection([BY_HUMAN, BY_AGENT])).toBe(
       [
         "## 依頼の範囲で対応しなかったこと",
+        "",
+        "<details>",
+        "<summary>2件（エージェントの判断: 1件）</summary>",
         "",
         "- 整理の時間の上書き",
         "  - 理由: まだ設定がない",
@@ -48,6 +51,8 @@ describe("omissionsSection", () => {
         "- 直しの回数の上書き",
         "  - 理由: 定数を設定に移す変更が大きい",
         "  - エージェントの判断で対応しなかった",
+        "",
+        "</details>",
       ].join("\n"),
     );
   });
@@ -225,11 +230,13 @@ describe("a section written in the former words", () => {
     });
   });
 
-  test("becomes the section that is written now", () => {
+  test("becomes the heading and the words that are written now", () => {
     expect(withCurrentOmissionWords(FORMER_BY_AGENT)).toBe(
-      omissionsSection([
-        { part: "並べ替え", reason: "大きい", decidedBy: "agent" },
-      ]),
+      section(
+        "- 並べ替え",
+        "  - 理由: 大きい",
+        "  - エージェントの判断で対応しなかった",
+      ),
     );
   });
 

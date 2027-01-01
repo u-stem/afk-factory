@@ -2091,13 +2091,13 @@ describe("entryRepliesPrompt", () => {
       .find((text) => text.startsWith("- `answer` は"));
 
     expect(line).toBe(
-      "- `answer` は、質問に答えたときです。「見てほしい点」への答えで、直しを求めていない依頼も同じです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。",
+      "- `answer` は、質問に答えたときです。「あなたがすること」への答えで、直しを求めていない依頼も同じです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。",
     );
   });
 
   test("takes a plain answer to an open point as an answer", () => {
     expect(entryRepliesPrompt(1, false)).toContain(
-      "- `answer` は、質問に答えたときです。「見てほしい点」への答えで、直しを求めていない依頼も同じです。直す必要がなく、コミットしていません。",
+      "- `answer` は、質問に答えたときです。「あなたがすること」への答えで、直しを求めていない依頼も同じです。直す必要がなく、コミットしていません。",
     );
   });
 
@@ -2331,7 +2331,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、そこに、理由と一緒に書いてください。",
     );
   });
 
@@ -2433,9 +2433,10 @@ describe("prBodyPrompt", () => {
     expect(prompt).toContain(
       [
         "- 今の本文に「## 依頼の範囲で対応しなかったこと」の節があれば、テンプレートになくても、本文の最後に残してください。",
+        "  - 一覧は、`<details>` の折りたたみに入れ、`<summary>` に「3件（エージェントの判断: 2件）」の形で、今の数を書いてください。",
         "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
         "  - 誰が外したかは、「人が承認した要件で外した」「エージェントの判断で対応しなかった」「人の修正依頼で変えた」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。",
-        "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば「なし」と書いてください。",
+        "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば、折りたたみの代わりに「なし」と書いてください。",
         "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。この節だけは、修正依頼で変わったことを理由に書いてください。依頼の文は写さないでください。",
         "  - 「エージェントの回答から読み取れなかったため、確認できていません。」とあれば、その文を残し、分かった部分だけを足してください。「なし」に変えないでください。",
         "  - 節がなければ、挙げる部分があるときだけ、節を足してください。",
@@ -2466,7 +2467,7 @@ describe("prBodyPrompt", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、そこに、理由と一緒に書いてください。",
     );
   });
 });
@@ -2919,7 +2920,7 @@ describe("prTextPrompt", () => {
 
   test("tells the agent to write what it did not check, and where", () => {
     expect(prTextPrompt(BARE, nonce)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、そこに、理由と一緒に書いてください。",
     );
   });
 
@@ -2936,7 +2937,7 @@ describe("prTextPrompt after a review before the pull request", () => {
 
   test("asks for one point about the findings that could not be confirmed", () => {
     expect(promptOf(true)).toContain(
-      "- `unconfirmed` と答えた指摘は、「見てほしい点」の欄があれば、まとめて1点で、入れてよいかを聞いてください。",
+      "- `unconfirmed` と答えた指摘は、「あなたがすること」の欄があれば、まとめて1点で、入れてよいかを聞いてください。",
     );
   });
 
@@ -3024,7 +3025,7 @@ describe("prTextPrompt for the changed existing tests", () => {
 
   test("tells to write the tests changed only to pass as they are", () => {
     expect(prTextPrompt(BARE, nonce, TESTS)).toContain(
-      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。",
+      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「あなたがすること」の欄があれば、このままでよいかも聞いてください。",
     );
   });
 
@@ -3167,7 +3168,7 @@ describe("the pull request body prompts for the changed existing tests", () => {
 
   test("tells to write the reasons of this run only for the tests that it changed", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。",
+      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「あなたがすること」の欄があれば、このままでよいかも聞いてください。",
     );
   });
 
