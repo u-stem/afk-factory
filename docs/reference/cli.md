@@ -973,7 +973,8 @@ afktory close-and-retry 16 --pr 42 --reason 方針違い
   - 閉じている間に、並んでいた修正依頼が始まったときなどです
   - PR は閉じていて、タスクは次の確認で中止になります
   - 閉じた理由は、画面の状況のタブで選べます
-- MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- MCP の入口では、GitHub への書き込みを任せる設定の間だけ、`close_pull_request` でできます
+  - 詳しくは、[mcp.md](./mcp.md) の「GitHub への書き込みを任せる」にあります
 
 ### PR を閉じて中止にする
 
@@ -1009,7 +1010,8 @@ afktory close-and-cancel 16 --pr 42 --reason 方針違い
   - 閉じている間に、並んでいた修正依頼が始まったときなどです
   - PR は閉じていて、タスクは次の確認で中止になります
   - 閉じた理由は、画面の状況のタブで選べます
-- MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- MCP の入口では、GitHub への書き込みを任せる設定の間だけ、`close_pull_request` でできます
+  - 詳しくは、[mcp.md](./mcp.md) の「GitHub への書き込みを任せる」にあります
 
 ### 調査の結果を完了にする
 
@@ -1091,7 +1093,8 @@ afktory post-review 16 --run 1
     - 報告は古い版についての文なので、書きません
     - `afktory retry <タスク>` で、レビューをもう一度行えます
   - GitHub で PR を読めなかった
-- MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- MCP の入口では、GitHub への書き込みを任せる設定の間だけ、`post_review` でできます
+  - 詳しくは、[mcp.md](./mcp.md) の「GitHub への書き込みを任せる」にあります
 
 ### 省いた再レビューを始める
 
@@ -2090,7 +2093,7 @@ afktory failures --claude-code-version 2.1.348
   - 端末でないときは、部分と理由を空の文字列にします
     - 外したときは、`reviewResultWithheld` を `true` にします
     - 部分の数と、誰が外したかは、残ります
-- MCP の入口には、ありません
+- MCP の入口では、GitHub への書き込みを任せる設定の間だけ、`list_leftover_issues` で読めます
 
 ### マージの後に残った元の Issue を閉じるか残す
 
@@ -2118,7 +2121,8 @@ afktory keep-issue 16
   - PR と違うリポジトリの Issue を、閉じようとしたとき
     - 閉じるなら、GitHub で閉じてください
 - 選んだ後の流れは、[issues.md](./issues.md) の「マージの後に Issue が残ったとき」にあります
-- MCP の入口には、この2つの操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- MCP の入口では、GitHub への書き込みを任せる設定の間だけ、`decide_leftover_issue` でできます
+  - 詳しくは、[mcp.md](./mcp.md) の「GitHub への書き込みを任せる」にあります
 
 ### 監査の提案を見る
 
