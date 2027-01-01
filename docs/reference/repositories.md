@@ -18,10 +18,12 @@
   - `setup`、`checks`、`mutation`、`recording` のコマンドです
     - `requires` に `docker` があるリポジトリでは、VM の中で動きます
     - `requires` に `confinement` があるリポジトリでは、囲いの中で動きます
+  - `services` のコマンドは、`requires` に `docker` があるリポジトリだけに書け、VM の中で動きます
   - 動くのは、あなたのユーザーとしてです
   - `scheduledChecks` のコマンドは、あなたが認めたものだけが動きます（[scheduled-checks.md](./scheduled-checks.md)）
 - `.mcp.json` の MCP サーバーは、エージェントに渡ります
 - コマンドで起動する MCP サーバーは、あなたの Mac の上で、あなたのユーザーとして動きます
+  - `requires` に `confinement` があるリポジトリでは、囲いの中で動きます
 - `.claude/settings.json` の権限の規則も、エージェントに渡ります
 - エージェントに渡るものの全体は、[docs/factory/agent.md](../factory/agent.md) の「拡張」にあります
 

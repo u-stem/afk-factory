@@ -835,7 +835,8 @@ MCP の入口には、渡していません。
 ## 追加元
 
 MCP の入口から足したタスクは、`afktory show` の「追加元」に「MCP」と出ます。
-画面には、出ません。
+画面の詳細には、出ません。
+一覧のフィルターの「追加元」では、絞り込めます。
 追加元の扱いは、[safety.md](./safety.md) の「別の Claude からの操作」にあります。
 
 - MCP の入口が決める追加元は、いつも `mcp` です
@@ -868,9 +869,10 @@ MCP の入口から足したタスクは、`afktory show` の「追加元」に�
 - 点検が問題を見つけたとき、ファクトリーが追加するタスクの追加元は、いつも `scheduled_check` です（[scheduled-checks.md](./scheduled-checks.md)）
   - MCP の入口は、追加元を `scheduled_check` にできません
 - 一覧のツール（`list_work_items` など）の `source` は、次のどれかです
-  - `ui`、`mcp`、`cli`
+  - `ui`、`phone`、`mcp`、`cli`
   - `github_issue`、`github_pull_request`
   - `improvement`、`audit`、`audit_defect`、`audit_proposal`、`scheduled_check`
+  - `phone` は、登録したデバイスから足したタスクです
 
 ## 自動進行が入っているとき
 
