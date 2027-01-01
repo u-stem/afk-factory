@@ -33,7 +33,7 @@ import {
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { minus, type Spend } from "@/server/domain/review-readers";
 import type { FailureKind } from "@/server/domain/run";
-import { SCREEN_LOOK_IN_FIX_RESERVE } from "@/server/domain/screen-look";
+import { screenLookInFixReserve } from "@/server/domain/screen-look";
 import {
   type GrantedCap,
   LIMIT_KINDS,
@@ -216,20 +216,28 @@ async function attempt(
       return { stopped: "branch_moved" };
     case "unchanged":
       return { stopped: claimsFix ? "not_committed" : null };
-    case "advanced":
+    case "advanced": {
+      const left = runLeftOf(context);
+      const rest = prePrFixCap(
+        context.stageLimits.prePrFix,
+        fixSpentOf(context),
+        left,
+      );
       // 直しが画面のコードを変えたときは、直す前に見た画面が古くなる。検証の前に、見させる。
-      await lookAtUnseenScreens(context, {
+      const looked = await lookAtUnseenScreens(context, {
         stage: "look_in_fix",
         from: verified.head,
-        left: prePrFixCap(
-          context.stageLimits.prePrFix,
-          fixSpentOf(context),
-          runLeftOf(context),
-        ),
-        reserve: SCREEN_LOOK_IN_FIX_RESERVE,
+        left,
+        reserve: screenLookInFixReserve(rest),
         label: FIXING_FINDINGS_LAUNCH,
       });
-      return checkFix(context, verified, session);
+      // 段の上限は、開いた時点からの、実行の合計の増え分に掛かる。確かめの分を引かないよう、確かめる前の残りで開き直す。
+      return checkFix(
+        context,
+        verified,
+        looked ? context.cappedSession(rest) : session,
+      );
+    }
   }
 }
 

@@ -1,4 +1,6 @@
 import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
+import { PRE_PR_FIX_LIMITS } from "@/server/domain/pre-pr-review-fix";
+import type { RunLeft, StageReserve } from "@/server/domain/stage-cap";
 
 /**
  * 見ていない画面を、リポジトリの手順で見られるか。
@@ -13,7 +15,7 @@ export type UnseenScreen = {
   /** 画面と、幅、配色、状態。 */
   readonly screen: string;
   readonly state: (typeof SCREEN_LOOK_STATES)[number];
-  /** 見ていない理由。 */
+  /** 見ていない理由。コードは使わず、後から追えるよう、作業ログにだけ残る。 */
   readonly reason: string;
 };
 
@@ -40,6 +42,7 @@ export const SCREEN_LOOK_LIMITS = {
  * 実装の後の段が、実行の残りに取っておく分。画面の確かめのために、レビューを見送らせない。
  *
  * PR 前のレビューと PR の文を書かせる分に、その間に入る、検証とその直し1回の分(1米ドルと10分)を足す。
+ * レビューの指摘を直す分は、足さない。足すと、既定の上限の実行では、画面の確かめがほとんど始まらないためである。
  */
 export const SCREEN_LOOK_RESERVE = {
   reserveUsd:
@@ -48,8 +51,16 @@ export const SCREEN_LOOK_RESERVE = {
     PRE_PR_REVIEW_LIMITS.capMs + PRE_PR_REVIEW_LIMITS.reserveMs + 10 * 60_000,
 } as const;
 
-/** PR 前のレビューの指摘を直す段の中で、その段の残りに取っておく分。直した後の検証と、その直し1回の分である。 */
-export const SCREEN_LOOK_IN_FIX_RESERVE = {
-  reserveUsd: 1,
-  reserveMs: 3 * 60_000,
-} as const;
+/**
+ * PR 前のレビューの指摘を直した後の確かめが、実行の残りに取っておく分。画面の確かめのために、指摘の直しを失わせない。
+ *
+ * 検証とその直しが、確かめがないときと同じだけ使えるよう、直す段の残りをすべて取っておく。PR の文を書かせる分も足す。
+ *
+ * @param rest 直す段の残り。使い切っていれば、0 以下でよい。
+ */
+export function screenLookInFixReserve(rest: RunLeft): StageReserve {
+  return {
+    reserveUsd: Math.max(0, rest.budgetUsd) + PRE_PR_FIX_LIMITS.reserveUsd,
+    reserveMs: Math.max(0, rest.timeMs) + PRE_PR_FIX_LIMITS.reserveMs,
+  };
+}

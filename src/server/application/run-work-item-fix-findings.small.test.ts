@@ -4,6 +4,7 @@ import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
 import { RunStopped } from "@/server/application/run-control";
 import {
   type AgentSession,
+  type MainStage,
   MS_PER_MINUTE,
   RunFailure,
   SessionCapReached,
@@ -210,11 +211,17 @@ function setUp(options: Options = {}) {
   let work = 0;
   let ask = 0;
   let check = 0;
-  const apply = (effect: Effect | undefined) => {
+  const apply = (
+    effect: Effect | undefined,
+    stage: MainStage = "fix_findings",
+  ) => {
     if (effect === undefined) return;
     if (effect.spend !== undefined) {
       spent.costUsd += effect.spend.costUsd;
       spent.activeMs += effect.spend.activeMs;
+    }
+    // 実物の `capMain` と同じに、画面の確かめの分は、直しの合計に足さない。
+    if (effect.spend !== undefined && stage === "fix_findings") {
       fixSpent.costUsd += effect.spend.costUsd;
       fixSpent.activeMs += effect.spend.activeMs;
     }
@@ -226,7 +233,7 @@ function setUp(options: Options = {}) {
     if (effect.throws !== undefined) throw effect.throws;
   };
   // 段の上限を、実物の `capMain` と同じに、開いた時点からの増え分に掛ける。
-  const sessionOf = (cap: StageCap): AgentSession => {
+  const sessionOf = (cap: StageCap, stage: MainStage): AgentSession => {
     const start = { ...spent };
     const leftOfCap = () => ({
       costUsd: cap.budgetUsd - (spent.costUsd - start.costUsd),
@@ -249,12 +256,15 @@ function setUp(options: Options = {}) {
         const exhausts = options.works?.[work]?.exhausts;
         const outcome = await session.work(prompt, purpose, label);
         if (exhausts === undefined) return outcome;
-        apply({
-          spend:
-            exhausts === "budget"
-              ? { costUsd: left.costUsd, activeMs: 0 }
-              : { costUsd: 0, activeMs: left.activeMs },
-        });
+        apply(
+          {
+            spend:
+              exhausts === "budget"
+                ? { costUsd: left.costUsd, activeMs: 0 }
+                : { costUsd: 0, activeMs: left.activeMs },
+          },
+          stage,
+        );
         throw new SessionCapReached("fix_findings", exhausts, "used up");
       },
       answer: async (...args) => {
@@ -328,9 +338,9 @@ function setUp(options: Options = {}) {
         return { ok, output: ok ? "" : "FAIL" };
       },
     },
-    cappedSession: (cap) => {
+    cappedSession: (cap, stage = "fix_findings") => {
       caps.push(cap);
-      return sessionOf(cap);
+      return sessionOf(cap, stage);
     },
     stageLimits: {
       ...fakeContext(NOW).stageLimits,
@@ -506,6 +516,81 @@ describe("the look at the screens in fixPrePrFindings", () => {
       expect((await world.run())?.head).toBe(FIXED_AGAIN);
     },
   );
+
+  test.each([1, 4, 5])(
+    "keeps the fix when a look uses up its time and the checks take %d minutes each",
+    async (minutes) => {
+      const world = setUp({
+        works: [
+          {
+            tip: FIXED,
+            spend: { costUsd: 1.5, activeMs: 4 * MS_PER_MINUTE },
+          },
+          { exhausts: "time" },
+          { tip: FIXED_AGAIN },
+        ],
+        changed: ["src/page.tsx"],
+        checks: [false, true],
+        checkMs: minutes * MS_PER_MINUTE,
+      });
+
+      expect((await world.run())?.head).toBe(FIXED_AGAIN);
+      // 直しの記録は、画面の確かめの分を含まない。
+      expect(recordOf(world)).toMatchObject({
+        outcome: "fixed",
+        costUsd: 1.5,
+        activeMs: (4 + 2 * minutes) * MS_PER_MINUTE,
+      });
+    },
+  );
+
+  test("still stops the repair when the fix itself uses up the limit", async () => {
+    const world = setUp({
+      works: [
+        { tip: FIXED, spend: { costUsd: 1.5, activeMs: 4 * MS_PER_MINUTE } },
+        { exhausts: "time" },
+        { tip: FIXED_AGAIN },
+      ],
+      changed: ["src/page.tsx"],
+      checks: [false, true],
+      checkMs: 11 * MS_PER_MINUTE,
+    });
+
+    expect(await world.run()).toBeUndefined();
+    expect(recordOf(world).reason).toBe("time_cap");
+  });
+
+  test("gives the look only what the run has beyond the rest of the fix and the text of the pull request", async () => {
+    const world = setUp({
+      works: [{ tip: FIXED }],
+      changed: ["src/page.tsx"],
+      timeLeft:
+        PRE_PR_FIX_LIMITS.capMs +
+        PRE_PR_FIX_LIMITS.reserveMs +
+        6 * MS_PER_MINUTE,
+      budgetLeft: PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd + 2,
+    });
+
+    await world.run();
+
+    expect(world.caps[1]).toMatchObject({
+      budgetUsd: 2,
+      timeMs: 6 * MS_PER_MINUTE,
+    });
+  });
+
+  test("skips the look, and keeps the fix, when the run has only enough for the fix", async () => {
+    const world = setUp({
+      works: [{ tip: FIXED }],
+      changed: ["src/page.tsx"],
+      timeLeft: PRE_PR_FIX_LIMITS.capMs + PRE_PR_FIX_LIMITS.reserveMs,
+    });
+
+    expect((await world.run())?.head).toBe(FIXED);
+    expect(world.logged).toEqual([
+      "The changed screens of run run-1 were not checked: reason=time_short",
+    ]);
+  });
 
   test("keeps the one repair of the checks when a look leaves changes", async () => {
     const world = setUp({

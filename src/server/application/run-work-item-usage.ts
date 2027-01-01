@@ -277,9 +277,9 @@ export function createRunUsage(
           deps.runs.update(run.id, {
             costUsd: mainCostUsd + othersCost(),
             activeMs,
-            ...(stage === "look_at_screens"
-              ? {}
-              : addToFix(mainCostUsd - before, outcome.durationMs)),
+            ...(stage === "fix_findings"
+              ? addToFix(mainCostUsd - before, outcome.durationMs)
+              : {}),
           });
         },
       };
