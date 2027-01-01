@@ -127,6 +127,18 @@ describe("proseText on brackets and quotes", () => {
     ["a code span of the agent in a call", "a.b(`x`)", "`a.b`\\(`x`\\)"],
     ["a quoted value", 'a="b"', '`a="b"`'],
     ["a quoted value of several words", "a='b c'", "`a=`\\'b c\\'"],
+    ["two quoted values", 'a="b",c="d"', '`a="b",c="d"`'],
+    ["a quoted value before a symbol", "a='b'/c", "`a='b'/c`"],
+    [
+      "a quote right after a letter, read as an apostrophe",
+      "f'name'",
+      "`f'name`\\'",
+    ],
+    [
+      "quotes that hold an open parenthesis",
+      '"path(3.0" から 4.1)',
+      '\\"`path(3.0`\\" から `4.1`\\)',
+    ],
     ["a quoted key", '"a":true', '`"a":true`'],
     ["an apostrophe in quotes", "'don't'", "\\'`don't`\\'"],
     ["an unpaired opening quote in parentheses", '("a)', '\\(\\"a\\)'],
