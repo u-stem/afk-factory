@@ -23,6 +23,7 @@ import {
 } from "@/client/features/work-items/lib/finding-list";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { titleText } from "@/client/lib/title-parts";
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport, Run } from "@/shared/api-types";
 import { FINDING_REPLY_LABELS } from "@/shared/finding-fix-text";
@@ -254,7 +255,7 @@ function CompactFinding({
       </span>
       {finding.title !== "" && (
         <span className="mt-0.5 block text-read/6 font-medium text-pretty wrap-anywhere text-foreground">
-          {finding.title}
+          {titleText(finding.title)}
         </span>
       )}
     </>
@@ -480,7 +481,7 @@ export const ReviewResultView = memo(
                                 "mt-1 text-pretty wrap-anywhere",
                               )}
                             >
-                              {finding.title}
+                              {titleText(finding.title)}
                             </h3>
                           )}
                           <FindingBody

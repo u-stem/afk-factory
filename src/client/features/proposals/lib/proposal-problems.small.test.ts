@@ -58,6 +58,12 @@ describe("problemsOf", () => {
     ).toEqual(["Problem 11", "Problem 9"]);
   });
 
+  test("drops the backticks around a name in the title of a problem", () => {
+    const text = { title: "`read` が2回動く", body: "It broke." };
+
+    expect(view([finding(13, { text })]).newest?.title).toBe("read が2回動く");
+  });
+
   test("gives two problems of one audit different keys", () => {
     const { newest, earlier } = view([finding(13), finding(13)]);
 

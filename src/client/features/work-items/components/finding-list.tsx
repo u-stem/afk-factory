@@ -14,6 +14,7 @@ import {
   type ShownFixStatus,
 } from "@/client/features/work-items/lib/finding-list";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { titleText } from "@/client/lib/title-parts";
 import { cn } from "@/client/lib/utils";
 import type { ReviewFinding } from "@/shared/api-types";
 import {
@@ -146,7 +147,7 @@ function FindingRow({
       )}
       <span className="min-w-0 flex-1">
         <span className="block text-sm/5 text-pretty wrap-anywhere">
-          {item.title}
+          {titleText(item.title)}
         </span>
         {/* 押せない行の場所は、開いて全体を読むことができないので、省かない。 */}
         <FindingMeta

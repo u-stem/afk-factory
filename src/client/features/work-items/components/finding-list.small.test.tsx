@@ -68,6 +68,12 @@ describe("FindingList", () => {
     );
   });
 
+  test("drops the backticks around a name in the title", () => {
+    expect(
+      seenTextOf(html([{ ...FIXED, title: "Call `read` once" }])),
+    ).toStartWith("Call read once");
+  });
+
   test("names the place of a finding that no file holds", () => {
     expect(textOf(html([DECLINED]))).toContain("PR 全体");
   });
