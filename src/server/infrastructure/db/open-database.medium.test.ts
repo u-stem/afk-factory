@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   appendFileSync,
   chmodSync,
@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -659,6 +660,122 @@ describe("openDatabase", () => {
       expect(() => open(path, folder)).toThrow(MigrationMismatchError);
     },
   );
+
+  describe("when the backups of earlier starts are there", () => {
+    const backupName = (day: number) =>
+      `2026-01-${String(day).padStart(2, "0")}T00-00-00.000Z.db`;
+    const DAYS = Array.from({ length: 25 }, (_, index) => index + 1);
+    const backups = () => readdirSync(join(dir, "backups")).sort();
+
+    // マイグレーションの当たっていない DB と、25日分の退避を置く。
+    function seedBackups(): string {
+      const path = join(dir, "app.db");
+      new Database(path).close();
+      mkdirSync(join(dir, "backups"));
+      for (const day of DAYS) {
+        writeFileSync(join(dir, "backups", backupName(day)), "");
+      }
+      return path;
+    }
+
+    test("keeps the newest 20, with the one it just made", () => {
+      open(seedBackups());
+
+      expect(backups()).toEqual([
+        ...DAYS.slice(-19).map(backupName),
+        expect.not.stringMatching(/^2026-01-/),
+      ]);
+    });
+
+    test("keeps the one it just made even when the clock went back", () => {
+      const path = seedBackups();
+      for (const day of DAYS) {
+        renameSync(
+          join(dir, "backups", backupName(day)),
+          join(dir, "backups", backupName(day).replace("2026", "2999")),
+        );
+      }
+
+      open(path);
+
+      expect(
+        backups().filter((name) => !name.startsWith("2999-")),
+      ).toHaveLength(1);
+    });
+
+    test.each([
+      "before-the-trip.db",
+      "2026-01-01.db",
+      "2026-01-01T00-00-00.000Z.db.gz",
+    ])("leaves a file that somebody put there (%s)", (name) => {
+      const path = seedBackups();
+      writeFileSync(join(dir, "backups", name), "");
+
+      open(path);
+
+      expect(backups()).toContain(name);
+    });
+
+    test("removes nothing when a migration leaves a broken foreign key", () => {
+      const path = seedBackups();
+      const { folder, whens } = copyMigrations();
+      addMigration(folder, {
+        tag: "0001_orphan",
+        when: Math.max(...whens) + 1,
+        statement: BROKEN_FOREIGN_KEY,
+      });
+
+      attempt(path, folder);
+
+      expect(backups()).toEqual(expect.arrayContaining(DAYS.map(backupName)));
+    });
+
+    describe("when one cannot be removed", () => {
+      let log: ReturnType<typeof spyOn<Console, "error">>;
+
+      beforeEach(() => {
+        log = spyOn(console, "error").mockImplementation(() => {});
+      });
+      afterEach(() => {
+        log.mockRestore();
+      });
+
+      // いちばん古い退避の名前で、消せないもの(フォルダ)を置く。
+      function seedStuckBackup(): string {
+        const path = seedBackups();
+        rmSync(join(dir, "backups", backupName(1)));
+        mkdirSync(join(dir, "backups", backupName(1)));
+        return path;
+      }
+
+      test("still opens, and removes the others", () => {
+        open(seedStuckBackup());
+
+        expect(backups()).toHaveLength(21);
+      });
+
+      test("writes it to the log", () => {
+        open(seedStuckBackup());
+
+        expect(log.mock.calls.map(([message]) => message)).toEqual([
+          "Failed to remove an old database backup",
+        ]);
+      });
+
+      test("writes it to the log, and still opens, when the folder cannot be listed", () => {
+        const path = seedBackups();
+        const folder = join(dir, "backups");
+        chmodSync(folder, 0o300);
+        closeAll.push(() => chmodSync(folder, 0o700));
+
+        open(path);
+
+        expect(log.mock.calls.map(([message]) => message)).toEqual([
+          "Failed to list the database backups",
+        ]);
+      });
+    });
+  });
 
   test("makes the backup file readable only by the owner", () => {
     const path = join(dir, "app.db");

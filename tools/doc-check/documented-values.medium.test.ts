@@ -65,7 +65,11 @@ import {
 } from "@/server/domain/pull-request-review";
 import { RECORDING_LIMITS } from "@/server/domain/recording";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
-import { CANCELED_WORK_DAYS, purgeThreshold } from "@/server/domain/retention";
+import {
+  CANCELED_WORK_DAYS,
+  KEPT_DATABASE_BACKUPS,
+  purgeThreshold,
+} from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
 import { SCREENSHOT_LIMITS } from "@/server/domain/screenshots";
@@ -563,6 +567,16 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/reference/data.md", `選べるのは、${canceledWorkDays}です`],
   ["docs/reference/data.md", `初めは${defaults.canceledWorkDays}日です`],
   ["docs/guide/data.md", `削除したタスクは、${retentionDays}日の間は戻せます`],
+  [
+    "docs/guide/data.md",
+    `新しい${KEPT_DATABASE_BACKUPS}個を残して、更新のとき`,
+  ],
+  ["docs/guide/data.md", `新しい${KEPT_DATABASE_BACKUPS}個だけが残るので`],
+  ["docs/reference/data.md", `新しいものから${KEPT_DATABASE_BACKUPS}個です`],
+  ["docs/reference/data.md", `合わせて${KEPT_DATABASE_BACKUPS}個にします`],
+  ["docs/reference/data.md", `新しい${KEPT_DATABASE_BACKUPS}個が残ります`],
+  ["docs/reference/upgrading.md", `新しい${KEPT_DATABASE_BACKUPS}個が残り`],
+  ["docs/development/database.md", `新しいものから${KEPT_DATABASE_BACKUPS}個`],
   [
     "docs/guide/data.md",
     `空きが増えるのは、${retentionDays}日を過ぎて、完全に消えた後です`,

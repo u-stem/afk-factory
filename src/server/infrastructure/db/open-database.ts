@@ -1,12 +1,15 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { type SQL, sql } from "drizzle-orm";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { z } from "zod";
+
+import { KEPT_DATABASE_BACKUPS } from "@/server/domain/retention";
+import { logError } from "@/server/infrastructure/error-log";
 
 /** サーバーが使う DB の接続。`$client` は bun:sqlite の接続で、閉じるときに使う。 */
 export type AppDatabase = BunSQLiteDatabase & { $client: Database };
@@ -23,6 +26,9 @@ export class MigrationMismatchError extends Error {
 }
 
 const IN_MEMORY = ":memory:";
+
+// `backUp` が付ける名前。人が置いたファイルを消さないように、この形のものだけを数える。
+const BACKUP_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.db$/;
 
 /**
  * 接続ごとに当てる PRAGMA。`openDatabase` が返す接続には、すべてが当たっている。
@@ -153,6 +159,31 @@ function backUp(db: AppDatabase, path: string): string {
   return file;
 }
 
+// 新しいものから `KEPT_DATABASE_BACKUPS` 個を残して、古い退避を消す。名前は時刻なので、名前の順が古い順である。
+// 今回の退避は、時計が戻っていて名前が古くても残す。
+// 消せなくても、DB は使えるので、書き残して続ける。
+function removeOldBackups(latest: string): void {
+  const folder = dirname(latest);
+  try {
+    const others = readdirSync(folder)
+      .filter((name) => BACKUP_NAME.test(name) && name !== basename(latest))
+      .sort();
+    for (const name of others.slice(0, -(KEPT_DATABASE_BACKUPS - 1))) {
+      removeBackup(join(folder, name));
+    }
+  } catch (error) {
+    logError("Failed to list the database backups", error);
+  }
+}
+
+function removeBackup(file: string): void {
+  try {
+    rmSync(file);
+  } catch (error) {
+    logError("Failed to remove an old database backup", error);
+  }
+}
+
 // このマイグレーションの適用で外部キーが壊れたとき。migrate はすでにコミットしている。
 function committedViolationError(
   violations: number,
@@ -220,6 +251,7 @@ function applyMigrations(
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
  * 戻すときは退避した DB から復元する。`options.backup` が false なら退避しない。
+ * 当て終わったら、新しいもの(`KEPT_DATABASE_BACKUPS`)を残して、古い退避を消す。失敗したときは、戻すのに使うので、消さない。
  *
  * 途中で失敗したら、接続を閉じて例外を投げる。呼び出し側は待ち受けを始めずに終える。
  *
@@ -276,6 +308,7 @@ export function openDatabase(
             backupsFolder: backup ? backupsFolder(path) : undefined,
           },
     );
+    if (backupPath !== undefined) removeOldBackups(backupPath);
     return db;
   } catch (error) {
     client.close();
