@@ -612,6 +612,7 @@ export function recordingNote(
  * 件数が0か、記録がないときに、内訳や推移の代わりに出す文を作る。
  *
  * 記録が期間の一部だけでも、断りを付けない。画面の件数の箱が「0件」とだけ書くのと、そろえるため。
+ * `afktory metrics` も同じ文を使う。記録の始まりの日は、件数の横に出す(`recordingNote`)。
  *
  * @param label 数えたものの名前(`FAILURE_COUNTS` の `label`)。
  * @param recording 期間の記録の揃い方。

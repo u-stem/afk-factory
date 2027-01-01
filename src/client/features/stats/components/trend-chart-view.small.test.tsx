@@ -62,7 +62,16 @@ function render(
   );
 }
 
+// 文節の切れ目の印を除いた、読む文字。
+function textOf(html: string): string {
+  return html.replaceAll(/<[^>]+>/g, "");
+}
+
 describe("TrendChartView of bars", () => {
+  test("breaks the sentence of an empty chart only between phrases", () => {
+    expect(render(NONE)).toContain("[word-break:keep-all]");
+  });
+
   test("draws a bar for each bucket that has a pull request", () => {
     expect(render(SERIES).match(/rounded-t-\[3px\]/g)?.length).toBe(2);
   });
@@ -180,13 +189,11 @@ describe("TrendChartView of bars", () => {
   });
 
   test("says so instead of drawing bars when nothing ended", () => {
-    expect(render(NONE)).toContain(TREND_EMPTY_TEXT);
+    expect(textOf(render(NONE))).toContain(TREND_EMPTY_TEXT);
   });
 
   test("lays a background under the sentence so that the dashed line does not cross it", () => {
-    expect(render(NONE)).toContain(
-      `<span class="bg-background px-2">${TREND_EMPTY_TEXT}</span>`,
-    );
+    expect(render(NONE)).toContain('<span class="bg-background px-2 ');
   });
 
   test("leaves out the table when nothing ended", () => {
@@ -283,7 +290,7 @@ describe("TrendChartView of the reviews", () => {
   });
 
   test("says so instead of drawing bars when there was no review", () => {
-    expect(render(SERIES, undefined, "withMust")).toContain(
+    expect(textOf(render(SERIES, undefined, "withMust"))).toContain(
       "この期間に指摘を数えたレビューはありません。",
     );
   });
@@ -371,10 +378,12 @@ describe("TrendChartView of a line", () => {
 
   test("says that nothing could be given when every bucket lacks a value", () => {
     expect(
-      render(
-        { by: "day", buckets: [metricsBucket("2026-12-13", "2026-12-13")] },
-        undefined,
-        "costUsdPerMerge",
+      textOf(
+        render(
+          { by: "day", buckets: [metricsBucket("2026-12-13", "2026-12-13")] },
+          undefined,
+          "costUsdPerMerge",
+        ),
       ),
     ).toContain("この期間にマージした PR はありません。");
   });

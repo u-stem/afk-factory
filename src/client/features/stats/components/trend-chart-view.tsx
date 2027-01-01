@@ -1,5 +1,6 @@
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import {
   ACCENT_FILL,
   REST_FILL,
@@ -126,7 +127,9 @@ export function TrendChartView({
           {model.empty && (
             <p className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-muted-foreground">
               {/* 真ん中の破線が文字を横切らないよう、文字には地を敷く。 */}
-              <span className="bg-background px-2">{model.texts.empty}</span>
+              <span className="bg-background px-2 text-balance">
+                <Phrases text={model.texts.empty} />
+              </span>
             </p>
           )}
           {model.buckets.map((bucket, index) =>
