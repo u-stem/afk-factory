@@ -177,7 +177,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  * 例外は投げない。
  *
  * @param options `command` は実行する gh のパスか名前。テストは偽の gh を渡す。
- *   `reposDir` は複製を置くフォルダ。git の portsと同じもの。
+ *   `reposDir` は複製を置くフォルダ。git の ports と同じもの。
  *   `pushUrl` は `owner/name` から push の先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。

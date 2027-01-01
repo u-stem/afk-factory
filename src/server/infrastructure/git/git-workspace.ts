@@ -86,6 +86,7 @@ import {
   type CommandOutcome,
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
+import { removeTree } from "@/server/infrastructure/remove-tree";
 
 // bare で複製すると、origin のブランチが refs/heads に写るだけで、`refs/remotes/origin/` には何もできない。
 // 通常の複製と同じ場所に、origin のブランチを写す対応。fetch のたびに明示して渡す。
@@ -391,7 +392,7 @@ function refChanges(
  *   `lsRemoteTimeoutMs` は、`ls-remote` を諦めるまでのミリ秒。省くと `LS_REMOTE_TIMEOUT_MS`。`timeoutMs` より長くはならない。
  *   `cloneUrl` は `owner/name` から複製の元の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いている git を登録し、`stopAll` で止められるようにする。
- * @returns git の portsの ports。
+ * @returns git の ports。
  */
 export function createGitWorkspace(options: {
   readonly reposDir: string;
@@ -1604,7 +1605,7 @@ export function createGitWorkspace(options: {
 
     async removeWorktree(fullName, path, branch) {
       for (const folder of [path, workClonePath(path)]) {
-        await rm(folder, { recursive: true, force: true });
+        await removeTree(folder);
       }
       const repo = clonePath(fullName);
       // 複製がなければ、前の版の worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。

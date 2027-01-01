@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -526,6 +527,19 @@ describe("removeWorktree", () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
     change(path);
+
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    expect(existsSync(path)).toBe(false);
+  });
+
+  // Go は、取り寄せたモジュールのフォルダを、書けないようにする。
+  test("removes a worktree that has a read-only folder", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+    const modules = join(path, "modules");
+    mkdirSync(modules);
+    writeFileSync(join(modules, "a.go"), "package a\n");
+    chmodSync(modules, 0o555);
 
     await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
 
