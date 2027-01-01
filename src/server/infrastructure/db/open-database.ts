@@ -1,5 +1,14 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { type SQL, sql } from "drizzle-orm";
@@ -154,33 +163,68 @@ function backUp(db: AppDatabase, path: string): string {
     folder,
     `${new Date().toISOString().replaceAll(":", "-")}.db`,
   );
-  db.run(sql`VACUUM INTO ${file}`);
-  chmodSync(file, 0o600);
+  // 書き終えるまでは、別の名前にする。途中で止まった退避を、戻せる退避として数えないため。
+  const partial = `${file}.partial`;
+  try {
+    db.run(sql`VACUUM INTO ${partial}`);
+    chmodSync(partial, 0o600);
+    renameSync(partial, file);
+  } catch (error) {
+    removeBackup(partial);
+    throw error;
+  }
+  removeSameBackup(file);
   return file;
 }
 
-// 新しいものから `KEPT_DATABASE_BACKUPS` 個を残して、古い退避を消す。名前は時刻なので、名前の順が古い順である。
-// 今回の退避は、時計が戻っていて名前が古くても残す。
-// 消せなくても、DB は使えるので、書き残して続ける。
-function removeOldBackups(latest: string): void {
+// 今回のほかの退避のパスを、古い順に返す。名前は時刻なので、名前の順が古い順である。
+// 一覧を読めなくても、DB は使えるので、書き残して、ほかの退避はないものとする。
+function otherBackups(latest: string): string[] {
   const folder = dirname(latest);
   try {
-    const others = readdirSync(folder)
+    return readdirSync(folder)
       .filter((name) => BACKUP_NAME.test(name) && name !== basename(latest))
-      .sort();
-    for (const name of others.slice(0, -(KEPT_DATABASE_BACKUPS - 1))) {
-      removeBackup(join(folder, name));
-    }
+      .sort()
+      .map((name) => join(folder, name));
   } catch (error) {
     logError("Failed to list the database backups", error);
+    return [];
   }
 }
 
+// 消せなくても、DB は使えるので、書き残して続ける。もうないファイルは、消せたものとする。
 function removeBackup(file: string): void {
   try {
-    rmSync(file);
+    rmSync(file, { force: true });
   } catch (error) {
-    logError("Failed to remove an old database backup", error);
+    logError("Failed to remove a database backup", error);
+  }
+}
+
+// 直前の退避が今回と同じ中身なら、直前のほうを消す。
+// マイグレーションに失敗するサーバーは、launchd が起こし直すたびに退避を足す。同じ中身で数を使い、前の版の退避を押し出さないため。
+// 今回のほうを残すのは、`afktory update` が、増えた名前を、マイグレーションが始まった印に使うためである。
+function removeSameBackup(latest: string): void {
+  const previous = otherBackups(latest).at(-1);
+  if (previous === undefined) return;
+  try {
+    if (statSync(previous).size !== statSync(latest).size) return;
+    if (!readFileSync(previous).equals(readFileSync(latest))) return;
+  } catch (error) {
+    logError("Failed to compare the database backups", error);
+    return;
+  }
+  removeBackup(previous);
+}
+
+// 新しいものから `KEPT_DATABASE_BACKUPS` 個を残して、古い退避を消す。
+// 今回の退避は、時計が戻っていて名前が古くても残す。
+function removeOldBackups(latest: string): void {
+  for (const file of otherBackups(latest).slice(
+    0,
+    -(KEPT_DATABASE_BACKUPS - 1),
+  )) {
+    removeBackup(file);
   }
 }
 

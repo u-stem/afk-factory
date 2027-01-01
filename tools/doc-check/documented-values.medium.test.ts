@@ -574,7 +574,6 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/guide/data.md", `新しい${KEPT_DATABASE_BACKUPS}個だけが残るので`],
   ["docs/reference/data.md", `新しいものから${KEPT_DATABASE_BACKUPS}個です`],
   ["docs/reference/data.md", `合わせて${KEPT_DATABASE_BACKUPS}個にします`],
-  ["docs/reference/data.md", `新しい${KEPT_DATABASE_BACKUPS}個が残ります`],
   ["docs/reference/upgrading.md", `新しい${KEPT_DATABASE_BACKUPS}個が残り`],
   ["docs/development/database.md", `新しいものから${KEPT_DATABASE_BACKUPS}個`],
   [
