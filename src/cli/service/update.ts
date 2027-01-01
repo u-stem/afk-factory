@@ -1,5 +1,7 @@
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { CliError, failure } from "@/cli/errors";
 import { shellWord } from "@/cli/lib/shell";
 import { doneElapsed } from "@/cli/lib/step";
@@ -384,6 +386,24 @@ type Progress = {
   answerTimedOut: boolean;
 };
 
+const miseTomlSchema = z.object({ tools: z.record(z.string(), z.unknown()) });
+
+// チェックアウトの `mise.toml` が挙げる道具の名前。読めなければ空にして、入れる道具を mise に任せる。
+// 名前を渡さないと、mise は、利用者の全体の設定にある道具も入れる。そのどれかが入らないだけで、更新も、元に戻すのも失敗する。
+// 全体の設定を読ませない形(`setup`)にはしない。サービスを止めた後なので、信頼やプロキシの設定まで失って、戻せなくなると困るため。
+async function toolsOf(
+  host: ServiceHost,
+  root: string,
+): Promise<readonly string[]> {
+  const text = await host.files.readText(join(root, "mise.toml"));
+  if (text === undefined) return [];
+  try {
+    return Object.keys(miseTomlSchema.parse(Bun.TOML.parse(text)).tools);
+  } catch {
+    return [];
+  }
+}
+
 // 道具と依存を入れる。入れた後の、チェックアウトの Bun を返す。
 async function installDependencies(
   host: ServiceHost,
@@ -391,7 +411,8 @@ async function installDependencies(
   root: string,
   env: Readonly<Record<string, string>>,
 ): Promise<string> {
-  const installed = await host.runTool([mise, "install"], {
+  const tools = await toolsOf(host, root);
+  const installed = await host.runTool([mise, "install", ...tools], {
     env,
     cwd: root,
     timeoutMs: INSTALL_TIMEOUT_MS,

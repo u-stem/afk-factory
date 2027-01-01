@@ -176,6 +176,34 @@ describe("a successful update", () => {
     ).toBe(ROOT);
   });
 
+  test("installs only the tools that the checkout names", async () => {
+    const run = runUpdate({
+      miseToml: '[tools]\nbun = "1.5.0"\n"npm:x" = { version = "1" }\n',
+    });
+    await run.result;
+
+    expect(
+      run.world.toolCalls.find((call) => call.command[1] === "install")
+        ?.command,
+    ).toEqual([MISE, "install", "bun", "npm:x"]);
+  });
+
+  test.each([
+    ["is broken", "[tools\n"],
+    ["names no tool", "[env]\n"],
+  ])(
+    "leaves the choice of the tools to mise when mise.toml %s",
+    async (_name, miseToml) => {
+      const run = runUpdate({ miseToml });
+      await run.result;
+
+      expect(
+        run.world.toolCalls.find((call) => call.command[1] === "install")
+          ?.command,
+      ).toEqual([MISE, "install"]);
+    },
+  );
+
   test("runs bun install with the Bun of the checkout, frozen to the lockfile", async () => {
     const run = runUpdate();
     await run.result;
