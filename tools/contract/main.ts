@@ -133,7 +133,7 @@ async function main(): Promise<number> {
       say(
         `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
       );
-      // 偽物は、比べる相手が決まってから読む。呼び出しが多く、選べなかったときは使わないためである。
+      // 偽物は、読む対象を選べてから読む。呼び出しが多く、選べなかったときは使わないためである。
       fake = await readFake(root, options);
       await runPlan(realReader.adapters, picks, real);
       const report = buildReport({

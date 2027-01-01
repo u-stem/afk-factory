@@ -21,6 +21,7 @@ type ReaderOptions = {
  * @param folder 中継ぎと控えの置き場。なければ作る。
  * @param gh 中継ぎが呼び出しを渡す先の gh。
  * @param options 読み出しに共通の道具。
+ * @returns アダプターと、結果を控える道具を新しく作る関数。
  */
 export function readerOf(folder: string, gh: string, options: ReaderOptions) {
   const guard = placeGuard(folder, gh);
