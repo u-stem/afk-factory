@@ -233,14 +233,14 @@ describe("inputFactRows", () => {
         label: "止まった理由",
         text: "署名のないコミットが残りました",
       },
-      { label: "確認したこと", text: "読めませんでした" },
+      { label: "記録", text: "読めませんでした" },
     ]);
   });
 
   test("gives only the row that says it could not read when the facts are gone and the reason is left out", () => {
     expect(
       inputFactRows("missing_trailer", null, { withReason: false }),
-    ).toEqual([{ label: "確認したこと", text: "読めませんでした" }]);
+    ).toEqual([{ label: "記録", text: "読めませんでした" }]);
   });
 });
 
@@ -501,7 +501,7 @@ describe("inputFactRows with informativeOnly", () => {
         withReason: false,
         informativeOnly: true,
       }),
-    ).toEqual([{ label: "確認したこと", text: "読めませんでした" }]);
+    ).toEqual([{ label: "記録", text: "読めませんでした" }]);
   });
 
   test("changes nothing for the default, which is what the CLI uses", () => {

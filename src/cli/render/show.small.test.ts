@@ -4321,7 +4321,7 @@ describe("renderDetail", () => {
       expect(sectionOf(lines).slice(0, 3)).toEqual([
         "入力待ち",
         "  止まった理由  検証が通りませんでした",
-        "  確認したこと  読めませんでした",
+        "  記録          読めませんでした",
       ]);
     });
 

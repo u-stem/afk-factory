@@ -207,8 +207,7 @@ export function inputFactRows(
   const reason: readonly InputFactRow[] = options.withReason
     ? [{ label: "止まった理由", text: FAILURE_LABELS[failureKind] }]
     : [];
-  if (facts === null)
-    return [...reason, { label: "確認したこと", text: unreadable }];
+  if (facts === null) return [...reason, { label: "記録", text: unreadable }];
   const failedCheck: readonly InputFactRow[] =
     facts.failedCheck === null
       ? []
