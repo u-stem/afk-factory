@@ -1,6 +1,11 @@
 import { carriedEntries } from "@/server/application/carried-entries";
+import {
+  type AutomatedLimitReached,
+  automatedLimitRefusalOf,
+} from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -32,26 +37,13 @@ export type RequestConflictResolution = (
   entry: DecisionEntry,
 ) => RequestConflictResolutionResult;
 
-/**
- * 確認待ちのタスクの PR の、既定のブランチとの衝突を、ファクトリーに解消してもらう依頼を出すユースケースを作る。
- *
- * 依頼の中身は、衝突の解消の依頼の1件(画面と端末は `conflict`、MCP の入口は `delegated_conflict`)で、文は決まっている(`CONFLICT_ENTRY_BODY`)。
- * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
- * 実行の準備が、既定のブランチを取り込み、衝突を解消させる(`docs/factory/pipeline.md` の「衝突の解消の準備」)。
- * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
- * 並んでいる依頼が、人の中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
- * MCP の入口からは、MCP の中身を持つ依頼が衝突の解消を含むときも、同じに成功にする。
- * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)があるときは、その中身を、頼んだ中身に替える。2件目は足さない。頼んだ依頼になり、自動進行が切れていても始まる。
- * 人が頼むときは、MCP から頼んだ衝突の解消(`delegated_conflict`)も、人の中身(`conflict`)に替える(`conflictKindsReplacedBy`)。
- * ファクトリーが並べた依頼を替えるときは、新しく並べる依頼と同じ中身を持ち越して、その依頼の先頭に足す(`carriedEntries`)。ファクトリーが並べた依頼は何も持ち越さないので、そのまま頼んだ依頼になると、前に失敗したコメントの依頼のコメントが、失われるため。
- * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
- * 実行が動いている間は、タスクが確認待ちでないので、断る。
- * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
- *
- * @param deps タスク、実行、修正依頼の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
- * @returns タスクがないか消してあれば `not_found` を、受けられなければ `ChangeRequestRefusal` の理由を、衝突していなければ `not_conflicting` を、並べたか、もう並んでいれば成功を返す関数。
- */
-export function createRequestConflictResolution(deps: {
+/** MCP の入口が呼ぶ衝突の解消の依頼。画面と CLI の断りに、回数の上限の断りが加わる。 */
+export type RequestMcpConflictResolution = (
+  workItemId: string,
+  entry: DecisionEntry,
+) => RequestConflictResolutionResult | AutomatedLimitReached;
+
+type RequestConflictResolutionDeps = {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly runs: Pick<
     RunRepository,
@@ -71,7 +63,60 @@ export function createRequestConflictResolution(deps: {
   readonly idGenerator: IdGenerator;
   /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
-}): RequestConflictResolution {
+};
+
+/**
+ * 確認待ちのタスクの PR の、既定のブランチとの衝突を、ファクトリーに解消してもらう依頼を出すユースケースを作る。
+ *
+ * 依頼の中身は、衝突の解消の依頼の1件(画面と端末は `conflict`、MCP の入口は `delegated_conflict`)で、文は決まっている(`CONFLICT_ENTRY_BODY`)。
+ * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
+ * 実行の準備が、既定のブランチを取り込み、衝突を解消させる(`docs/factory/pipeline.md` の「衝突の解消の準備」)。
+ * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
+ * 並んでいる依頼が、人の中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
+ * MCP の入口からは、MCP の中身を持つ依頼が衝突の解消を含むときも、同じに成功にする。
+ * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)があるときは、その中身を、頼んだ中身に替える。2件目は足さない。頼んだ依頼になり、自動進行が切れていても始まる。
+ * 人が頼むときは、MCP から頼んだ衝突の解消(`delegated_conflict`)も、人の中身(`conflict`)に替える(`conflictKindsReplacedBy`)。
+ * ファクトリーが並べた依頼を替えるときは、新しく並べる依頼と同じ中身を持ち越して、その依頼の先頭に足す(`carriedEntries`)。ファクトリーが並べた依頼は何も持ち越さないので、そのまま頼んだ依頼になると、前に失敗したコメントの依頼のコメントが、失われるため。
+ * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
+ * 実行が動いている間は、タスクが確認待ちでないので、断る。
+ * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
+ *
+ * @param deps タスク、実行、修正依頼の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @returns タスクがないか消してあれば `not_found` を、受けられなければ `ChangeRequestRefusal` の理由を、衝突していなければ `not_conflicting` を、並べたか、もう並んでいれば成功を返す関数。
+ */
+export function createRequestConflictResolution(
+  deps: RequestConflictResolutionDeps,
+): RequestConflictResolution {
+  return createResolution<never>(deps, () => undefined);
+}
+
+/**
+ * MCP の入口の、衝突の解消を依頼するユースケースを作る。
+ *
+ * 画面と CLI の操作(`createRequestConflictResolution`)と違い、人の依頼を挟まない修正の回数の上限に従う(`automatedLimitRefusalOf`)。
+ * もう頼んである解消は、上限に達していても成功にする。
+ *
+ * @param deps 画面の操作と同じものと、上限を読む設定。
+ * @returns 画面の操作の結果に、`automated_revision_limit` と上限の断りを加えて返す関数。
+ */
+export function createRequestMcpConflictResolution(
+  deps: RequestConflictResolutionDeps & {
+    readonly settings: Pick<FactorySettingsRepository, "get">;
+  },
+): RequestMcpConflictResolution {
+  return createResolution(deps, (workItemId, originRunId) =>
+    automatedLimitRefusalOf(deps, workItemId, originRunId),
+  );
+}
+
+// `refusalOf` は、ほかの決まりを通った依頼を、並べる前に断る。
+function createResolution<Refusal>(
+  deps: RequestConflictResolutionDeps,
+  refusalOf: (workItemId: string, originRunId: string) => Refusal | undefined,
+): (
+  workItemId: string,
+  entry: DecisionEntry,
+) => RequestConflictResolutionResult | Refusal {
   // 並んでいる依頼の今の中身の分を空けて、上限を超えないように、持ち越す中身を読む。
   function carriedInto(
     workItemId: string,
@@ -127,9 +172,13 @@ export function createRequestConflictResolution(deps: {
       return { ok: false, reason: "not_conflicting" };
     }
     const queued = deps.changeRequests.findQueued(workItemId);
-    if (queued !== undefined) {
-      if (isAskedAlready(queued, entry)) return { ok: true };
-      if (takeOver(workItemId, origin.id, queued, kind)) return { ok: true };
+    if (queued !== undefined && isAskedAlready(queued, entry)) {
+      return { ok: true };
+    }
+    const limited = refusalOf(workItemId, origin.id);
+    if (limited !== undefined) return limited;
+    if (queued !== undefined && takeOver(workItemId, origin.id, queued, kind)) {
+      return { ok: true };
     }
     // 決まりに合うと分かってから、ID を使う。
     const queuedNow = queueEntry(

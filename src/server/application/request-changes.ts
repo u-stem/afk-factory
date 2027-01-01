@@ -1,5 +1,10 @@
+import {
+  type AutomatedLimitReached,
+  automatedLimitRefusalOf,
+} from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -27,8 +32,34 @@ export type RequestChanges = (
   input: { readonly content: string; readonly entry: DecisionEntry },
 ) => RequestChangesResult;
 
+/** MCP の入口が呼ぶ修正依頼。画面と CLI の断りに、回数の上限の断りが加わる。 */
+export type RequestMcpChanges = (
+  workItemId: string,
+  input: { readonly content: string; readonly entry: DecisionEntry },
+) => RequestChangesResult | AutomatedLimitReached;
+
+type RequestChangesDeps = {
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "findById" | "lastPushedSha"
+  >;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    | "add"
+    | "appendToQueued"
+    | "findQueued"
+    | "listMarksByPullRequest"
+    | "findByRunId"
+  >;
+  readonly clock: Clock;
+  readonly idGenerator: IdGenerator;
+  /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
+};
+
 /**
- * 確認待ちのタスクに、人の修正依頼を出すユースケースを作る。MCP の入口からの依頼にも使う。
+ * 確認待ちのタスクに、人の修正依頼を出すユースケースを作る。MCP の入口は、回数の上限を足した `createRequestMcpChanges` を使う。
  *
  * 並んでいる依頼があれば、その末尾に、打った文の中身(画面と端末は `screen`、MCP の入口は `delegated`)を足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。前の修正の実行が、失敗したか中止されていれば、
@@ -47,25 +78,37 @@ export type RequestChanges = (
  *
  * @returns タスクがないか消してあれば `not_found` を、内容が決まりに合わなければ `invalid` を、受けられなければ `ChangeRequestRefusal` の理由を、並べたら成功を返す関数。
  */
-export function createRequestChanges(deps: {
-  readonly workItems: Pick<WorkItemRepository, "findById">;
-  readonly runs: Pick<
-    RunRepository,
-    "listInReview" | "findById" | "lastPushedSha"
-  >;
-  readonly changeRequests: Pick<
-    ChangeRequestRepository,
-    | "add"
-    | "appendToQueued"
-    | "findQueued"
-    | "listMarksByPullRequest"
-    | "findByRunId"
-  >;
-  readonly clock: Clock;
-  readonly idGenerator: IdGenerator;
-  /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
-  readonly onMayStart: () => void;
-}): RequestChanges {
+export function createRequestChanges(deps: RequestChangesDeps): RequestChanges {
+  return createChanges<never>(deps, () => undefined);
+}
+
+/**
+ * MCP の入口の、修正依頼を出すユースケースを作る。
+ *
+ * 画面と CLI の操作(`createRequestChanges`)と違い、人の依頼を挟まない修正の回数の上限に従う(`automatedLimitRefusalOf`)。
+ * 同じ文の呼び直しは、上限に達していても成功にする。
+ *
+ * @param deps 画面の操作と同じものと、上限を読む設定。
+ * @returns 画面の操作の結果に、`automated_revision_limit` と上限の断りを加えて返す関数。
+ */
+export function createRequestMcpChanges(
+  deps: RequestChangesDeps & {
+    readonly settings: Pick<FactorySettingsRepository, "get">;
+  },
+): RequestMcpChanges {
+  return createChanges(deps, (workItemId, originRunId) =>
+    automatedLimitRefusalOf(deps, workItemId, originRunId),
+  );
+}
+
+// `refusalOf` は、ほかの決まりを通った依頼を、並べる前に断る。
+function createChanges<Refusal>(
+  deps: RequestChangesDeps,
+  refusalOf: (workItemId: string, originRunId: string) => Refusal | undefined,
+): (
+  workItemId: string,
+  input: { readonly content: string; readonly entry: DecisionEntry },
+) => RequestChangesResult | Refusal {
   // 並んでいる依頼に、MCP からの同じ文があるか。
   function isQueuedAlready(workItemId: string, body: string): boolean {
     return (
@@ -98,6 +141,8 @@ export function createRequestChanges(deps: {
     if (origin === undefined) {
       return { ok: false, reason: "not_change_requestable" };
     }
+    const limited = refusalOf(workItemId, origin.id);
+    if (limited !== undefined) return limited;
     // 決まりに合うと分かってから、ID と時刻を使う。
     const typed = {
       id: deps.idGenerator.generate(),

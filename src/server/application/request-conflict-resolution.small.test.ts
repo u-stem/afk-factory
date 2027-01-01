@@ -3,13 +3,17 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import type { InReviewRun } from "@/server/application/ports/run-repository";
-import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import {
+  createRequestConflictResolution,
+  createRequestMcpConflictResolution,
+} from "@/server/application/request-conflict-resolution";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import type {
   WorkItem,
@@ -125,6 +129,8 @@ type Options = {
   readonly started?: readonly ChangeRequest[];
   /** 実行を始めた依頼の実行の結果。省くと、失敗。 */
   readonly startedResult?: "succeeded" | "failed" | "canceled";
+  /** MCP の入口のユースケースを、この回数の上限で作る。省くと、画面と CLI のユースケースを作る。 */
+  readonly revisionLimit?: number;
 };
 
 function setup(options: Options = {}) {
@@ -137,7 +143,7 @@ function setup(options: Options = {}) {
   const convertedCarried: NewChangeRequestEntry[][] = [];
   const ids = ["entry-1", "req-1", "carried-1"];
   const nudges = { count: 0 };
-  const request = createRequestConflictResolution({
+  const deps = {
     workItems: { findById: (id) => (stored?.id === id ? stored : undefined) },
     runs: {
       listInReview: () => inReview,
@@ -184,7 +190,20 @@ function setup(options: Options = {}) {
     onMayStart: () => {
       nudges.count += 1;
     },
-  });
+  } satisfies Parameters<typeof createRequestConflictResolution>[0];
+  const { revisionLimit } = options;
+  const request =
+    revisionLimit === undefined
+      ? createRequestConflictResolution(deps)
+      : createRequestMcpConflictResolution({
+          ...deps,
+          settings: {
+            get: () => ({
+              ...DEFAULT_FACTORY_SETTINGS,
+              automatedRevisionLimit: revisionLimit,
+            }),
+          },
+        });
   return { request, added, appended, converted, convertedCarried, nudges };
 }
 
@@ -650,5 +669,68 @@ describe("createRequestConflictResolution over MCP", () => {
     request("item-1", "screen");
 
     expect(convertedCarried).toEqual([[]]);
+  });
+});
+
+describe("createRequestMcpConflictResolution and the limit of fixes without a person", () => {
+  const ONE_FIX = [
+    {
+      ...queuedWith({
+        id: "entry-a",
+        kind: "delegated",
+        github: null,
+        body: "a",
+      }),
+      id: "req-a",
+      runId: "run-a",
+    },
+  ];
+  const AUTO = queuedWith({
+    id: "auto",
+    kind: "auto_conflict",
+    github: null,
+    body: AUTO_CONFLICT_ENTRY_BODY,
+  });
+
+  test("refuses when that many fixes ran without a person", () => {
+    const { request, added } = setup({ revisionLimit: 1, started: ONE_FIX });
+
+    expect([request("item-1", "mcp"), added]).toEqual([
+      { ok: false, reason: "automated_revision_limit", limit: 1 },
+      [],
+    ]);
+  });
+
+  test("keeps the resolution of the factory as it is at the limit", () => {
+    const { request, converted } = setup({
+      revisionLimit: 1,
+      started: ONE_FIX,
+      queued: AUTO,
+    });
+
+    request("item-1", "mcp");
+
+    expect(converted).toEqual([]);
+  });
+
+  test("succeeds at the limit when a resolution already waits", () => {
+    const { request } = setup({
+      revisionLimit: 1,
+      started: ONE_FIX,
+      queued: queuedWith({
+        id: "delegated-conflict",
+        kind: "delegated_conflict",
+        github: null,
+        body: CONFLICT_ENTRY_BODY,
+      }),
+    });
+
+    expect(request("item-1", "mcp")).toEqual({ ok: true });
+  });
+
+  test("queues the resolution below the limit", () => {
+    const { request } = setup({ revisionLimit: 2, started: ONE_FIX });
+
+    expect(request("item-1", "mcp")).toEqual({ ok: true });
   });
 });

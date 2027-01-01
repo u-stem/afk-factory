@@ -6,13 +6,17 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
-import { createRequestChanges } from "@/server/application/request-changes";
+import {
+  createRequestChanges,
+  createRequestMcpChanges,
+} from "@/server/application/request-changes";
 import type {
   ChangeRequest,
   ChangeRequestEntry,
   ChangeRequestEntryKind,
   NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -174,6 +178,8 @@ type Options = {
   readonly findRun?: (id: string) => Run | undefined;
   /** 作る ID の並び。省くと、少ない数の ID。 */
   readonly ids?: readonly string[];
+  /** MCP の入口のユースケースを、この回数の上限で作る。省くと、画面と CLI のユースケースを作る。 */
+  readonly revisionLimit?: number;
 };
 
 // `added` に新しい依頼を、`appended` に足した中身を記録する。
@@ -188,7 +194,7 @@ function setup(options: Options = {}) {
     ...(options.ids ?? ["entry-1", "req-1", "carried-1", "carried-2"]),
   ];
   const nudges = { count: 0 };
-  const requestChanges = createRequestChanges({
+  const deps = {
     workItems: {
       findById: (id) => (stored?.id === id ? stored : undefined),
     },
@@ -209,8 +215,15 @@ function setup(options: Options = {}) {
         return "appended";
       },
       findQueued: () => options.queuedRequest,
+      // 並んでいる依頼も、保存先と同じに、印の先頭に並ぶ。
       listMarksByPullRequest: (_workItemId, originRunId) =>
-        marksOf(options.started ?? [], originRunId),
+        marksOf(
+          [
+            ...(options.queuedRequest ? [options.queuedRequest] : []),
+            ...(options.started ?? []),
+          ],
+          originRunId,
+        ),
       findByRunId: (runId) =>
         options.started?.find((started) => started.runId === runId),
     },
@@ -219,7 +232,20 @@ function setup(options: Options = {}) {
     onMayStart: () => {
       nudges.count += 1;
     },
-  });
+  } satisfies Parameters<typeof createRequestChanges>[0];
+  const { revisionLimit } = options;
+  const requestChanges =
+    revisionLimit === undefined
+      ? createRequestChanges(deps)
+      : createRequestMcpChanges({
+          ...deps,
+          settings: {
+            get: () => ({
+              ...DEFAULT_FACTORY_SETTINGS,
+              automatedRevisionLimit: revisionLimit,
+            }),
+          },
+        });
   return { requestChanges, added, appended, nudges, maxima };
 }
 
@@ -673,5 +699,89 @@ describe("createRequestChanges over MCP", () => {
     requestChanges("item-1", { content: "Fix it", entry: "phone" });
 
     expect(added[0]?.entries.map(({ kind }) => kind)).toEqual(["screen"]);
+  });
+});
+
+describe("createRequestMcpChanges and the limit of fixes without a person", () => {
+  // 実行を始めた依頼。中身の種別が、連なりに数えるか、切るかを決める。
+  const started = (
+    id: string,
+    kind: ChangeRequestEntryKind,
+  ): ChangeRequest => ({
+    id,
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: [{ id: `entry-${id}`, kind, github: null, body: id, reply: null }],
+    requestedAt: NOW,
+    runId: `run-${id}`,
+    withdrawnAt: null,
+  });
+  const TWO_FIXES = [started("b", "delegated"), started("a", "issue_comment")];
+  const queuedWith = (kind: ChangeRequestEntryKind): ChangeRequest => ({
+    ...started("queued", kind),
+    runId: null,
+  });
+  const ask = { content: "Fix it", entry: "mcp" } as const;
+
+  test("refuses when that many fixes ran without a person", () => {
+    const { requestChanges, added } = setup({
+      revisionLimit: 2,
+      started: TWO_FIXES,
+    });
+
+    expect([requestChanges("item-1", ask), added]).toEqual([
+      { ok: false, reason: "automated_revision_limit", limit: 2 },
+      [],
+    ]);
+  });
+
+  test.each<[string, Options]>([
+    ["fewer fixes ran", { revisionLimit: 3, started: TWO_FIXES }],
+    [
+      "a person asked between them",
+      {
+        revisionLimit: 2,
+        started: [
+          started("c", "delegated"),
+          started("b", "screen"),
+          started("a", "delegated"),
+        ],
+      },
+    ],
+    [
+      "the waiting request holds what a person typed",
+      {
+        revisionLimit: 2,
+        started: TWO_FIXES,
+        queued: true,
+        queuedRequest: queuedWith("screen"),
+      },
+    ],
+  ])("takes the request when %s", (_case, options) => {
+    const { requestChanges } = setup(options);
+
+    expect(requestChanges("item-1", ask)).toEqual({ ok: true });
+  });
+
+  test("succeeds at the limit for the same text that already waits", () => {
+    const { requestChanges } = setup({
+      revisionLimit: 2,
+      started: TWO_FIXES,
+      queued: true,
+      queuedRequest: {
+        ...queuedWith("delegated"),
+        entries: [
+          {
+            id: "entry-0",
+            kind: "delegated",
+            github: null,
+            body: "Fix it",
+            reply: null,
+          },
+        ],
+      },
+    });
+
+    expect(requestChanges("item-1", ask)).toEqual({ ok: true });
   });
 });
