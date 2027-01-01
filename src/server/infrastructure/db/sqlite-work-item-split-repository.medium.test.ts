@@ -121,6 +121,26 @@ function finishChild(id: string, to: "done" | "canceled") {
   });
 }
 
+// サブタスクの完了待ちの親を、利用者が中止にする。
+function cancelParent() {
+  return items.finish("parent", "awaiting_children", "canceled", {
+    at: NOW,
+    actor: "human",
+    reason: "cancel",
+    runId: "run-1",
+  });
+}
+
+// その中止を、利用者が元に戻す。
+function undoCancelOfParent() {
+  return items.setStatus("parent", "canceled", "awaiting_children", {
+    at: LATER,
+    actor: "human",
+    reason: "undo_cancel",
+    runId: "run-1",
+  });
+}
+
 describe("the pattern judgement of a split child", () => {
   // 人がサブタスクの文を直すと、ファクトリーの選びが消え、サブタスクは、誰も選んでいない画面のタスクと同じ形になる。
   test("never awaits the judgement, although nobody chose its pattern", () => {
@@ -363,6 +383,29 @@ describe("the parent of the children", () => {
       changedAt: [[restoredAt.getTime()]],
       closures: 1,
     });
+  });
+
+  test("is done, and its Issue is to be closed, when its cancel is undone after every child is done", () => {
+    approve();
+    cancelParent();
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+
+    expect(undoCancelOfParent()).toBe(true);
+    expect({
+      parent: items.findById("parent")?.status,
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({ parent: "done", closures: 1 });
+  });
+
+  test("waits again when its cancel is undone before every child is done", () => {
+    approve();
+    cancelParent();
+    finishChild("child-1", "done");
+
+    undoCancelOfParent();
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
   });
 
   test("keeps waiting when it is restored before every child is done", () => {

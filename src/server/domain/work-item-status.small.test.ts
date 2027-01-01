@@ -55,6 +55,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["canceled", "paused"],
   ["canceled", "failed"],
   ["canceled", "awaiting_input"],
+  ["canceled", "awaiting_children"],
 ];
 
 // 状態の全組(11 x 11)から、許す組を除いたもの。

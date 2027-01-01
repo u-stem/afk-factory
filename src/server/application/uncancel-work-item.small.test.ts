@@ -458,6 +458,24 @@ describe("createUncancelWorkItem", () => {
     ]);
   });
 
+  test("moves an item canceled while it waited for its children back to waiting for them, without its worktree", async () => {
+    const { uncancel, changes } = setUp({
+      runResult: "succeeded",
+      lastFrom: "awaiting_children",
+      worktree: false,
+    });
+
+    await uncancel("item-1");
+
+    expect(changes).toEqual([
+      [
+        "canceled",
+        "awaiting_children",
+        { at: NOW, actor: "human", reason: "undo_cancel", runId: "run-1" },
+      ],
+    ]);
+  });
+
   describe("an item canceled while it waited for input", () => {
     const WAITING = {
       runResult: "failed",
@@ -585,7 +603,11 @@ describe("createUncancelWorkItem", () => {
     ["no run", { runResult: null }],
     [
       "an item canceled by closing its pull request",
-      { runResult: "succeeded" },
+      { runResult: "succeeded", lastFrom: "in_review" },
+    ],
+    [
+      "an item canceled while it waited for its children that moved meanwhile",
+      { runResult: "succeeded", lastFrom: "awaiting_children", moved: true },
     ],
     ["a worktree that is gone", { worktree: false }],
     [

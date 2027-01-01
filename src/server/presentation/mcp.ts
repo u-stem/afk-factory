@@ -1131,7 +1131,7 @@ function registerTools(
     {
       title: "Cancel a work item",
       description:
-        "Cancel a running, paused or failed work item. A running agent is stopped. The item can be put back with uncancel_work_item or retry_work_item. Calling it again on a canceled item succeeds. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable). An item that waits for input cannot be canceled here either; only the user can cancel it.",
+        "Cancel a running, paused or failed work item, or one that waits for its subtasks. A running agent is stopped. The subtasks are not touched. The item can be put back with uncancel_work_item or retry_work_item. Calling it again on a canceled item succeeds. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable). An item that waits for input cannot be canceled here either; only the user can cancel it.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -1149,7 +1149,7 @@ function registerTools(
     {
       title: "Undo the cancel of a work item",
       description:
-        "Undo cancel_work_item. A work item canceled while running or paused becomes paused again, and resume_work_item continues it. Calling it again right after it succeeded succeeds. Fails with reason not_undoable when it cannot be undone.",
+        "Undo cancel_work_item. A work item canceled while running or paused becomes paused again, and resume_work_item continues it. One canceled while it waited for its subtasks waits for them again. Calling it again right after it succeeded succeeds. Fails with reason not_undoable when it cannot be undone.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,

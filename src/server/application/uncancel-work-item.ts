@@ -23,6 +23,7 @@ import {
   finishedPreparing,
   latestImplementationRun,
   type PauseReason,
+  type RunResult,
   workTreeOwnerId,
 } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
@@ -39,7 +40,7 @@ type Plan = {
   readonly runId: string;
   /** 作業のフォルダを持つ実行の ID。 */
   readonly owner: string;
-  readonly to: "failed" | "awaiting_input" | "paused";
+  readonly to: "failed" | "awaiting_input" | "awaiting_children" | "paused";
   /** 作業のフォルダがあるかの確かめが要るか。 */
   readonly needsWorktree: boolean;
   /** 始まるのを待つ状態に戻すときの、一時停止の理由。 */
@@ -61,6 +62,23 @@ function samePlan(a: Plan, b: Plan): boolean {
   return Object.values(same).every(Boolean);
 }
 
+// 中止の前の状態を、最新の実行の結果と、状態の履歴の最後の行から決める。戻せない中止なら undefined。
+function destinationOf(
+  result: RunResult,
+  last: ReturnType<WorkItemRepository["lastStatusChange"]>,
+): Plan["to"] | undefined {
+  if (last?.reason === "pr_closed" || last?.reason === "pr_taken") {
+    return undefined;
+  }
+  // 親の実行は、サブタスクに分けたときに成功で終えてある。PR を閉じての中止の実行も成功なので、中止の前の状態で見分ける。
+  if (last?.from === "awaiting_children") return "awaiting_children";
+  // 失敗の実行は、失敗から中止したタスクと、入力待ちから中止したタスクの両方にある。
+  if (result === "failed") {
+    return last?.from === "awaiting_input" ? "awaiting_input" : "failed";
+  }
+  return result === "canceled" ? "paused" : undefined;
+}
+
 export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
 
 /**
@@ -77,9 +95,10 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  * 失敗から中止したタスク(今の実行が失敗)は、失敗に戻す。
  * 入力待ちから中止したタスク(今の実行が失敗で、履歴の最後の行が入力待ちからの中止)は、入力待ちに戻す。片付けの予定を、同じトランザクションで消す。
  * 作業のフォルダがもうないときと、予定がないときは、戻さない。続きを始められない入力待ちを作らないため。
+ * サブタスクの完了待ちから中止した親(今の実行が成功で、履歴の最後の行がサブタスクの完了待ちからの中止)は、サブタスクの完了待ちに戻す。サブタスクは中止で変わらず、親の作業のフォルダは使わないので、確かめない。中止の間にサブタスクがすべて完了していれば、保存先が、続けて親を完了にする。
  * 続きの実行の中止も、同じく一時停止に戻す。作業のフォルダは、連なりの最初の実行(`workTreeOwnerId`)のものである。
  * 作業のフォルダを確かめて待つ間に、タスクが動いて中止に戻ることがある。待った後に、最新の実行と履歴の最後の行を読み直し、戻し先が変わっていたら戻さない。
- * PR を閉じての中止は、実行が成功のままなので戻さない。
+ * PR を閉じての中止は、戻さない。
  * レビューの準備が、PR が閉じられているのを見つけた中止も、戻さない(履歴の最後の行の理由が `pr_closed`)。新しいタスクが同じ PR をレビューしていて中止にしたタスクも、同じである(`pr_taken`)。戻しても、再開が同じ中止を繰り返すだけであるため。「やり直す」が戻る道である。
  *
  * @param deps タスクと実行の保存先、git の ports、実行の場所の置き場、時刻の ports。
@@ -138,46 +157,26 @@ export function createUncancelWorkItem(deps: {
     if (item === undefined) return { ok: false, reason: "not_found" };
     // 中止を戻せるかは、PR を作る側の最新の実行で決まる。修正の実行は、確認待ちの PR を直すだけで、中止の後の状態を決めない。
     const run = latestImplementationRun(deps.runs.listByWorkItem(id));
-    if (
-      item.status !== "canceled" ||
-      run === undefined ||
-      (run.result !== "canceled" && run.result !== "failed")
-    ) {
+    if (item.status !== "canceled" || run === undefined) {
       return { ok: false, reason: "not_undoable" };
     }
-    const lastChange = deps.workItems.lastStatusChange(id);
-    const last = lastChange?.reason;
-    if (last === "pr_closed" || last === "pr_taken") {
-      return { ok: false, reason: "not_undoable" };
-    }
-    const owner = workTreeOwnerId(run);
-    const base = {
-      runId: run.id,
-      owner,
-      lastFrom: lastChange?.from,
-    };
-    // 失敗の実行は、失敗から中止したタスクと、入力待ちから中止したタスクの両方にある。戻す先は、状態の履歴の最後の行(中止の前の状態)で決める。
-    if (run.result === "failed") {
-      // 入力待ちは、作業のフォルダを残して人の補足を待つ。フォルダがなければ、続きを始められないので、戻さない。
-      const awaiting = lastChange?.from === "awaiting_input";
-      return {
-        ok: true,
-        plan: {
-          ...base,
-          to: awaiting ? "awaiting_input" : "failed",
-          needsWorktree: awaiting,
-          waitingFor: undefined,
-        },
-      };
-    }
+    const last = deps.workItems.lastStatusChange(id);
+    const to = destinationOf(run.result, last);
+    if (to === undefined) return { ok: false, reason: "not_undoable" };
     return {
       ok: true,
       plan: {
-        ...base,
-        to: "paused",
+        runId: run.id,
+        owner: workTreeOwnerId(run),
+        to,
+        // 入力待ちは、作業のフォルダを残して人の補足を待つ。フォルダがなければ、続きを始められないので、戻さない。
         // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
-        needsWorktree: finishedPreparing(run),
-        waitingFor: waitingReasonOf(run, lastChange?.from),
+        needsWorktree:
+          to === "awaiting_input" ||
+          (to === "paused" && finishedPreparing(run)),
+        waitingFor:
+          to === "paused" ? waitingReasonOf(run, last?.from) : undefined,
+        lastFrom: last?.from,
       },
     };
   }
@@ -205,8 +204,8 @@ export function createUncancelWorkItem(deps: {
       reason: "undo_cancel",
       runId: plan.runId,
     };
-    if (plan.to === "failed") {
-      return deps.workItems.setStatus(id, "canceled", "failed", change)
+    if (plan.to === "failed" || plan.to === "awaiting_children") {
+      return deps.workItems.setStatus(id, "canceled", plan.to, change)
         ? { ok: true }
         : { ok: false, reason: "not_undoable" };
     }
