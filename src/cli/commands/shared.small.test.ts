@@ -106,9 +106,9 @@ describe("editDescription", () => {
   test.each<[string, EditOutcome, string, string]>([
     [
       "text that is too large",
-      { kind: "too_large" },
+      { kind: "too_large", path: "/tmp/a b/description.md" },
       "説明が大きすぎます（エディタ）。512 KiB までです。",
-      "説明を短くしてください。",
+      "書いた説明は、ファイルに残しました。短くしてから、--edit の代わりに --description-file '/tmp/a b/description.md' を付けてください。",
     ],
     [
       "a command that cannot be read",
