@@ -242,6 +242,10 @@ describe("continueFailureOf", () => {
       "input_request_changed",
       "入力待ちの中身が変わりました。もう一度確認してください。",
     ],
+    [
+      "worktree_missing",
+      "作業のフォルダが見つからないため、続けられません。やり直してください。",
+    ],
   ] as const)(
     "reads again and tells the item changed (%s)",
     (conflict, text) => {

@@ -16,7 +16,10 @@ type ContinueWorkItemResult =
   | {
       readonly ok: false;
       readonly reason:
-        "not_found" | "not_continuable" | "input_request_changed";
+        | "not_found"
+        | "not_continuable"
+        | "input_request_changed"
+        | "worktree_missing";
     }
   | {
       readonly ok: false;
@@ -31,13 +34,15 @@ export type ContinueWorkItem = (
 
 const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const NOT_CONTINUABLE = { ok: false, reason: "not_continuable" } as const;
+const WORKTREE_MISSING = { ok: false, reason: "worktree_missing" } as const;
 
 /**
  * 入力待ちのタスクに、人が補足を渡して「続ける」を押すユースケースを作る。
  *
  * 補足は前後の空白を除き、空なら null にして残す(補足なしで続ける)。上限を超えたら `invalid` を返す。
  * 画面が見せた止まり(`inputRequestId`)が、今の開いた止まりと違えば `input_request_changed` を返す。見ていない止まりに答えさせないため。
- * タスクが入力待ちでないか、開いた止まりがないか、もう答えたか、止まった実行の作業のフォルダがなければ `not_continuable` を返す。続けても `worktree_missing` で失敗するため。
+ * タスクが入力待ちでないか、開いた止まりがないか、もう答えていれば `not_continuable` を返す。
+ * 止まった実行の作業のフォルダがなければ `worktree_missing` を返す。続けても、同じ理由で失敗するため。
  * 作業のフォルダを確かめた後に、タスクと止まりを読み直してから書く(`approve-push.ts` と同じ形)。待つ間の中止、やり直し、ほかの「続ける」は、読み直した結果の理由で断る。
  * 書くのは、補足と答えた時刻だけである。タスクの状態は動かさない。続きの実行を始めるのは、着手の確かめ(`start-next-work-item.ts`)である。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
@@ -74,7 +79,7 @@ export function createContinueWorkItem(deps: {
     const stopped = deps.runs.findById(first.open.runId);
     if (stopped === undefined) return NOT_CONTINUABLE;
     const worktree = workTreePath(deps.dirs, workTreeOwnerId(stopped));
-    if (!(await deps.git.hasWorktree(worktree))) return NOT_CONTINUABLE;
+    if (!(await deps.git.hasWorktree(worktree))) return WORKTREE_MISSING;
     // 作業のフォルダを確かめて待つ間に、中止、やり直し、ほかの「続ける」が入りうる。
     // 読み直しから書くまでは await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、確かめと書き込みが一続きになる。
     const again = judged(id, input.inputRequestId);

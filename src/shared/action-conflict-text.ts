@@ -385,13 +385,16 @@ export function auditRequestConflictOf(body: unknown): AuditRequestConflict {
 /**
  * 入力待ちのタスクを続ける操作が、断られたときの文。画面と CLI が同じ文を使う。
  *
- * - `not_continuable`: 今の状態では続けられない(入力待ちでない、もう答えた、作業のフォルダがない)
+ * - `not_continuable`: 今の状態では続けられない(入力待ちでない、もう答えた)
  * - `input_request_changed`: 画面が見せた止まりと、タスクの今の止まりが違う。見ていない止まりに、答えさせないための印である
+ * - `worktree_missing`: 止まった実行の作業のフォルダがない。待っても戻らないので、人がすることまで言う
  */
 export const CONTINUE_CONFLICT_TEXTS = {
   not_continuable: "このタスクは、今は続けられません。",
   input_request_changed:
     "入力待ちの中身が変わりました。もう一度確認してください。",
+  worktree_missing:
+    "作業のフォルダが見つからないため、続けられません。やり直してください。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 入力待ちのタスクを続ける操作が、断られた理由。 */
@@ -400,6 +403,7 @@ export type ContinueConflict = keyof typeof CONTINUE_CONFLICT_TEXTS;
 // `not_continuable` は、ここにない理由の既定なので載せない。
 const CONTINUE_REASONS = {
   input_request_changed: "input_request_changed",
+  worktree_missing: "worktree_missing",
 } as const satisfies Partial<Record<ConflictReason, ContinueConflict>>;
 
 /**
