@@ -303,11 +303,11 @@ const CASES: readonly Case[] = [
       splitParent:
         "A hint for the row on the screen, which opens the children of an item that was split, and for the completion of the CLI to leave out its retry; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
       stopKind:
-        "A hint for the row on the screen about what the stop that the user answers needs; the MCP entry has no continue operation (docs/development/entries.md).",
+        "A hint for the row on the screen about what the stop that the user answers needs; while answers are delegated, get_waiting_result returns it with the stop (docs/development/entries.md).",
       inputState:
-        "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
+        "A hint for the row on the screen about whether the stop was answered; get_waiting_result returns a stop only while it waits for an answer (docs/development/entries.md).",
       continuationWait:
-        "Why the factory does not start the continuation of an item yet, a hint for the row on the screen; the MCP entry has no continue operation (docs/development/entries.md).",
+        "Why the factory does not start the continuation of an item yet, a hint for the row on the screen; the caller reads the status of the item (docs/development/entries.md).",
       findingFixWait:
         "Whether a reported review waits for the fix of its findings, which decides where the row stands on the screen; the caller reads review_reported in the attention of the factory, which leaves out such a review.",
       findingFixOrigin:
@@ -322,7 +322,7 @@ const CASES: readonly Case[] = [
       parent:
         "The item that a sub-item was split from, which decides where the row stands on the screen; the caller reads parentNumber with get_work_item.",
       origin:
-        "The item that made the pull request of a review or an audit, which decides where the row stands on the screen and in the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The item that made the pull request of a review or an audit, which decides where the row stands on the screen and in the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
     },
   },
   {
@@ -348,7 +348,7 @@ const CASES: readonly Case[] = [
       commentIntakeResumesAt:
         "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
       confirmRunId:
-        "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
+        "The run that a person confirms; get_waiting_result returns it as result.runId while answers are delegated (docs/development/entries.md).",
       splitParent:
         "A hint for the screen to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
       splitChild:
@@ -374,7 +374,7 @@ const CASES: readonly Case[] = [
       patternReason:
         "The reason that the factory gave for choosing the pattern. The agent of the factory wrote it, so the MCP entry carries only who chose (patternChosenBy), not the text (docs/development/entries.md).",
       inputRequest:
-        "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/reference/mcp.md).",
+        "The stop that waits for input, with its id, facts and the last message of the agent; get_waiting_result returns them while answers are delegated, without the summary of the message and the note (docs/development/entries.md). The id of the stop also appears in the key of the input_needed attention (docs/reference/mcp.md).",
       issue:
         "The link to the Issue that the item came from, for the screen and the CLI; the caller reads source to tell that an item came from an Issue.",
       pullRequest:
@@ -388,7 +388,7 @@ const CASES: readonly Case[] = [
       findingFixWait:
         "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and the CLI; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
       continuationWait:
-        "Why the factory does not start the continuation of an item yet, for the screen and the CLI; the MCP entry has no continue operation (docs/development/entries.md).",
+        "Why the factory does not start the continuation of an item yet, for the screen and the CLI; the caller reads the status of the item (docs/development/entries.md).",
       factoryWait:
         "Whether a pull request in review waits for the factory to move its review or its change request, for the screen and the CLI; the caller reads the status of the item.",
       pullRequestWait:
@@ -396,13 +396,13 @@ const CASES: readonly Case[] = [
       runningFix:
         "Whether a review can start after the fix that runs, for the line of afktory show about what happens next; the MCP entry does not carry change requests (docs/development/entries.md).",
       doneReason:
-        "Why the item was completed (without a change, or because its pull request ended), for the screen and the CLI; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
+        "Why the item was completed (without a change, or because its pull request ended), for the screen and the CLI; the caller reads the status of the item, and the caller that completed it knows why (docs/development/entries.md).",
       issueClose:
-        "What happens to the Issue of an item that was completed without a change, for the screen and the CLI; the MCP entry has no complete operation (docs/development/entries.md).",
+        "What happens to the Issue of an item that was completed without a change, for the screen and the CLI; the caller reads the Issue on GitHub (docs/development/entries.md).",
       issueLeftover:
         "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and the CLI. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
       review:
-        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       audit:
         "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and the CLI; the MCP entry does not return audit results (docs/reference/mcp.md).",
       auditRequestable:
@@ -412,7 +412,7 @@ const CASES: readonly Case[] = [
       finishedAt:
         "When the item was completed or canceled, for the attributes of the screen; the list of the finished items already gives this time to the MCP entry (docs/development/entries.md).",
       originItem:
-        "The link from a review item to the item that made the reviewed pull request, for the screen and the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The link from a review item to the item that made the reviewed pull request, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       postMerge:
         "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and the CLI; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
       overview:
@@ -471,15 +471,15 @@ const CASES: readonly Case[] = [
       resolvesConflict:
         "A hint for the row of a run on the screen; the caller has no operation that depends on it (docs/development/entries.md).",
       report:
-        "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/reference/mcp.md).",
+        "The report of an investigation, written by the agent from the repository; it could carry instructions. get_waiting_result returns it only while it waits and answers are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
       reportUnreadable:
-        "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/reference/mcp.md).",
+        "Whether the stored report of an investigation could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       reviewReport:
-        "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/reference/mcp.md).",
+        "The report of a review, written by the agent from the pull request; it could carry instructions. get_waiting_result returns it only while it waits and answers are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
       reviewReportUnreadable:
-        "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/reference/mcp.md).",
+        "Whether the stored report of a review could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       handoff:
-        "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
+        "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent, which the caller reads only while the review waits to be confirmed (docs/development/entries.md).",
       findingFixes:
         "The state of each finding of a review (being fixed, fixed, declined, failed), with the reason that the agent gave for declining; the findings are text of another agent and the MCP entry does not carry them (docs/development/entries.md).",
       fixRereview:
@@ -487,9 +487,9 @@ const CASES: readonly Case[] = [
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/reference/mcp.md).",
       inputRequest:
-        "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
+        "The stop at which the run waited for input; it carries the last message of the agent, so get_waiting_result returns the open stop only while answers are delegated (docs/development/entries.md).",
       continuesInputRequest:
-        "The note that the user gave to the run that continued a stop; written by a person, and the MCP entry has no continue operation (docs/development/entries.md).",
+        "The note given to the run that continued a stop; written by a person or by a delegated agent, and no operation of the MCP entry needs it (docs/development/entries.md).",
       requirementsRedo:
         "The note that the user gave to redo the requirements; written by a person, and the MCP entry has no operation to redo requirements (docs/development/entries.md).",
       requirementsRedone:

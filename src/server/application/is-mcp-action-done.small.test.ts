@@ -4,8 +4,13 @@ import {
   createIsMcpActionDone,
   type RepeatableAction,
 } from "@/server/application/is-mcp-action-done";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { PauseReason } from "@/server/domain/run";
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import {
+  DESCRIPTION_MAX_LENGTH,
+  type WorkItemSource,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 type State = {
@@ -19,8 +24,11 @@ type State = {
 function done(action: RepeatableAction, state: State): boolean {
   const { status, pauseReason = null, resumeRequestedAt = null } = state;
   const isDone = createIsMcpActionDone({
+    inputRequests: { listByWorkItem: () => [] },
+    closures: { findByWorkItem: () => undefined },
     workItems: {
-      findById: () => (status === undefined ? undefined : { status }),
+      findById: () =>
+        status === undefined ? undefined : { status, source: "ui" },
       lastStatusChange: () =>
         state.lastReason === undefined
           ? undefined
@@ -100,4 +108,155 @@ describe("createIsMcpActionDone", () => {
   test("takes nothing as done for an item that is gone", () => {
     expect(done("hold", {})).toBe(false);
   });
+});
+
+describe("createIsMcpActionDone for an operation on what was read", () => {
+  type State = {
+    readonly status?: WorkItemStatus;
+    readonly source?: WorkItemSource;
+    readonly last?: {
+      readonly reason: StatusChangeReason;
+      readonly runId: string;
+    };
+    readonly stop?: Partial<InputRequest>;
+    readonly closure?: boolean;
+  };
+
+  const STOP: InputRequest = {
+    id: "stop-1",
+    workItemId: "item-1",
+    runId: "run-1",
+    failureKind: "checks_failed",
+    facts: null,
+    factsUnreadable: false,
+    brief: null,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: new Date(0),
+    note: "Use B.",
+    answeredAt: new Date(1),
+    answeredEntry: "mcp",
+    continuationRunId: null,
+    closedAt: null,
+  };
+
+  function isDone(action: RepeatableAction, state: State = {}) {
+    const done = createIsMcpActionDone({
+      workItems: {
+        findById: () => ({
+          status: state.status ?? "done",
+          source: state.source ?? "ui",
+        }),
+        lastStatusChange: () =>
+          state.last === undefined
+            ? undefined
+            : {
+                from: "reported",
+                to: "done",
+                entry: "mcp",
+                ...state.last,
+              },
+      },
+      runs: { listByWorkItem: () => [] },
+      inputRequests: {
+        listByWorkItem: () => [{ ...STOP, ...state.stop }],
+      },
+      closures: {
+        findByWorkItem: () =>
+          state.closure === true
+            ? {
+                requestedAt: new Date(0),
+                commentedAt: null,
+                closedAt: null,
+                gaveUpAt: null,
+              }
+            : undefined,
+      },
+    });
+    return done(action, "item-1");
+  }
+
+  const CONFIRM = { kind: "confirm", runId: "run-1" } as const;
+  const CONFIRMED = { reason: "confirmed", runId: "run-1" } as const;
+
+  test.each<[string, State, boolean]>([
+    ["the same run was confirmed", { last: CONFIRMED }, true],
+    [
+      "another run was confirmed",
+      { last: { reason: "confirmed", runId: "run-2" } },
+      false,
+    ],
+    ["the item is not done", { last: CONFIRMED, status: "reported" }, false],
+    ["the item has no history", {}, false],
+  ])("answers a confirmation when %s", (_case, state, expected) => {
+    expect(isDone(CONFIRM, state)).toBe(expected);
+  });
+
+  const CONTINUE = {
+    kind: "continue",
+    inputRequestId: "stop-1",
+    note: " Use B. ",
+  } as const;
+
+  test.each<[string, Partial<InputRequest>, boolean]>([
+    ["the same note was given", {}, true],
+    ["another note was given", { note: "Use C." }, false],
+    ["the stop is not answered", { answeredAt: null }, false],
+    ["the stop was closed by a retry", { closedAt: new Date(2) }, false],
+    ["the stop is another", { id: "stop-2" }, false],
+  ])("answers a continue when %s", (_case, stop, expected) => {
+    expect(isDone(CONTINUE, { stop })).toBe(expected);
+  });
+
+  test("does not take a note over the limit as given", () => {
+    expect(
+      isDone({ ...CONTINUE, note: "a".repeat(DESCRIPTION_MAX_LENGTH + 1) }),
+    ).toBe(false);
+  });
+
+  const COMPLETED = { reason: "no_change_needed", runId: "run-1" } as const;
+
+  test.each<[string, boolean, State, boolean]>([
+    ["the stop was completed", false, { last: COMPLETED }, true],
+    [
+      "another stop was completed",
+      false,
+      { last: { reason: "no_change_needed", runId: "run-2" } },
+      false,
+    ],
+    ["the item was confirmed instead", false, { last: CONFIRMED }, false],
+    [
+      "the Issue closes as asked",
+      true,
+      { last: COMPLETED, source: "github_issue", closure: true },
+      true,
+    ],
+    [
+      "the Issue was left open, against what is asked",
+      true,
+      { last: COMPLETED, source: "github_issue" },
+      false,
+    ],
+    [
+      "the Issue closes, against what is asked",
+      false,
+      { last: COMPLETED, source: "github_issue", closure: true },
+      false,
+    ],
+    ["the item did not come from an Issue", true, { last: COMPLETED }, true],
+  ])(
+    "answers a completion without a change when %s",
+    (_case, closeIssue, state, expected) => {
+      expect(
+        isDone(
+          {
+            kind: "complete_without_change",
+            inputRequestId: "stop-1",
+            closeIssue,
+          },
+          state,
+        ),
+      ).toBe(expected);
+    },
+  );
 });

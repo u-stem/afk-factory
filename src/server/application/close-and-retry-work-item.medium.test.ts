@@ -138,6 +138,7 @@ function build(setup: Setup = {}) {
   };
   const retry = createRetryWorkItem({
     documentApprovalDelegated: () => false,
+    resultAnswersDelegated: () => false,
     workItems: items,
     splits: createSqliteWorkItemSplitRepository(db),
     runs,
@@ -360,6 +361,7 @@ describe("closing a pull request and starting over", () => {
       await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 });
       const retry = createRetryWorkItem({
         documentApprovalDelegated: () => false,
+        resultAnswersDelegated: () => false,
         workItems: items,
         splits: createSqliteWorkItemSplitRepository(db),
         runs: createSqliteRunRepository(db),

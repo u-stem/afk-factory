@@ -418,6 +418,7 @@ beforeEach(() => {
   });
   const retryWorkItem = createRetryWorkItem({
     documentApprovalDelegated: () => false,
+    resultAnswersDelegated: () => false,
     workItems: repository,
     splits: createSqliteWorkItemSplitRepository(db),
     runs: runRepository,
@@ -993,6 +994,7 @@ beforeEach(() => {
       onMayStart: () => {},
     }),
     cancelWorkItem: createCancelWorkItem({
+      resultAnswersDelegated: () => false,
       workItems: repository,
       runs: runRepository,
       control,

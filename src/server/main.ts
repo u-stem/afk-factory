@@ -2321,6 +2321,7 @@ const retryWorkItem = createRetryWorkItem({
   dirs,
   clock: systemClock,
   documentApprovalDelegated: () => settingsRepository.get().mcpDocumentApproval,
+  resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
   // やり直して着手待ちに戻ったタスクは、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
@@ -3297,6 +3298,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     control,
     clock: systemClock,
+    resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
   }),
   uncancelWorkItem: createUncancelWorkItem({
     workItems: repository,
@@ -3544,6 +3546,11 @@ const mcp = createMcp(
     approveGateDocument: apiUseCases.approveGateDocument,
     redoGateDocument: apiUseCases.redoGateDocument,
     redoMockup: apiUseCases.redoMockup,
+    resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
+    confirmWorkItem: apiUseCases.confirmWorkItem,
+    continueWorkItem: apiUseCases.continueWorkItem,
+    completeNoChange: apiUseCases.completeNoChange,
+    acknowledgeIssueChanges: apiUseCases.acknowledgeIssueChanges,
     // 確認を待っているか、一緒に承認する要件、問いの選びと送る答えは、画面と同じ判断にする。
     gateRules: {
       gateOf,
@@ -3558,6 +3565,8 @@ const mcp = createMcp(
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
+      inputRequests: inputRequestRepository,
+      closures: issueClosureStore,
     }),
   },
   {

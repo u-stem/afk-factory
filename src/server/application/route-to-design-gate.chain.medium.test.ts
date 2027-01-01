@@ -470,6 +470,7 @@ function world(setup: Setup = {}) {
   });
 
   const cancel = createCancelWorkItem({
+    resultAnswersDelegated: () => false,
     workItems: items,
     runs,
     control: { canStop: () => true, stop: () => {} },

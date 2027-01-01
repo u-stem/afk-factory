@@ -1,12 +1,93 @@
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { validateInputNote } from "@/server/domain/input-request";
 import type { WorkItem } from "@/server/domain/work-item";
 
-/** MCP の入口が、呼び直しを成功にする操作。やり直しは、呼び直しを見分けられないので、入れない。 */
+/**
+ * MCP の入口が、呼び直しを成功にする操作。やり直しは、呼び直しを見分けられないので、入れない。
+ *
+ * 読んだものを指す操作(確認、続ける、変更不要で完了)は、渡した値も持つ。違う値の呼び直しは、その値が効いたと思わせないために、成功にしない。
+ */
 export type RepeatableAction =
-  "hold" | "release" | "pause" | "resume" | "cancel" | "uncancel";
+  | "hold"
+  | "release"
+  | "pause"
+  | "resume"
+  | "cancel"
+  | "uncancel"
+  | { readonly kind: "confirm"; readonly runId: string }
+  | {
+      readonly kind: "continue";
+      readonly inputRequestId: string;
+      readonly note: string;
+    }
+  | {
+      readonly kind: "complete_without_change";
+      readonly inputRequestId: string;
+      readonly closeIssue: boolean;
+    };
 
 export type IsMcpActionDone = (action: RepeatableAction, id: string) => boolean;
+
+type IsMcpActionDoneDeps = {
+  readonly workItems: {
+    findById(id: string): Pick<WorkItem, "status" | "source"> | undefined;
+    lastStatusChange: WorkItemRepository["lastStatusChange"];
+  };
+  readonly runs: {
+    listByWorkItem(
+      id: string,
+    ): readonly Pick<Run, "pauseReason" | "resumeRequestedAt">[];
+  };
+  readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
+  readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
+};
+
+// 読んだものを指す操作が、同じ値で済んでいるか。
+function isJudgementDone(
+  deps: IsMcpActionDoneDeps,
+  item: Pick<WorkItem, "status" | "source">,
+  id: string,
+  action: Exclude<RepeatableAction, string>,
+): boolean {
+  if (action.kind === "continue") return isContinued(deps, id, action);
+  if (item.status !== "done") return false;
+  const last = deps.workItems.lastStatusChange(id);
+  if (action.kind === "confirm") {
+    return last?.reason === "confirmed" && last.runId === action.runId;
+  }
+  const stop = deps.inputRequests
+    .listByWorkItem(id)
+    .find((one) => one.id === action.inputRequestId);
+  if (last?.reason !== "no_change_needed" || last.runId !== stop?.runId) {
+    return false;
+  }
+  return (
+    item.source !== "github_issue" ||
+    (deps.closures.findByWorkItem(id) !== undefined) === action.closeIssue
+  );
+}
+
+// 指した止まりに、同じ補足で答えてあるか。やり直しで閉じた止まりの補足は、届かないので、済んだことにしない。
+function isContinued(
+  deps: IsMcpActionDoneDeps,
+  id: string,
+  action: { readonly inputRequestId: string; readonly note: string },
+): boolean {
+  const stop = deps.inputRequests
+    .listByWorkItem(id)
+    .find((one) => one.id === action.inputRequestId);
+  const note = validateInputNote(action.note);
+  return (
+    stop !== undefined &&
+    stop.answeredAt !== null &&
+    stop.closedAt === null &&
+    note.ok &&
+    stop.note === note.value
+  );
+}
 
 /**
  * 断られた操作が、もう済んでいるかを答えるユースケースを作る。MCP の入口だけが使う。
@@ -20,26 +101,25 @@ export type IsMcpActionDone = (action: RepeatableAction, id: string) => boolean;
  *   ファクトリーが止めた一時停止は、ひとりでに再開しうるためである
  * - `uncancel` は、状態の履歴の最後の行が、中止を元に戻した行なら、済んでいる。
  *   状態だけでは、中止していないタスクと区別できないためである
+ * - 確認は、タスクが完了で、履歴の最後の行が、同じ実行の確認の行なら、済んでいる
+ * - 続けるは、指した止まりが答え済みで、閉じておらず、残した補足が、渡した補足を整えた値と同じなら、済んでいる
+ * - 変更不要で完了は、履歴の最後の行が、指した止まりの実行を変更不要で完了にした行で、元の Issue を閉じるかの選びが同じなら、済んでいる。
+ *   Issue から足したタスクでなければ、選びは問わない
  * - 確認待ちのタスクの修正の実行を中止すると、タスクは確認待ちへ戻る。呼び直しは、済んだことにしない。
  *   確認待ちのタスクそのものは、中止できないためである
  *
- * @param deps タスクと実行の保存先。
+ * @param deps タスクと実行と入力待ちの止まりと、Issue を閉じる予定の保存先。
  * @returns 操作の名前とタスクの ID を受けて、済んでいれば true を返す関数。タスクがないか消してあれば false。
  */
-export function createIsMcpActionDone(deps: {
-  readonly workItems: {
-    findById(id: string): Pick<WorkItem, "status"> | undefined;
-    lastStatusChange: WorkItemRepository["lastStatusChange"];
-  };
-  readonly runs: {
-    listByWorkItem(
-      id: string,
-    ): readonly Pick<Run, "pauseReason" | "resumeRequestedAt">[];
-  };
-}): IsMcpActionDone {
+export function createIsMcpActionDone(
+  deps: IsMcpActionDoneDeps,
+): IsMcpActionDone {
   return (action, id) => {
-    const status = deps.workItems.findById(id)?.status;
-    if (status === undefined) return false;
+    const item = deps.workItems.findById(id);
+    if (item === undefined) return false;
+    if (typeof action !== "string")
+      return isJudgementDone(deps, item, id, action);
+    const { status } = item;
     switch (action) {
       case "hold":
         return status === "on_hold";

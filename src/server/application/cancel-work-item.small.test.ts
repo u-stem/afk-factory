@@ -77,6 +77,8 @@ const RUN: Run = {
 };
 
 type Options = {
+  /** 結果の確認と回答を任せているか。省くと、任せていない。 */
+  readonly answering?: boolean;
   /** null なら、タスクはない。 */
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
@@ -92,6 +94,7 @@ function setUp(options: Options = {}) {
   const returns: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const stopped: string[] = [];
   const cancel = createCancelWorkItem({
+    resultAnswersDelegated: () => options.answering ?? false,
     workItems: {
       findById: () =>
         options.status === null
@@ -326,6 +329,16 @@ describe("createCancelWorkItem", () => {
         { ok: false, reason: "not_cancelable" },
         [],
       ]);
+    });
+
+    test("lets the MCP entry cancel it while the answers are delegated", () => {
+      const { cancelFrom } = setUp({
+        status: "awaiting_input",
+        run: FAILED_RUN,
+        answering: true,
+      });
+
+      expect(cancelFrom("item-1", "mcp")).toEqual({ ok: true });
     });
 
     test("lets the MCP entry cancel an item that does not wait for input", () => {

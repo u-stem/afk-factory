@@ -7,6 +7,7 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
@@ -14,6 +15,9 @@ import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCompleteNoChange } from "@/server/application/complete-no-change";
+import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -55,6 +59,8 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { InvestigationReport } from "@/server/domain/investigation";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import { isReadableSettingChange } from "@/server/domain/setting-change";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -110,6 +116,16 @@ let client: Client;
 let app: ReturnType<typeof createMcp>;
 // 承認を任せる設定を切る。画面で切るのと同じで、MCP の入口は次の要求から読む。
 let turnDelegationOff: () => void;
+
+// 結果の確認と回答を任せる設定を切る。
+let turnAnswersOff: () => void;
+
+const START_SHA = "a".repeat(40);
+const BRANCH = "feature/afk-1";
+// ツールの入力は UUID だけを受けるので、見本の ID も UUID にする。
+const RUN_WAITING = "0192ce07-8c4f-7d66-afec-2482b5c9b011";
+const INPUT_WAITING = "0192ce07-8c4f-7d66-afec-2482b5c9b012";
+const RUN_RESULT = "0192ce07-8c4f-7d66-afec-2482b5c9b013";
 
 // 確かめの偽のエージェントの動き。既定は、足りない点を1つ挙げて終わる。テストが、止められるまで待つ動きに替える。
 const AGENT_ANSWER: AgentOutcome = {
@@ -203,6 +219,7 @@ beforeEach(async () => {
   });
   turnDelegationOff = () =>
     updateFactorySettings({ mcpDocumentApproval: false });
+  turnAnswersOff = () => updateFactorySettings({ mcpResultAnswers: false });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -246,6 +263,43 @@ beforeEach(async () => {
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
+      closures: createSqliteIssueClosureStore(db),
+    }),
+    resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
+    confirmWorkItem: createConfirmWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      postMerge: createSqlitePostMergeWatchStore(db),
+      clock: systemClock,
+    }),
+    continueWorkItem: createContinueWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    completeNoChange: createCompleteNoChange({
+      workItems: repository,
+      runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
+      git: {
+        hasWorktree: async () => true,
+        branchHead: async () => START_SHA,
+        isClean: async () => true,
+        currentBranch: async () => BRANCH,
+      },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayClose: () => {},
+    }),
+    acknowledgeIssueChanges: createAcknowledgeIssueChanges({
+      workItems: repository,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      requestRound: () => {},
     }),
     listWorkItems: createListWorkItems({
       splits: createSqliteWorkItemSplitRepository(db),
@@ -357,6 +411,7 @@ beforeEach(async () => {
     retryWorkItem: createRetryWorkItem({
       documentApprovalDelegated: () =>
         settingsRepository.get().mcpDocumentApproval,
+      resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
       workItems: repository,
       splits: createSqliteWorkItemSplitRepository(db),
       runs: runRepository,
@@ -395,6 +450,7 @@ beforeEach(async () => {
       onMayStart: () => {},
     }),
     cancelWorkItem: createCancelWorkItem({
+      resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
       workItems: repository,
       runs: runRepository,
       control,
@@ -567,11 +623,74 @@ function statusOf(id: string): string | undefined {
   return createSqliteWorkItemRepository(db).findById(id)?.status;
 }
 
+// 進行中の実行が止まって、入力待ちになったタスクを作る。実行が書く移り変わりと同じ値を、保存先に書く。
+async function addWaiting() {
+  const id = await addItem();
+  const now = new Date();
+  createSqliteRunRepository(db).add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: RUN_WAITING,
+    workItemId: id,
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: now,
+  });
+  createSqliteRunRepository(db).update(RUN_WAITING, {
+    startSha: START_SHA,
+  });
+  const items = createSqliteWorkItemRepository(db);
+  items.setStatus(id, "todo", "running", {
+    at: now,
+    actor: "factory",
+    reason: "start",
+    runId: RUN_WAITING,
+  });
+  items.parkForInput({
+    request: {
+      id: INPUT_WAITING,
+      workItemId: id,
+      runId: RUN_WAITING,
+      failureKind: "checks_failed",
+      facts: {
+        failedCheck: null,
+        fixCount: 0,
+        fixLimit: 2,
+        activeMs: 0,
+        costUsd: 0,
+        budgetUsd: 10,
+        budgetLow: false,
+        fixNotStarted: false,
+        headSha: null,
+        changes: null,
+        uncommitted: null,
+        reviewFlags: null,
+      },
+      agentMessage: null,
+      agentMessageTruncated: false,
+      askedAt: now,
+    },
+    change: {
+      at: now,
+      actor: "factory",
+      reason: "checks_failed",
+      runId: RUN_WAITING,
+      run: {
+        result: "failed",
+        failureKind: "checks_failed",
+        finishedAt: now,
+      },
+    },
+  });
+  return id;
+}
+
 describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(28);
+    expect(tools).toHaveLength(33);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
@@ -1294,7 +1413,9 @@ describe("the MCP entry with a real database", () => {
     ]);
   });
 
-  describe("an investigation whose result waits to be read", () => {
+  describe("an investigation whose result waits to be read, while answers are kept", () => {
+    beforeEach(() => turnAnswersOff());
+
     // 確認待ちにする。調査の実行が書く移り変わりと同じ値を、保存先に書く。
     async function addReported() {
       const id = await addItem({ kind: "investigation" });
@@ -1357,66 +1478,8 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  describe("an item that waits for input", () => {
-    // 進行中の実行が止まって、入力待ちになったタスクを作る。実行が書く移り変わりと同じ値を、保存先に書く。
-    async function addWaiting() {
-      const id = await addItem();
-      const now = new Date();
-      createSqliteRunRepository(db).add({
-        extensionRepository: null,
-        extensionSha: null,
-        id: "run-waiting",
-        workItemId: id,
-        attempt: 1,
-        repository: "acme/web",
-        branch: "feature/afk-1",
-        startedAt: now,
-      });
-      const items = createSqliteWorkItemRepository(db);
-      items.setStatus(id, "todo", "running", {
-        at: now,
-        actor: "factory",
-        reason: "start",
-        runId: "run-waiting",
-      });
-      items.parkForInput({
-        request: {
-          id: "input-waiting",
-          workItemId: id,
-          runId: "run-waiting",
-          failureKind: "checks_failed",
-          facts: {
-            failedCheck: null,
-            fixCount: 0,
-            fixLimit: 2,
-            activeMs: 0,
-            costUsd: 0,
-            budgetUsd: 10,
-            budgetLow: false,
-            fixNotStarted: false,
-            headSha: null,
-            changes: null,
-            uncommitted: null,
-            reviewFlags: null,
-          },
-          agentMessage: null,
-          agentMessageTruncated: false,
-          askedAt: now,
-        },
-        change: {
-          at: now,
-          actor: "factory",
-          reason: "checks_failed",
-          runId: "run-waiting",
-          run: {
-            result: "failed",
-            failureKind: "checks_failed",
-            finishedAt: now,
-          },
-        },
-      });
-      return id;
-    }
+  describe("an item that waits for input, while answers are kept", () => {
+    beforeEach(() => turnAnswersOff());
 
     test.each([
       ["retry_work_item", "not_retryable"],
@@ -1477,7 +1540,7 @@ describe("the MCP entry with a real database", () => {
           at: new Date(),
           actor: "human",
           reason: "cancel",
-          runId: "run-waiting",
+          runId: RUN_WAITING,
           inputRequests: "unanswer",
         },
       );
@@ -1857,5 +1920,239 @@ describe("the MCP entry with a real database", () => {
       items: [{ id, status: "done" }],
       hasMore: false,
     });
+  });
+});
+
+const REPORT: InvestigationReport = {
+  overview: "What the cache does.",
+  conclusion: "The cache is stale.",
+  confidence: "medium",
+  confidenceReason: "I read the code.",
+  findings: [],
+  scope: [],
+  unverified: [],
+  nextSteps: [],
+  unstructured: false,
+  truncated: false,
+};
+
+const REVIEW_REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Looks fine.",
+  findings: [],
+  unverified: [],
+  checked: [],
+  ciFailed: false,
+  aspects: null,
+  headSha: START_SHA,
+  mode: "read_only",
+  executed: false,
+  ranPrCode: null,
+  previous: null,
+  unstructured: false,
+  truncated: false,
+};
+
+const waited = z.object({
+  result: z.object({ runId: z.string(), digest: z.string() }).nullable(),
+  input: z.object({ inputRequestId: z.string() }).nullable(),
+});
+
+async function waiting(id: string) {
+  const result = await call("get_waiting_result", { id });
+  return waited.parse(result.structuredContent);
+}
+
+// 調査かレビューのタスクを、結果を持つ確認待ちにする。実行が書く移り変わりと同じ値を、保存先に書く。
+function addResult(kind: "investigation" | "review"): string {
+  const id = uuidV7IdGenerator.generate();
+  const now = new Date();
+  const items = createSqliteWorkItemRepository(db);
+  items.add({
+    id,
+    title: "Why is it slow?",
+    kind,
+    description: "",
+    productId: null,
+    repository: null,
+    source: "ui",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternHardToUndo: null,
+    patternJudgedAt: null,
+    startAfter: null,
+    recording: false,
+    docker: false,
+    textUpdatedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: RUN_RESULT,
+    workItemId: id,
+    attempt: 1,
+    repository: "acme/web",
+    branch: BRANCH,
+    startedAt: now,
+  });
+  runs.update(RUN_RESULT, {
+    result: "succeeded",
+    finishedAt: now,
+    ...(kind === "review"
+      ? { reviewReport: REVIEW_REPORT }
+      : { report: REPORT }),
+  });
+  for (const [from, to, reason] of [
+    ["todo", "running", "start"],
+    ["running", "reported", "reported"],
+  ] as const) {
+    items.setStatus(id, from, to, {
+      at: now,
+      actor: "factory",
+      reason,
+      runId: RUN_RESULT,
+    });
+  }
+  return id;
+}
+
+describe("the delegated answers with a real database", () => {
+  test.each(["investigation", "review"] as const)(
+    "confirms the %s that was read, as done from the MCP entry",
+    async (kind) => {
+      const id = addResult(kind);
+      const { result } = await waiting(id);
+
+      await call("confirm_result", { id, ...result });
+
+      expect(
+        createSqliteWorkItemRepository(db).lastStatusChange(id),
+      ).toMatchObject({ to: "done", reason: "confirmed", entry: "mcp" });
+    },
+  );
+
+  test("answers a second confirmation of the same run with success", async () => {
+    const id = addResult("investigation");
+    const { result } = await waiting(id);
+    await call("confirm_result", { id, ...result });
+
+    expect((await call("confirm_result", { id, ...result })).isError).not.toBe(
+      true,
+    );
+  });
+
+  test("refuses a digest of another version of the result", async () => {
+    const id = addResult("investigation");
+    const { result } = await waiting(id);
+
+    expect(
+      await failureOf("confirm_result", {
+        id,
+        runId: result?.runId,
+        digest: "0".repeat(64),
+      }),
+    ).toMatchObject({ body: { reason: "result_unread" } });
+  });
+
+  test("continues a stop with the note, sent from the MCP entry", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+
+    await call("continue_work_item", { id, ...input, note: "Use B." });
+
+    expect(createSqliteInputRequestRepository(db).findOpen(id)).toMatchObject({
+      note: "Use B.",
+      answeredEntry: "mcp",
+    });
+  });
+
+  test("answers a second continue with the same note with success", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+    await call("continue_work_item", { id, ...input, note: "Use B." });
+
+    const again = await call("continue_work_item", {
+      id,
+      ...input,
+      note: " Use B. ",
+    });
+
+    expect(again.isError).not.toBe(true);
+  });
+
+  test("refuses a second continue with another note", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+    await call("continue_work_item", { id, ...input, note: "Use B." });
+
+    expect(
+      await failureOf("continue_work_item", { id, ...input, note: "Use C." }),
+    ).toMatchObject({ body: { reason: "not_continuable" } });
+  });
+
+  test("completes a stop without a change", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+
+    await call("complete_without_change", {
+      id,
+      ...input,
+      closeIssue: false,
+    });
+
+    expect(
+      createSqliteWorkItemRepository(db).lastStatusChange(id),
+    ).toMatchObject({ to: "done", reason: "no_change_needed", entry: "mcp" });
+  });
+
+  test("answers a second completion without a change with success", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+    const args = { id, ...input, closeIssue: false };
+    await call("complete_without_change", args);
+
+    expect((await call("complete_without_change", args)).isError).not.toBe(
+      true,
+    );
+  });
+
+  test.each(["cancel_work_item", "retry_work_item"])(
+    "takes %s of a stop while answers are delegated",
+    async (name) => {
+      const id = await addWaiting();
+
+      expect((await call(name, { id })).isError).not.toBe(true);
+    },
+  );
+
+  test.each([
+    "get_waiting_result",
+    "confirm_result",
+    "continue_work_item",
+    "complete_without_change",
+    "confirm_issue_changes",
+  ])("does not list %s after the setting is turned off", async (name) => {
+    turnAnswersOff();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).not.toContain(name);
+  });
+
+  test("refuses a call from a client that listed the tools before the setting was turned off", async () => {
+    const id = addResult("investigation");
+    const { result } = await waiting(id);
+    turnAnswersOff();
+
+    await call("confirm_result", { id, ...result }).catch(() => undefined);
+
+    expect(statusOf(id)).toBe("reported");
   });
 });

@@ -32,11 +32,13 @@ import {
   PATTERN_CHOOSERS,
 } from "@/server/domain/flow-pattern";
 import { GATE_DOCUMENT_NAMES } from "@/server/domain/gate-document";
+import { BRIEF_KINDS } from "@/server/domain/input-brief";
 import {
   INTERNAL_ERROR_SOURCES,
   isInternalErrorKind,
   OTHER_INTERNAL_ERROR,
 } from "@/server/domain/internal-error";
+import { INVESTIGATION_CONFIDENCES } from "@/server/domain/investigation";
 import {
   FINDING_OUTCOMES,
   MUST_DEPTH_KEYS,
@@ -62,7 +64,14 @@ import {
   PRE_PR_REVIEW_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
-import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import {
+  FINDING_DEPTHS,
+  FINDING_LABELS,
+  FINDING_VERDICTS,
+  READ_ONLY_REASONS,
+  REVIEW_MODES,
+  REVIEW_OUTCOMES,
+} from "@/server/domain/pull-request-review";
 import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
@@ -1024,4 +1033,132 @@ export const gateApproved = z.object({
 export const gateSentBack = z.object({
   ok: z.literal(true),
   redone: z.enum(REDO_KINDS),
+});
+
+// 確認を待つ調査の報告。エージェントが書いた文。
+const investigationDocument = z.object({
+  overview: z.string().nullable(),
+  conclusion: z.string(),
+  confidence: z.enum(INVESTIGATION_CONFIDENCES).nullable(),
+  confidenceReason: z.string().nullable(),
+  findings: z.array(
+    z.object({ title: z.string(), body: z.string(), references: texts }),
+  ),
+  scope: texts,
+  unverified: texts,
+  nextSteps: texts,
+  unstructured: z.boolean(),
+  truncated: z.boolean(),
+});
+
+// 確認を待つレビューの報告。指摘と概要は、エージェントが書いた文。
+const reviewDocument = z.object({
+  outcome: z.enum(REVIEW_OUTCOMES),
+  stopReason: z.string().nullable(),
+  summary: z.string(),
+  findings: z.array(
+    z.object({
+      path: z.string().nullable(),
+      line: count.nullable(),
+      label: z.enum(FINDING_LABELS),
+      depth: z.enum(FINDING_DEPTHS).nullable(),
+      aspect: z.enum(REVIEW_ASPECTS).nullable(),
+      title: z.string(),
+      body: z.string(),
+      checked: texts,
+    }),
+  ),
+  unverified: texts,
+  checked: texts,
+  ciFailed: z.boolean(),
+  aspects: z.array(z.enum(REVIEW_ASPECTS)).nullable(),
+  headSha: z.string(),
+  mode: z.enum(REVIEW_MODES),
+  readOnlyReason: z.enum(READ_ONLY_REASONS).optional(),
+  executed: z.boolean(),
+  ranPrCode: z.boolean().nullable(),
+  previous: z
+    .object({
+      reviewId: z.string(),
+      verdicts: z.array(
+        z.object({ index: count, verdict: z.enum(FINDING_VERDICTS) }),
+      ),
+    })
+    .nullable(),
+  unstructured: z.boolean(),
+  truncated: z.boolean(),
+});
+
+/** 確認を待つ結果の種類。マージの後は、マージのコミットの CI の問題で、実装のタスクを人が完了にできる状態である。 */
+export const RESULT_KINDS = ["investigation", "review", "post_merge"] as const;
+
+/** 確認を待つ結果の中身。指紋(`digest`)は、この形の JSON から作る。 */
+export const resultContent = z.object({
+  runId: z.string(),
+  kind: z.enum(RESULT_KINDS),
+  // 種類が `investigation` のときだけ持つ。
+  investigation: investigationDocument.nullable(),
+  // 種類が `review` のときだけ持つ。
+  review: reviewDocument.nullable(),
+  // 種類が `post_merge` のときの、問題の名前と、マージした PR の番号。
+  problem: z.enum(POST_MERGE_PROBLEMS).nullable(),
+  prNumber: count.nullable(),
+});
+
+// 止まったときに、ファクトリーが確かめた事実。検証の名前とパスは、リポジトリが書いた文。
+const stopFacts = z.object({
+  failedCheck: z.string().nullable(),
+  fixCount: count,
+  fixLimit: count,
+  activeMs: z.number(),
+  costUsd: z.number(),
+  budgetUsd: z.number().nullable(),
+  budgetLow: z.boolean(),
+  fixNotStarted: z.boolean(),
+  headSha: z.string().nullable(),
+  changes: z
+    .object({
+      files: count,
+      additions: count,
+      deletions: count,
+      paths: texts,
+      omitted: count,
+    })
+    .nullable(),
+  uncommitted: z.object({ paths: texts, omitted: count }).nullable(),
+  reviewFlags: z
+    .array(
+      z.object({
+        reason: z.string(),
+        paths: texts,
+        omitted: count.optional(),
+      }),
+    )
+    .nullable(),
+});
+
+/** 判断を待つもの。待っていない欄は null である。 */
+export const waitingResult = z.object({
+  result: resultContent.extend({ digest: z.string() }).nullable(),
+  input: z
+    .object({
+      inputRequestId: z.string(),
+      stopKind: z.enum(BRIEF_KINDS).nullable(),
+      failureKind: z.enum(FAILURE_KINDS),
+      agentMessage: z.string().nullable(),
+      agentMessageTruncated: z.boolean(),
+      facts: stopFacts.nullable(),
+      askedAt: z.string(),
+      completable: z.boolean(),
+    })
+    .nullable(),
+  issueChanges: z
+    .object({
+      latestAt: z.string(),
+      bodyEditedAt: z.string().nullable(),
+      newComments: count,
+      repository: z.string(),
+      number: count,
+    })
+    .nullable(),
 });

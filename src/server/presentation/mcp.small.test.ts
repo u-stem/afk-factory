@@ -493,6 +493,23 @@ const FACTORY: Factory = {
 function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
   const calls: Calls = [];
   const useCases: McpUseCases = {
+    resultAnswersDelegated: () => true,
+    confirmWorkItem: (id, input) => {
+      calls.push(["confirmWorkItem", id, input]);
+      return { ok: true };
+    },
+    continueWorkItem: async (id, input) => {
+      calls.push(["continueWorkItem", id, input]);
+      return { ok: true };
+    },
+    completeNoChange: async (id, input) => {
+      calls.push(["completeNoChange", id, input]);
+      return { ok: true };
+    },
+    acknowledgeIssueChanges: (id, input) => {
+      calls.push(["acknowledgeIssueChanges", id, input]);
+      return { ok: true };
+    },
     listWorkItems: () => {
       calls.push(["listWorkItems"]);
       return { items: [], doneCount: 0, doneCountByProduct: new Map() };
@@ -751,6 +768,7 @@ const READ_ONLY_TOOLS = [
   "get_repeated_failures",
   "get_waiting_document",
   "get_design_mockup",
+  "get_waiting_result",
 ];
 // 注記は、ツールごとに書く。クライアントが、確認を出すかを決めるため。
 // `destructiveHint` と `openWorldHint` がどちらも偽の書き込みは、確認なしで呼ばれうる。
@@ -773,6 +791,18 @@ const WRITE_TOOL_HINTS = {
   approve_document: { destructive: false, idempotent: true, openWorld: true },
   redo_document: { destructive: false, idempotent: false, openWorld: true },
   redo_mockup: { destructive: false, idempotent: false, openWorld: true },
+  confirm_result: { destructive: false, idempotent: true, openWorld: false },
+  continue_work_item: { destructive: false, idempotent: true, openWorld: true },
+  complete_without_change: {
+    destructive: true,
+    idempotent: true,
+    openWorld: true,
+  },
+  confirm_issue_changes: {
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+  },
 };
 
 describe("the transport", () => {
@@ -1080,6 +1110,11 @@ describe("tools/list", () => {
       "approve_document",
       "redo_document",
       "redo_mockup",
+      "get_waiting_result",
+      "confirm_result",
+      "continue_work_item",
+      "complete_without_change",
+      "confirm_issue_changes",
     ]);
   });
 
@@ -1431,12 +1466,6 @@ describe("tools/list", () => {
     const names = (await listTools()).map((tool) => tool.name);
 
     expect(names).not.toContain("set_auto_run");
-  });
-
-  test("offers no tool that continues an item that waits for input", async () => {
-    const names = (await listTools()).map((tool) => tool.name);
-
-    expect(names.filter((name) => name.includes("continue"))).toEqual([]);
   });
 
   test.each([
