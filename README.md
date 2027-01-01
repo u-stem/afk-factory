@@ -1,5 +1,13 @@
 # afktory
 
+[![CI](https://img.shields.io/github/actions/workflow/status/u-stem/afktory/ci.yml?branch=main&label=CI&logo=github)](https://github.com/u-stem/afktory/actions/workflows/ci.yml)
+[![最新のリリース](https://img.shields.io/github/v/release/u-stem/afktory)](https://github.com/u-stem/afktory/releases/latest)
+[![ライセンス](https://img.shields.io/github/license/u-stem/afktory)](./LICENSE)
+[![動く環境: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](./docs/guide/setup.md#必要なもの)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-d97757?logo=claude&logoColor=white)](https://claude.com/product/claude-code)
+[![Bun](https://img.shields.io/badge/Bun-f472b6?logo=bun&logoColor=white)](https://bun.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+
 席を離れている間に開発が進む、Mac で動く自作ソフトウェアファクトリーです。
 積んだタスクを Claude Code のエージェントが実装し、GitHub に PR を作ります。
 
