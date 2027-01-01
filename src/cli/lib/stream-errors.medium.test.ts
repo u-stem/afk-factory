@@ -27,11 +27,11 @@ import { appendFileSync } from "node:fs";
 import { createScreen, stepMode } from ${JSON.stringify(STEP)};
 import { guardCursor, realClock } from ${JSON.stringify(HOST)};
 import { createStyle } from ${JSON.stringify(STYLE)};
-import { quietWriter, tolerateOutputErrors } from ${JSON.stringify(ERRORS)};
+import { outlivesReader, quietWriter, tolerateOutputErrors } from ${JSON.stringify(ERRORS)};
 import { guardSignals, isGuarded } from ${JSON.stringify(GUARD)};
 tolerateOutputErrors(
   { stdout: process.stdout, stderr: process.stderr },
-  { guarded: isGuarded, exit: (code) => process.exit(code) },
+  { guarded: isGuarded, outlivesReader, exit: (code) => process.exit(code) },
 );
 const style = createStyle(false, true);
 const screen = createScreen({

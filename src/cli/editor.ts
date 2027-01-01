@@ -9,7 +9,8 @@ import { COMMAND_NAME } from "@/shared/app-name";
 /** エディタで書いた結果。 */
 export type EditOutcome =
   | { readonly kind: "ok"; readonly text: string }
-  | { readonly kind: "too_large" }
+  /** 書いた文が、上限より大きい。`path` は、消さずに残したファイルの絶対パス。 */
+  | { readonly kind: "too_large"; readonly path: string }
   /** `VISUAL` か `EDITOR` の書き方を読めない(引用符が閉じていない)。 */
   | { readonly kind: "invalid_command"; readonly variable: string }
   /** エディタを起動できない(コマンドがない)。 */
@@ -144,11 +145,12 @@ export function chooseEditor(
  * 一時ファイルにテキストを書き、エディタで開き、閉じた後の中身を読む。
  *
  * 一時ファイルは、この利用者だけが読み書きできるフォルダ(0700)の中に、0600 で作る。終わったら、失敗したときも、フォルダごと消す。
+ * 書いた文が上限より大きいときだけは、文が失われないように、消さずに残す。
  * エディタは、端末をそのまま使う。コマンドは、シェルを通さずに起動し、ファイルのパスを最後の引数に渡す。
  *
  * エディタが動いている間、`SIGINT` と `SIGQUIT` は無視する。Ctrl-C は、端末を使っているエディタが受ける(git と同じ)。
  * `SIGTERM` と `SIGHUP` を受けたら、エディタに同じシグナルを送り、一時フォルダを消して、128 + 番号で終える。
- * 一時フォルダが残るのは、`SIGKILL` や電源断など、処理を挟めずに CLI が終えられたときだけである。
+ * `SIGKILL` や電源断のように、処理を挟めずに CLI が終えられると、一時フォルダが残る。
  * `SIGINT` と `SIGQUIT` を受けたエディタが終わらないときは、エディタが戻るまで待つので、フォルダは残るのではなく、まだ使われている。
  *
  * エディタが `QUICK_RETURN_MS` より前に 0 で終わり、ファイルも変わっていなければ、開いただけで戻ったと見なして、`returned_early` を返す。
@@ -170,6 +172,7 @@ export async function editInEditor(
   const { command, args } = chosen;
   const directory = await mkdtemp(join(tmpdir(), `${COMMAND_NAME}-`));
   let child: Bun.Subprocess | undefined;
+  let keeps = false;
   const ignore = () => {};
   const terminators = TERMINATING_SIGNALS.map(([signal, number]) => {
     const handler = () => {
@@ -202,7 +205,10 @@ export async function editInEditor(
     if (exitCode !== 0) return { kind: "failed", command, exitCode };
     // 先頭の BOM を外すと、何も直さずに閉じても、最初の文字列と違って見える。外さずに読む。
     const read = await readFileLimited(path, maxBytes, { keepBom: true });
-    if (read.kind === "too_large") return read;
+    if (read.kind === "too_large") {
+      keeps = true;
+      return { kind: "too_large", path };
+    }
     if (read.kind !== "ok") return { kind: "unreadable" };
     return elapsed < QUICK_RETURN_MS && read.text === initial
       ? { kind: "returned_early", command }
@@ -210,7 +216,7 @@ export async function editInEditor(
   } finally {
     for (const signal of IGNORED_SIGNALS) process.off(signal, ignore);
     for (const [signal, handler] of terminators) process.off(signal, handler);
-    await rm(directory, { recursive: true, force: true });
+    if (!keeps) await rm(directory, { recursive: true, force: true });
   }
 }
 

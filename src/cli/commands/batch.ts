@@ -1,6 +1,7 @@
 import { advise, type Context, printSuccess } from "@/cli/context";
 import { CliError, failure, ReportedFailure } from "@/cli/errors";
 import { failureLine, hintText } from "@/cli/lib/message";
+import { outliveReader } from "@/cli/lib/stream-errors";
 import type { Style } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
 
@@ -38,6 +39,7 @@ function stoppedAt(error: unknown, remaining: number): unknown {
  *
  * 1件ができなくても、残りを続ける。できたタスクは標準出力に、できなかったタスクは標準エラーに、1行ずつ書く。
  * タスクが1つだけなら、できなかった理由を、そのまま失敗として投げる。
+ * 出力の読み手が先に閉じても(`afktory hold 3 4 | head -n1`)、残りを続ける。
  * サーバーに届かないなど、操作の外の失敗は、そこで止める。止める前に、できたタスクの次の手を書く。
  *
  * @param context 呼び出しの文脈。
@@ -52,6 +54,7 @@ export async function applyAll<T>(
   apply: (target: T) => Promise<Outcome>,
   next?: (done: readonly T[]) => string | undefined,
 ): Promise<void> {
+  outliveReader();
   const done: T[] = [];
   let rejected = 0;
   // できたタスクの次の手を書く。途中で止まったときも、できたタスクの分は書く。戻すコマンドを、失敗の文の前に見せるため。
