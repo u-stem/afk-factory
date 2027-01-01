@@ -560,9 +560,20 @@ import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 import { workFilter } from "@/server/presentation/schemas/work-filter";
 import {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
+import {
   enabledNotificationContent,
   phoneNotificationContent,
 } from "@/shared/notification-content";
+import {
+  answersToSend,
+  choiceBeyondDesign,
+  questionsInPlay,
+  startingChoice,
+} from "@/shared/question-answers";
 
 // ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
 // これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
@@ -2309,6 +2320,7 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
+  documentApprovalDelegated: () => settingsRepository.get().mcpDocumentApproval,
   // やり直して着手待ちに戻ったタスクは、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
@@ -3497,10 +3509,12 @@ const mcp = createMcp(
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,
-    // 再発防止は、保留を解けない。解くことが再発防止のタスクの承認で、人が決めるため。
+    // 再発防止の保留は、承認を任せる間だけ解ける。解くことが、再発防止のタスクの承認のため。
     releaseWorkItem: createReleaseMcpWorkItem({
       release: apiUseCases.releaseWorkItem,
       workItems: repository,
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
     }),
     pauseWorkItem: apiUseCases.pauseWorkItem,
     resumeWorkItem: apiUseCases.resumeWorkItem,
@@ -3524,6 +3538,22 @@ const mcp = createMcp(
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    documentApprovalDelegated: () =>
+      settingsRepository.get().mcpDocumentApproval,
+    readDesignMockup: apiUseCases.readDesignMockup,
+    approveGateDocument: apiUseCases.approveGateDocument,
+    redoGateDocument: apiUseCases.redoGateDocument,
+    redoMockup: apiUseCases.redoMockup,
+    // 確認を待っているか、一緒に承認する要件、問いの選びと送る答えは、画面と同じ判断にする。
+    gateRules: {
+      gateOf,
+      requirementsRunOf,
+      unapprovedRequirementsOf,
+      startingChoice,
+      questionsInPlay,
+      choiceBeyondDesign,
+      answersToSend,
+    },
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,

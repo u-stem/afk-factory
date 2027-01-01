@@ -35,7 +35,7 @@ describe("IssueOmissions", () => {
         ],
       }),
     ).toBe(
-      "PR に入れなかった部分Sorting理由: Too bigエージェントの判断で対応しなかったExport人が承認した要件で外した",
+      "PR に入れなかった部分Sorting理由: Too bigエージェントの判断で対応しなかったExport承認した要件で外した",
     );
   });
 

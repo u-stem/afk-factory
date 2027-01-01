@@ -55,6 +55,7 @@ const DESIGN: RunDesign = {
   activeMs: 1000,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
   createdAt: NOW,
   summary: "Add a box",
   approach: "Do it.",

@@ -4,13 +4,13 @@ import type { CiFileEntry } from "@/client/features/work-items/api/work-items-ap
 import {
   changeLabel,
   CI_FILES_STALE_MESSAGE,
-  CI_FILES_WORKTREE_MISSING_MESSAGE,
   diffRegionLabel,
   fileNote,
   lineCounts,
   omittedText,
   pushConflictMessage,
 } from "@/client/features/work-items/lib/ci-file-text";
+import { APPROVAL_WORKTREE_MISSING_MESSAGE } from "@/shared/gate-review";
 
 const FILE: CiFileEntry = {
   path: ".github/workflows/ci.yml",
@@ -109,7 +109,7 @@ describe("pushConflictMessage", () => {
 
   test("tells that the work folder is gone when the held commit is the same", () => {
     expect(pushConflictMessage(SHOWN, { head: SHOWN })).toBe(
-      CI_FILES_WORKTREE_MISSING_MESSAGE,
+      APPROVAL_WORKTREE_MISSING_MESSAGE,
     );
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { WORK_METHODS } from "@/server/application/bundled-methods.test-support";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import {
   continuationPrompt,
   implementPrompt,
@@ -19,6 +20,9 @@ import {
 } from "@/server/domain/design-sections";
 import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
 import type { MethodFile } from "@/server/domain/stage-methods";
+
+// 画面で送った注文。
+const person = (note: string) => ({ note, entry: "screen" }) as const;
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -153,7 +157,10 @@ describe("requirementsLines", () => {
   });
 
   test("hands the notes of a redone flow to the implementation", () => {
-    const notes = ["Do not touch the server.", "Keep the API as it is."];
+    const notes = [
+      person("Do not touch the server."),
+      person("Keep the API as it is."),
+    ];
 
     expect(
       requirementsLines({ ...REQUIREMENTS, approved: true, notes }, "x").join(
@@ -187,7 +194,7 @@ describe("requirementsLines", () => {
 
   test("hands the notes of a redone flow, without saying a person approved, when nobody approved", () => {
     const text = requirementsLines(
-      { ...REQUIREMENTS, notes: ["Keep it short."] },
+      { ...REQUIREMENTS, notes: [person("Keep it short.")] },
       "x",
     ).join("\n");
 
@@ -200,14 +207,17 @@ describe("requirementsLines", () => {
   test("says that a person approved the requirements written for the notes, when they approved", () => {
     expect(
       requirementsLines(
-        { ...REQUIREMENTS, approved: true, notes: ["Keep it short."] },
+        { ...REQUIREMENTS, approved: true, notes: [person("Keep it short.")] },
         "x",
       ).join("\n"),
     ).toContain("満たすように書かれ、人が承認しています。");
   });
 
   test("puts the notes of a redone flow in a fence, oldest first", () => {
-    const notes = ["Do not touch the server.", "Keep the API as it is."];
+    const notes = [
+      person("Do not touch the server."),
+      person("Keep the API as it is."),
+    ];
 
     expect(
       requirementsParts({ ...REQUIREMENTS, notes }).find(
@@ -319,7 +329,7 @@ describe("requirementsPrompt with a method", () => {
 describe("requirementsPrompt for a redo", () => {
   const prompt = requirementsPrompt(ITEM, nonce, {
     previous: REQUIREMENTS,
-    notes: ["Include the empty state."],
+    notes: [person("Include the empty state.")],
   });
 
   test("says that this is a redo", () => {
@@ -343,10 +353,39 @@ describe("requirementsPrompt for a redo", () => {
   test("passes the earlier notes in their own fence", () => {
     const again = requirementsPrompt(ITEM, nonce, {
       previous: REQUIREMENTS,
-      notes: ["Keep it short.", "Include the empty state."],
+      notes: [person("Keep it short."), person("Include the empty state.")],
     });
 
     expect(again).toContain("<human-note-earlier-n1>\nKeep it short.");
+  });
+});
+
+describe("who asked for the redo, as requirementsPrompt tells it", () => {
+  const agent = (note: string) => ({ note, entry: "mcp" }) as const;
+  const promptOf = (notes: RedoNote[]) =>
+    requirementsPrompt(ITEM, nonce, { previous: REQUIREMENTS, notes });
+
+  test("tells that a person read it and asked", () => {
+    expect(promptOf([person("Keep it.")])).toContain(
+      "前のセッションが書いた要件を、人が読んで、書き直すよう頼みました。",
+    );
+  });
+
+  test("tells that a delegated agent asked", () => {
+    expect(promptOf([agent("Shrink it.")])).toContain(
+      "前のセッションが書いた要件を、利用者が判断を任せたエージェントが、書き直すよう頼みました。",
+    );
+  });
+
+  test.each<[string, RedoNote[], string]>([
+    [
+      "agent",
+      [person("Keep it."), agent("Shrink it.")],
+      "利用者が判断を任せたエージェントが、",
+    ],
+    ["person", [agent("Shrink it."), person("Keep it.")], "人が読んで、"],
+  ])("goes by the newest note, which is of the %s", (_, notes, who) => {
+    expect(promptOf(notes)).toContain(`要件を、${who}書き直すよう頼みました。`);
   });
 });
 
@@ -395,9 +434,9 @@ describe("requirementsReportPrompt", () => {
     );
   });
 
-  test("asks to keep the limits that a person added in a redo", () => {
+  test("asks to keep the limits that a note added in a redo", () => {
     expect(requirementsReportPrompt(false)).toContain(
-      "人が注文に書いた制限も、ここに書いてください",
+      "注文に書かれた制限も、ここに書いてください",
     );
   });
 
@@ -640,7 +679,11 @@ describe("requirementsForDesign", () => {
 
   test("hands the notes of a redone flow of the requirements with the notes of the requirements", () => {
     expect(
-      lines({ ...REQUIREMENTS, approved: true, notes: ["Keep it short."] }),
+      lines({
+        ...REQUIREMENTS,
+        approved: true,
+        notes: [person("Keep it short.")],
+      }),
     ).toContain(
       "人は、要件を書き直させたとき、<requirements-human-notes-x> の区切りの中の注文を添えました。",
     );

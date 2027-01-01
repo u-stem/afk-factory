@@ -486,6 +486,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
+      approvedEntry: null,
       redoable: false,
     };
 
@@ -538,6 +539,22 @@ describe("renderDetail", () => {
       ]).toEqual([false, true]);
     });
 
+    test.each([
+      ["screen", "  1回目 · $0.50 · 12月4日 9:20 に承認"],
+      ["mcp", "  1回目 · $0.50 · 12月4日 9:20 に MCP から承認"],
+    ] as const)(
+      "says when and from where the requirements were approved (%s)",
+      (approvedEntry, head) => {
+        const lines = requirementsOf({
+          ...REQUIREMENTS,
+          approvedAt: "2026-12-04T00:20:00.000Z",
+          approvedEntry,
+        });
+
+        expect(lines[lines.indexOf("要件") + 1]).toBe(head);
+      },
+    );
+
     test("gives no section for runs without requirements", () => {
       expect(requirementsOf(null)).not.toContain("要件");
     });
@@ -554,7 +571,7 @@ describe("renderDetail", () => {
 
     test("prints the note of a redo before the requirements, outside a terminal too", () => {
       const lines = requirementsOf(REQUIREMENTS, false, {
-        requirementsRedo: { note: "Include the empty state." },
+        requirementsRedo: { note: "Include the empty state.", entry: "screen" },
       });
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
@@ -567,9 +584,17 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("says that a note of a redo came over MCP", () => {
+      const lines = requirementsOf(null, true, {
+        requirementsRedo: { note: "Include the empty state.", entry: "mcp" },
+      });
+
+      expect(lines).toContain("  直してほしい点（MCP から）");
+    });
+
     test("prints the note of a redo whose requirements are not written yet", () => {
       const lines = requirementsOf(null, true, {
-        requirementsRedo: { note: "Include the empty state." },
+        requirementsRedo: { note: "Include the empty state.", entry: "screen" },
       });
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
@@ -603,6 +628,7 @@ describe("renderDetail", () => {
               activeMs: 1,
               createdAt: "2026-12-04T00:20:00.000Z",
               approvedAt: null,
+              approvedEntry: null,
               redoable: false,
               split: null,
               refutation: null,
@@ -637,6 +663,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
+      approvedEntry: null,
       redoable: false,
       split: null,
       refutation: null,
@@ -761,6 +788,7 @@ describe("renderDetail", () => {
       const REVISION = {
         number: 1,
         note: "Move the box.",
+        entry: null,
         places: [{ number: 4, label: "MARK-place", heading: null }],
         result: { outcome: "declined", reason: "MARK-declined" },
         costUsd: 0.82,
@@ -768,7 +796,11 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-04T00:45:00.000Z",
         finishedAt: "2026-12-04T00:50:00.000Z",
       } as const;
-      const linesOf = (showReview: boolean, result: Run["result"] = "paused") =>
+      const linesOf = (
+        showReview: boolean,
+        result: Run["result"] = "paused",
+        entry: "mcp" | null = null,
+      ) =>
         renderDetail(
           toSafe(detail({ kind: "feature", number: 12 })),
           toSafe([
@@ -779,7 +811,7 @@ describe("renderDetail", () => {
                 mockup: { outcome: "drawn", reason: null, assumptions: [] },
               },
               mockupRevisions: [
-                { ...REVISION, places: [...REVISION.places] },
+                { ...REVISION, entry, places: [...REVISION.places] },
                 {
                   ...REVISION,
                   number: 2,
@@ -824,6 +856,12 @@ describe("renderDetail", () => {
           "",
           expect.any(String),
         ]);
+      });
+
+      test("say that a request came over MCP", () => {
+        expect(linesOf(true, "paused", "mcp")).toContain(
+          "  1件目（MCP から） · 直しませんでした · $0.82 · 1分48秒",
+        );
       });
 
       test.each<[Run["result"], string]>([
@@ -1151,7 +1189,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: { ...DESIGN, files: [], openQuestions: [] },
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1176,7 +1214,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: DESIGN,
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1204,7 +1242,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: null,
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1228,7 +1266,10 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             requirements: null,
-            requirementsRedo: { note: "Keep the API as it is." },
+            requirementsRedo: {
+              note: "Keep the API as it is.",
+              entry: "screen",
+            },
           }),
         ]),
         toSafe([]),
@@ -2935,7 +2976,11 @@ describe("renderDetail", () => {
     test("tells it for a redo of the design, whose requirements are in the earlier run", () => {
       expect(
         hintOf([
-          waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+          waiting({
+            id: "run-2",
+            attempt: 2,
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           run({
             id: "run-1",
             attempt: 1,
@@ -5113,7 +5158,7 @@ describe("the source Issue that is left after the merge", () => {
         "  │   - 理由: MARK-reason",
         "  │   - エージェントの判断で対応しなかった",
         "  │ - MARK-second",
-        "  │   - 人が承認した要件で外した",
+        "  │   - 承認した要件で外した",
         "  閉じるなら: afktory close-issue 16",
         "  開いたまま残し、今後知らせないなら: afktory keep-issue 16",
       ]

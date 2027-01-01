@@ -42,6 +42,7 @@ const ALL_CHANGED: FactorySettings = {
   reviewFindingFix: false,
   prePrReview: true,
   mergedAudit: true,
+  mcpDocumentApproval: false,
   autoUpdate: true,
   autoUpdateIntervalHours: 12,
   timeLimitMinutes: 30,
@@ -293,6 +294,17 @@ describe("createSqliteFactorySettingsRepository", () => {
     });
 
     expect(repository.get().autoUpdate).toBe(false);
+  });
+
+  test("reads the MCP document approval as on for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().mcpDocumentApproval).toBe(true);
   });
 
   test("reads the weekly threshold as 90 for a row saved without it", () => {

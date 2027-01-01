@@ -8,6 +8,7 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import {
   continuationPrompt,
   implementPrompt,
@@ -24,6 +25,9 @@ import {
 } from "@/server/domain/design-sections";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import type { SplitProblem } from "@/server/domain/work-item-split";
+
+// 画面で送った注文。
+const person = (note: string) => ({ note, entry: "screen" }) as const;
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -288,13 +292,17 @@ describe("designLines for a design that a person approved", () => {
 
   test("does not say that a person approved a design that nobody approved, though it has notes", () => {
     expect(
-      designLines({ ...DESIGN, notes: ["Keep the API."] }, "x").join("\n"),
+      designLines({ ...DESIGN, notes: [person("Keep the API.")] }, "x").join(
+        "\n",
+      ),
     ).not.toContain("承認");
   });
 
   test("says that a person approved the design written for the notes, when they approved", () => {
     expect(
-      designLines({ ...APPROVED, notes: ["Keep the API."] }, "x").join("\n"),
+      designLines({ ...APPROVED, notes: [person("Keep the API.")] }, "x").join(
+        "\n",
+      ),
     ).toContain("満たすように書かれ、人が承認しています。");
   });
 
@@ -380,7 +388,7 @@ describe("designPrompt", () => {
 describe("designPrompt for a redo", () => {
   const prompt = designPrompt(ITEM, nonce, {
     previous: DESIGN,
-    notes: ["Keep the API as it is."],
+    notes: [person("Keep the API as it is.")],
   });
 
   test("tells that this is a redo that a person asked for", () => {
@@ -428,10 +436,42 @@ describe("designPrompt for a redo", () => {
   });
 });
 
+describe("who asked for the redo, as designPrompt tells it", () => {
+  const agent = (note: string) => ({ note, entry: "mcp" }) as const;
+  const promptOf = (notes: RedoNote[]) =>
+    designPrompt(ITEM, nonce, { previous: DESIGN, notes });
+
+  test("tells that a person read it and asked", () => {
+    expect(promptOf([person("Keep it.")])).toContain(
+      "前のセッションが書いた設計を、人が読んで、書き直すよう頼みました。",
+    );
+  });
+
+  test("tells that a delegated agent asked", () => {
+    expect(promptOf([agent("Shrink it.")])).toContain(
+      "前のセッションが書いた設計を、利用者が判断を任せたエージェントが、書き直すよう頼みました。",
+    );
+  });
+
+  test.each<[string, RedoNote[], string]>([
+    [
+      "agent",
+      [person("Keep it."), agent("Shrink it.")],
+      "利用者が判断を任せたエージェントが、",
+    ],
+    ["person", [agent("Shrink it."), person("Keep it.")], "人が読んで、"],
+  ])("goes by the newest note, which is of the %s", (_, notes, who) => {
+    expect(promptOf(notes)).toContain(`設計を、${who}書き直すよう頼みました。`);
+  });
+});
+
 describe("designPrompt for a second redo", () => {
   const prompt = designPrompt(ITEM, nonce, {
     previous: DESIGN,
-    notes: ["Do not touch the server.", "Keep the API as it is."],
+    notes: [
+      person("Do not touch the server."),
+      person("Keep the API as it is."),
+    ],
   });
 
   test("fences the notes of the earlier requests apart", () => {
@@ -457,7 +497,7 @@ describe("designPrompt for a second redo", () => {
   test("puts the earlier notes in order, apart by a line", () => {
     const text = designPrompt(ITEM, nonce, {
       previous: DESIGN,
-      notes: ["First", "Second", "Third"],
+      notes: [person("First"), person("Second"), person("Third")],
     });
 
     expect(text).toContain("<human-note-earlier-n1>\nFirst\n\n---\n\nSecond\n");
@@ -465,13 +505,16 @@ describe("designPrompt for a second redo", () => {
 
   test("has no block of earlier notes for a first redo", () => {
     expect(
-      designPrompt(ITEM, nonce, { previous: DESIGN, notes: ["Only"] }),
+      designPrompt(ITEM, nonce, { previous: DESIGN, notes: [person("Only")] }),
     ).not.toContain("human-note-earlier");
   });
 });
 
 describe("the notes of the flow in the prompt of the implementation", () => {
-  const notes = ["Do not touch the server.", "Keep the API as it is."];
+  const notes = [
+    person("Do not touch the server."),
+    person("Keep the API as it is."),
+  ];
 
   test("fences them as one block, oldest first", () => {
     expect(
@@ -751,7 +794,10 @@ describe("designPrompt with approved requirements", () => {
     const redone = designPrompt(
       ITEM,
       nonce,
-      { previous: DESIGN, notes: ["Name the file docs/how-to-use.md."] },
+      {
+        previous: DESIGN,
+        notes: [person("Name the file docs/how-to-use.md.")],
+      },
       requirementsForDesign({ ...REQUIREMENTS, approved: true }),
     );
 
@@ -767,11 +813,11 @@ describe("designPrompt with approved requirements", () => {
     const withNotes = designPrompt(
       ITEM,
       nonce,
-      { previous: DESIGN, notes: ["Use a map."] },
+      { previous: DESIGN, notes: [person("Use a map.")] },
       requirementsForDesign({
         ...REQUIREMENTS,
         approved: true,
-        notes: ["Keep it short."],
+        notes: [person("Keep it short.")],
       }),
     );
 
@@ -813,9 +859,9 @@ describe("implementPrompt with the requirements and the design", () => {
       requirementsPlan({
         ...REQUIREMENTS,
         approved: true,
-        notes: ["Keep it short."],
+        notes: [person("Keep it short.")],
       }),
-      designPlan({ ...DESIGN, approved: true, notes: ["Use a map."] }),
+      designPlan({ ...DESIGN, approved: true, notes: [person("Use a map.")] }),
     ]);
 
     expect([
@@ -881,7 +927,7 @@ describe("designPrompt for an item that may split", () => {
 describe("designPrompt for a redo of a design with a split", () => {
   const split = { children: [], noSplitReason: "One small change" };
   const redone = (previous: Design) =>
-    designPrompt(ITEM, nonce, { previous, notes: ["Split it."] });
+    designPrompt(ITEM, nonce, { previous, notes: [person("Split it.")] });
 
   test("hands the previous split over in a fence, and tells where it is", () => {
     const prompt = redone({ ...DESIGN, split });
@@ -1016,7 +1062,10 @@ describe("what the approval of a design depends on", () => {
 
   test("tells a redo where that of the previous design is", () => {
     expect(
-      designPrompt(ITEM, nonce, { previous: DECIDED, notes: ["Keep it."] }),
+      designPrompt(ITEM, nonce, {
+        previous: DECIDED,
+        notes: [person("Keep it.")],
+      }),
     ).toContain(PLACE);
   });
 
@@ -1142,7 +1191,10 @@ describe("the impact and the sections of a design", () => {
 
   test("tells a redo where the impact of the previous design is", () => {
     expect(
-      designPrompt(ITEM, nonce, { previous: DETAILED, notes: ["Keep it."] }),
+      designPrompt(ITEM, nonce, {
+        previous: DETAILED,
+        notes: [person("Keep it.")],
+      }),
     ).toContain("影響の範囲は、<design-impact-n1> の区切りにあります。");
   });
 

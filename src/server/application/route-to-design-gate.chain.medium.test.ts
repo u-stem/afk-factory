@@ -23,6 +23,7 @@ import type {
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import type { PatternFindings } from "@/server/domain/pattern-routing";
 import type { Requirements } from "@/server/domain/requirements";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
@@ -565,6 +566,7 @@ function world(setup: Setup = {}) {
     const number = insertMockupRevision(db, {
       runId,
       note: "Move the box.",
+      entry: null,
       places: [],
       requestedAt: AT,
     });
@@ -582,13 +584,21 @@ function world(setup: Setup = {}) {
     });
   };
   // 画面が、設計の確認で送る指紋。
-  const shown = () => {
+  const shown = (): {
+    readonly digest: string;
+    readonly requirementsDigest: string;
+    readonly entry: GateEntry;
+  } => {
     const design = designs.findLatestOfFlow("run-1");
     const written = requirements.findLatestOfFlow("run-1");
     if (design === undefined || written === undefined) {
       throw new Error("no documents");
     }
-    return { digest: design.digest, requirementsDigest: written.digest };
+    return {
+      digest: design.digest,
+      requirementsDigest: written.digest,
+      entry: "screen",
+    };
   };
   const state = () => ({
     status: items.findById("item-1")?.status,
@@ -880,6 +890,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Move the box.",
+      entry: "screen",
     });
     prompts.length = 0;
 
@@ -993,6 +1004,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Move the box.",
+      entry: "screen",
     });
     files.length = 0;
 
@@ -1050,6 +1062,7 @@ describe("a large item from an Issue that the factory routes", () => {
     const redone = await redo("requirements", "item-1", "run-1", {
       digest: shown().requirementsDigest,
       note: "Include the empty state.",
+      entry: "screen",
     });
     await resume();
 
@@ -1078,6 +1091,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Keep it small.",
+      entry: "screen",
     });
     await resume();
     const redone = state();
@@ -1098,6 +1112,7 @@ describe("a large item from an Issue that the factory routes", () => {
     const refused = await approve("design", "item-1", "run-1", {
       digest: shown().digest,
       requirementsDigest: "e".repeat(64),
+      entry: "screen",
     });
 
     expect([refused, approvals()]).toEqual([
@@ -1118,10 +1133,16 @@ describe("a large item whose pattern a human chose", () => {
     const digest =
       createSqliteRunRequirementsRepository(db).findByRun("run-1")?.digest ??
       "";
-    await approve("requirements", "item-1", latest().id, { digest });
+    await approve("requirements", "item-1", latest().id, {
+      digest,
+      entry: "screen",
+    });
     await resume();
     const second = state().pause;
-    await approve("design", "item-1", "run-1", { digest: shown().digest });
+    await approve("design", "item-1", "run-1", {
+      digest: shown().digest,
+      entry: "screen",
+    });
     await resume();
 
     expect([first, second, state().status]).toEqual([
@@ -1161,6 +1182,7 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     const answer = await given.redoMockup("item-1", "run-1", {
       digest,
       note: "Move the box.",
+      entry: "screen",
       places: [PLACE],
     });
     return { ...given, before, answer };
@@ -1237,7 +1259,12 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     const given = await asked();
     await given.resume();
     const old = given.before.digest;
-    const input = { digest: old, note: "Again.", places: [] };
+    const input = {
+      digest: old,
+      note: "Again.",
+      entry: "screen",
+      places: [],
+    } as const;
     const conflict = { ok: false, reason: "conflict" } as const;
 
     expect([
@@ -1434,6 +1461,7 @@ describe("a revision of the mockup that a person asks for at the gate of the des
       redoMockup("item-1", "run-1", {
         digest: shown().digest,
         note: "Make it wide.",
+        entry: "screen",
         places: [{ ...PLACE, label: "Save" }],
       });
     const second = await again();

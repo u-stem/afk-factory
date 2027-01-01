@@ -6,6 +6,7 @@ import { LimitPlaceNote } from "@/client/features/work-items/components/limit-pl
 import {
   MOCKUP_REVISION_LABEL,
   mockupRevisionLimitPlaceText,
+  mockupRevisionNumberText,
   mockupRevisionPlacesText,
   mockupRevisionReasonText,
   mockupRevisionResultText,
@@ -13,7 +14,7 @@ import {
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
 
-// 直しの1件。注文は人が、場所の文と直さなかった理由はエージェントが書いた文なので、どれも、書かれたとおりの文字で出す。
+// 直しの1件。注文は人か、人が判断を任せたエージェントが、場所の文と直さなかった理由はエージェントが書いた文なので、どれも、書かれたとおりの文字で出す。
 function Revision({
   revision,
   runResult,
@@ -28,7 +29,7 @@ function Revision({
     <li className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
         <span>
-          {revision.number}件目 ·{" "}
+          {mockupRevisionNumberText(revision)} ·{" "}
           {mockupRevisionResultText(revision, runResult)}
         </span>
         {spent !== undefined && <span className="tabular-nums">{spent}</span>}

@@ -57,7 +57,7 @@ describe("omissionsSection", () => {
         "",
         "- 整理の時間の上書き",
         "  - 理由: まだ設定がない",
-        "  - 人が承認した要件で外した",
+        "  - 承認した要件で外した",
         "- 直しの回数の上書き",
         "  - 理由: 定数を設定に移す変更が大きい",
         "  - エージェントの判断で対応しなかった",
@@ -131,12 +131,12 @@ describe("listsAgentOmission", () => {
     ["a part without who left it out", section("- 並べ替え"), true],
     [
       "a part whose first line is the text of a person",
-      section("- 人が承認した要件で外した", "  - 理由: 大きい"),
+      section("- 承認した要件で外した", "  - 理由: 大きい"),
       true,
     ],
     [
       "a part whose label is changed",
-      section("- 並べ替え", "  - 人が承認した要件で外したものではない"),
+      section("- 並べ替え", "  - 承認した要件で外したものではない"),
       true,
     ],
     [
@@ -209,7 +209,7 @@ describe("listsAgentOmission", () => {
       );
 
     expect(listed("エージェントの判断で対応しなかった")).toBe(true);
-    expect(listed("人が承認した要件で外した")).toBe(false);
+    expect(listed("承認した要件で外した")).toBe(false);
     expect(listed("人の修正依頼で変えた")).toBe(false);
   });
 });
@@ -260,6 +260,27 @@ describe("a section written in the former words", () => {
         "  - エージェントの判断で対応しなかった",
       ),
     );
+  });
+
+  test("is read back with what the approved requirements left out", () => {
+    expect(
+      readOmissions(
+        section(
+          "- 並べ替え",
+          "  - 理由: 大きい",
+          "  - 人が承認した要件で外した",
+        ),
+      ),
+    ).toEqual({
+      kind: "listed",
+      parts: [{ part: "並べ替え", reason: "大きい", decidedBy: "human" }],
+    });
+  });
+
+  test("becomes the words for the approved requirements that are written now", () => {
+    expect(
+      withCurrentOmissionWords("- 並べ替え\n  - 人が承認した要件で外した"),
+    ).toBe("- 並べ替え\n  - 承認した要件で外した");
   });
 
   test("becomes the sentence for an unread list that is written now", () => {
@@ -337,7 +358,7 @@ describe("readOmissions", () => {
   });
 
   test.each([
-    ["the approved requirements", "人が承認した要件で外した。", "human"],
+    ["the approved requirements", "承認した要件で外した。", "human"],
     ["a change request", "誰が外したか: 人の修正依頼で変えた", "human_request"],
     ["the agent", "**エージェントの判断で対応しなかった**", "agent"],
   ] as const)("reads who left a part out (%s)", (_case, line, decidedBy) => {
@@ -388,10 +409,10 @@ describe("readOmissions", () => {
 
   test("does not read who left a part out from its first line", () => {
     expect(
-      readOmissions(section("- 人が承認した要件で外した", "  - 理由: 大きい")),
+      readOmissions(section("- 承認した要件で外した", "  - 理由: 大きい")),
     ).toEqual(
       listed({
-        part: "人が承認した要件で外した",
+        part: "承認した要件で外した",
         reason: "大きい",
         decidedBy: "unreadable",
       }),

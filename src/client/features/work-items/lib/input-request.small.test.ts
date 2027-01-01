@@ -19,7 +19,7 @@ import {
   startingInputNote,
   withoutDefaults,
 } from "@/client/features/work-items/lib/input-request";
-import { startingChoice } from "@/client/features/work-items/lib/question-answers";
+import { startingChoice } from "@/shared/question-answers";
 
 describe("inputNoteDraftKey", () => {
   test("is kept per work item, so that a deleted item can take its draft along", () => {

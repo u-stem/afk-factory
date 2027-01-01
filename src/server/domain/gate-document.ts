@@ -1,4 +1,5 @@
 import { DESIGN_LIMITS } from "@/server/domain/design";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
 import {
@@ -261,7 +262,7 @@ export function mayRedo(redone: number, limit: number): boolean {
  * 文書のやり直し。人が、確認の門で、注文を添えて、文書を書き直させたこと。
  *
  * やり直しは、新しい実行(`runId`)を足し、前の実行(`previousRunId`)を終える。文書は、実行ごとに1件で書き換えないため。
- * 注文は、人が書いた文である。新しい実行の文書のセッションの頼みに、人の指示として渡す。
+ * 注文は、人か、利用者が判断を任せたエージェント(`entry` が `mcp`)が書いた文である。新しい実行の文書のセッションの頼みに、指示として渡し、どちらが書いたかを伝える。
  * 頼んだ時刻(`createdAt`)は、人に見せる値である。流れの中の並びは、実行の回で決める(`InFlow`)。
  */
 export type GateRedo = {
@@ -269,8 +270,10 @@ export type GateRedo = {
   readonly runId: string;
   /** やり直しを頼まれて終えた、前の実行。その文書が、やり直しの対象である。 */
   readonly previousRunId: string;
-  /** 人が添えた注文。前後の空白を除いてある。 */
+  /** 添えた注文。前後の空白を除いてある。 */
   readonly note: string;
+  /** 注文を送った入口。入口を残す前のやり直しは null。 */
+  readonly entry: GateEntry | null;
   /** 頼んだ時刻。 */
   readonly createdAt: Date;
 };

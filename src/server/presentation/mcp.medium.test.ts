@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
@@ -100,12 +101,15 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { repeatedFailures } from "@/server/presentation/mcp-results";
+import { SCREEN_GATE_RULES } from "@/server/presentation/mcp.test-support";
 
 const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 
 let db: AppDatabase;
 let client: Client;
 let app: ReturnType<typeof createMcp>;
+// 承認を任せる設定を切る。画面で切るのと同じで、MCP の入口は次の要求から読む。
+let turnDelegationOff: () => void;
 
 // 確かめの偽のエージェントの動き。既定は、足りない点を1つ挙げて終わる。テストが、止められるまで待つ動きに替える。
 const AGENT_ANSWER: AgentOutcome = {
@@ -197,6 +201,8 @@ beforeEach(async () => {
     onMergedAuditEnabled: () => {},
     onCanceledWorkShortened: () => {},
   });
+  turnDelegationOff = () =>
+    updateFactorySettings({ mcpDocumentApproval: false });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -219,6 +225,24 @@ beforeEach(async () => {
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    documentApprovalDelegated: () =>
+      settingsRepository.get().mcpDocumentApproval,
+    readDesignMockup: () => undefined,
+    approveGateDocument: createApproveGateDocument({
+      workItems: repository,
+      runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      runDesigns: createSqliteRunDesignRepository(db),
+      splits: createSqliteWorkItemSplitRepository(db),
+      idGenerator: uuidV7IdGenerator,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    redoGateDocument: async () => ({ ok: false, reason: "not_found" }),
+    redoMockup: async () => ({ ok: false, reason: "not_found" }),
+    gateRules: SCREEN_GATE_RULES,
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
@@ -331,6 +355,8 @@ beforeEach(async () => {
     }),
     restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     retryWorkItem: createRetryWorkItem({
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
       workItems: repository,
       splits: createSqliteWorkItemSplitRepository(db),
       runs: runRepository,
@@ -346,6 +372,8 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     releaseWorkItem: createReleaseMcpWorkItem({
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
       release: createReleaseWorkItem({
         workItems: repository,
         clock: systemClock,
@@ -543,7 +571,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(23);
+    expect(tools).toHaveLength(28);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
@@ -1003,7 +1031,83 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  // 再発防止は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
+  // 読むツールと承認するツールが、本物の保存先とユースケースを通して、同じ版を指すことを確かめる。
+  describe("requirements that wait for approval", () => {
+    async function addWaitingRequirements() {
+      const id = await addItem();
+      const now = new Date();
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-gate",
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: now,
+      });
+      createSqliteRunRequirementsRepository(db).record({
+        runId: "run-gate",
+        summary: "Retry at night",
+        acceptanceCriteria: ["It retries"],
+        constraints: [],
+        outOfScope: [],
+        openQuestions: [],
+        costUsd: 0.1,
+        activeMs: 1000,
+        createdAt: now,
+      });
+      const items = createSqliteWorkItemRepository(db);
+      const start = { at: now, actor: "factory", runId: "run-gate" } as const;
+      items.setStatus(id, "todo", "running", { ...start, reason: "start" });
+      items.setStatus(id, "running", "paused", {
+        ...start,
+        reason: "requirements_written",
+        run: { result: "paused", pauseReason: "requirements_review" },
+      });
+      return id;
+    }
+
+    async function approveWhatWasRead(id: string) {
+      const read = await call("get_waiting_document", { id });
+      const digest = read.structuredContent?.["digest"];
+      return call("approve_document", { id, digest });
+    }
+
+    test("are approved with the digest that was read", async () => {
+      const id = await addWaitingRequirements();
+
+      const result = await approveWhatWasRead(id);
+
+      expect(result.structuredContent).toMatchObject({
+        approved: "requirements",
+        alreadyApproved: false,
+      });
+    });
+
+    test("are recorded as approved from MCP", async () => {
+      const id = await addWaitingRequirements();
+
+      await approveWhatWasRead(id);
+
+      expect(
+        createSqliteRunRequirementsRepository(db).findByRun("run-gate")
+          ?.approvedEntry,
+      ).toBe("mcp");
+    });
+
+    test("ask the run to go on", async () => {
+      const id = await addWaitingRequirements();
+
+      await approveWhatWasRead(id);
+
+      expect(
+        createSqliteRunRepository(db).findById("run-gate")?.resumeRequestedAt,
+      ).not.toBeNull();
+    });
+  });
+
+  // 再発防止は、ファクトリーが保留で足す。保留を解くことが承認なので、MCP の入口からは、承認を任せる間だけ解ける。
   describe("a proposal that the factory added for a repeated failure", () => {
     function addProposal() {
       const now = new Date();
@@ -1030,7 +1134,16 @@ describe("the MCP entry with a real database", () => {
       return id;
     }
 
-    test("is not released from the MCP entry", async () => {
+    test("is released from the MCP entry while the approval is delegated", async () => {
+      const id = addProposal();
+
+      await call("release_work_item", { id });
+
+      expect(statusOf(id)).toBe("todo");
+    });
+
+    test("is not released from the MCP entry once the delegation is off", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       expect(await failureOf("release_work_item", { id })).toEqual({
@@ -1044,6 +1157,7 @@ describe("the MCP entry with a real database", () => {
     });
 
     test("stays on hold when the MCP entry tries to release it", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       await call("release_work_item", { id });
@@ -1072,7 +1186,8 @@ describe("the MCP entry with a real database", () => {
       );
     });
 
-    test("is not retried from the MCP entry", async () => {
+    test("is not retried from the MCP entry once the delegation is off", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
@@ -1086,6 +1201,7 @@ describe("the MCP entry with a real database", () => {
     });
 
     test("stays on hold when the MCP entry tries to retry it", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       await call("retry_work_item", { id });

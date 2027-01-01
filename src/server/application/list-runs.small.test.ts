@@ -391,12 +391,14 @@ describe("createListRuns and the requirements", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
   const REDO = {
     runId: "run-2",
     previousRunId: "run-1",
     note: "Include the empty state",
+    entry: null,
     createdAt: AT,
   };
 
@@ -419,6 +421,7 @@ describe("createListRuns and the requirements", () => {
                     ...REQUIREMENTS,
                     approvedAt: AT,
                     approvedDigest: REQUIREMENTS.digest,
+                    approvedEntry: null,
                   }
                 : REQUIREMENTS,
             ],
@@ -489,7 +492,7 @@ describe("createListRuns and the requirements", () => {
 
   test("adds the note of the person to the run that redoes the requirements", () => {
     expect(listed()?.map((run) => run.requirementsRedo)).toEqual([
-      { note: "Include the empty state" },
+      { note: "Include the empty state", entry: null },
       null,
     ]);
   });
@@ -1880,6 +1883,7 @@ describe("createListRuns and the design", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
 
@@ -1973,12 +1977,14 @@ describe("createListRuns and the redo of the design", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
   const REDO = {
     runId: "run-2",
     previousRunId: "run-1",
     note: "Keep the API",
+    entry: null,
     createdAt: AT,
   };
 
@@ -2001,6 +2007,7 @@ describe("createListRuns and the redo of the design", () => {
                     ...DESIGN_OF_GATE,
                     approvedAt: AT,
                     approvedDigest: DESIGN_OF_GATE.digest,
+                    approvedEntry: null,
                   }
                 : DESIGN_OF_GATE,
             ],
@@ -2064,7 +2071,7 @@ describe("createListRuns and the redo of the design", () => {
 
   test("adds the note of the person to the run that redoes the design", () => {
     expect(listed()?.map((run) => run.designRedo)).toEqual([
-      { note: "Keep the API" },
+      { note: "Keep the API", entry: null },
       null,
     ]);
   });
@@ -2130,6 +2137,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     activeMs: 4000,
     approvedAt: AT,
     approvedDigest: "f".repeat(64),
+    approvedEntry: null,
     createdAt: AT,
   };
   const DESIGN: RunDesign = {
@@ -2143,12 +2151,14 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: LATER,
   };
   const redo = (attempt: number) => ({
     runId: "run-x",
     previousRunId: "run-1",
     note: "Keep the API",
+    entry: null,
     createdAt: AT,
     attempt,
   });
@@ -2244,6 +2254,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
           ...REQUIREMENTS,
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
         },
       })?.map((run) => run.requirementsRedoDigestAtDesign),
     ).toEqual([null, null]);

@@ -9,6 +9,8 @@ import {
   findApprovedMeasure,
   findSplitParentRecords,
   NO_MEASURE,
+  parentApprovalLines,
+  type SplitParentDeps,
   withParentMeasure,
 } from "@/server/application/split-parent-records";
 import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
@@ -23,6 +25,7 @@ const RECORD = {
   activeMs: 1000,
   approvedAt: NOW,
   approvedDigest: "digest",
+  approvedEntry: null,
   createdAt: NOW,
 };
 
@@ -62,58 +65,100 @@ type Options = {
   readonly split?: null;
   readonly run?: null;
   readonly design?: RunDesign | null;
-  readonly requirements?: null;
+  readonly requirements?: RunRequirements | null;
   readonly approvedDigest?: string;
   /** サブタスクの行の順番。省くと、2番目のサブタスク。 */
   readonly order?: number;
   readonly unsplit?: boolean;
 };
 
-function find(options: Options = {}) {
+function depsOf(options: Options): SplitParentDeps {
   const { run } = fakeContext(NOW);
-  return findSplitParentRecords(
-    {
-      splits: {
-        findParentOf: () =>
-          options.parentId === null ? undefined : "parent-1",
-        findByParent: () =>
-          options.split === null
-            ? undefined
-            : {
-                parentId: "parent-1",
-                runId: "run-2",
-                approvedDigest: options.approvedDigest ?? "digest",
-                createdAt: NOW,
-              },
-        listChildren: () => [
-          {
-            childId: "child-1",
-            parentId: "parent-1",
-            order: options.order ?? 2,
-            dependsOn: [],
-            criteria: [2],
-          },
-        ],
-      },
-      runs: {
-        findById: (id) =>
-          options.run === null
-            ? undefined
-            : { ...run, id, continuesRunId: "run-1" },
-      },
-      runDesigns: createFakeRunDesigns(
-        options.design === null
-          ? []
-          : [options.unsplit === true ? UNSPLIT : DESIGN],
-      ),
-      runRequirements: createFakeRunRequirements(
-        options.requirements === null ? [] : [REQUIREMENTS],
-        () => "run-1",
-      ),
+  return {
+    splits: {
+      findParentOf: () => (options.parentId === null ? undefined : "parent-1"),
+      findByParent: () =>
+        options.split === null
+          ? undefined
+          : {
+              parentId: "parent-1",
+              runId: "run-2",
+              approvedDigest: options.approvedDigest ?? "digest",
+              approvedEntry: null,
+              createdAt: NOW,
+            },
+      listChildren: () => [
+        {
+          childId: "child-1",
+          parentId: "parent-1",
+          order: options.order ?? 2,
+          dependsOn: [],
+          criteria: [2],
+        },
+      ],
     },
-    "child-1",
-  );
+    runs: {
+      findById: (id) =>
+        options.run === null
+          ? undefined
+          : { ...run, id, continuesRunId: "run-1" },
+    },
+    runDesigns: createFakeRunDesigns(
+      options.design === null
+        ? []
+        : [options.unsplit === true ? UNSPLIT : (options.design ?? DESIGN)],
+    ),
+    runRequirements: createFakeRunRequirements(
+      options.requirements === null
+        ? []
+        : [options.requirements ?? REQUIREMENTS],
+      () => "run-1",
+    ),
+  };
 }
+
+function find(options: Options = {}) {
+  return findSplitParentRecords(depsOf(options), "child-1");
+}
+
+describe("parentApprovalLines", () => {
+  const linesOf = (options: Options) =>
+    parentApprovalLines(depsOf(options), "child-1");
+
+  test.each<[string, "mcp" | "screen", "mcp" | "screen", string[]]>([
+    ["both documents", "mcp", "mcp", ["要件と設計: 親のタスクで MCP から承認"]],
+    ["the design only", "screen", "mcp", ["設計: 親のタスクで MCP から承認"]],
+    [
+      "the requirements only",
+      "mcp",
+      "screen",
+      ["要件: 親のタスクで MCP から承認"],
+    ],
+    ["neither document", "screen", "screen", []],
+  ])(
+    "names what was approved over MCP for the parent (%s)",
+    (_, requirements, design, lines) => {
+      expect(
+        linesOf({
+          requirements: { ...REQUIREMENTS, approvedEntry: requirements },
+          design: { ...DESIGN, approvedEntry: design },
+        }),
+      ).toEqual(lines);
+    },
+  );
+
+  test.each<[string, Options]>([
+    [
+      "approved on the screen",
+      { design: { ...DESIGN, approvedEntry: "screen" } },
+    ],
+    ["approved before the entry was kept", {}],
+    ["of an item that was not split", { parentId: null }],
+    ["that cannot be read", { design: null }],
+  ])("tells nothing for a design of the parent %s", (_, options) => {
+    expect(linesOf(options)).toEqual([]);
+  });
+});
 
 describe("findSplitParentRecords", () => {
   test("finds the approved design, the requirements of its flow, and the child in the split", () => {
@@ -214,6 +259,7 @@ describe("findApprovedMeasure", () => {
           runId: run.id,
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
         },
       ]),
     ).toEqual(NO_MEASURE);

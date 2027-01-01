@@ -14,6 +14,7 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -81,6 +82,7 @@ type Recorded = {
 function asRequirements(recorded: Recorded): RunRequirements {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Search the posts by title",
     acceptanceCriteria: ["The list narrows to matching titles"],
@@ -96,6 +98,7 @@ function asRequirements(recorded: Recorded): RunRequirements {
 function asDesign(recorded: Recorded): RunDesign {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Add a search box",
     approach: "Filter the posts by title.",
@@ -202,8 +205,8 @@ function setUpFor(
   const approve = (
     workItemId: string,
     runId: string,
-    input: { readonly digest: string },
-  ) => use(document, workItemId, runId, input);
+    input: { readonly digest: string; readonly entry?: GateEntry },
+  ) => use(document, workItemId, runId, { entry: "screen", ...input });
   return { approve, changes, worktrees, started };
 }
 
@@ -228,8 +231,23 @@ describe.each(GATE_DOCUMENT_NAMES)(
 
       await approve("item-1", "run-1", { digest: DIGEST });
 
-      expect(changes[0]?.[2].approval).toEqual({ document, digest: DIGEST });
+      expect(changes[0]?.[2].approval).toEqual({
+        document,
+        digest: DIGEST,
+        entry: "screen",
+      });
     });
+
+    test.each(["mcp", "phone"] as const)(
+      "writes that the approval came from %s",
+      async (entry) => {
+        const { approve, changes } = setUp();
+
+        await approve("item-1", "run-1", { digest: DIGEST, entry });
+
+        expect(changes[0]?.[2].approval?.entry).toBe(entry);
+      },
+    );
 
     test("writes the approval, the history and the resume request in one change of the status", async () => {
       const { approve, changes } = setUp();
@@ -246,7 +264,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
             reason: GATE_DOCUMENTS[document].approved,
             runId: "run-1",
             run: { resumeRequestedAt: NOW } satisfies RunChanges,
-            approval: { document, digest: DIGEST },
+            approval: { document, digest: DIGEST, entry: "screen" },
           },
         ],
       ]);
@@ -463,6 +481,7 @@ describe("createApproveGateDocument with a split", () => {
       readonly written?: boolean;
       readonly split?: { readonly runId: string; readonly digest: string };
       readonly parent?: { readonly recording: boolean };
+      readonly entry?: "screen" | "phone" | "mcp";
     } = {},
   ) {
     const written: Parameters<
@@ -506,6 +525,7 @@ describe("createApproveGateDocument with a split", () => {
                 createdAt: AT,
                 approvedAt: AT,
                 approvedDigest: "r",
+                approvedEntry: null,
               },
       },
       splits: {
@@ -528,9 +548,29 @@ describe("createApproveGateDocument with a split", () => {
       },
     });
     const approve = () =>
-      use("design", ITEM.id, "run-1", { digest: RECORDED.digest });
+      use("design", ITEM.id, "run-1", {
+        digest: RECORDED.digest,
+        entry: options.entry ?? "screen",
+      });
     return { approve, written, started };
   }
+
+  test.each([
+    ["screen", "ui"],
+    ["phone", "phone"],
+    ["mcp", "mcp"],
+  ] as const)(
+    "names the source of the children after the entry that approved the split (%s)",
+    async (entry, source) => {
+      const { approve, written } = setUpSplit({ entry });
+
+      await approve();
+
+      expect(written[0]?.children.map((child) => child.item.source)).toEqual([
+        source,
+      ]);
+    },
+  );
 
   test.each([
     ["on", { parent: { recording: true } }, true],
@@ -589,7 +629,11 @@ describe("createApproveGateDocument with a split", () => {
       reason: "design_split",
       actor: "human",
       runId: "run-1",
-      approval: { document: "design", digest: RECORDED.digest },
+      approval: {
+        document: "design",
+        digest: RECORDED.digest,
+        entry: "screen",
+      },
       run: expect.objectContaining({ result: "succeeded", finishedAt: NOW }),
     });
   });
@@ -666,8 +710,11 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       /** 作業のフォルダを確かめて待つ間に、書き直された後の要件。 */
       readonly requirementsAfterCheck?: typeof UNAPPROVED;
       readonly split?: boolean;
+      /** 作業のフォルダを確かめて待つ間に、要点の問いが足される。 */
+      readonly questionsAfterCheck?: boolean;
     } = {},
   ) {
+    let summarised = options.questionsAfterCheck !== true;
     const changes: StatusChange[] = [];
     const splits: Parameters<
       Parameters<
@@ -692,7 +739,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       runDesigns: {
         findByRun: () => ({
           ...asDesign(RECORDED),
-          overview: OVERVIEW,
+          ...(summarised ? { overview: OVERVIEW } : {}),
           ...(options.split === true
             ? {
                 split: {
@@ -720,6 +767,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       git: {
         hasWorktree: async () => {
           requirements = options.requirementsAfterCheck ?? requirements;
+          summarised = true;
           return true;
         },
       },
@@ -730,14 +778,41 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
     const approve = (
       requirementsDigest?: string,
       answers?: readonly QuestionAnswer[],
+      questionCount?: number,
     ) =>
       use("design", ITEM.id, "run-1", {
+        entry: "mcp",
         digest: DIGEST,
         ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
         answers,
+        ...(questionCount === undefined ? {} : { questionCount }),
       });
     return { approve, changes, splits };
   }
+
+  test("approves when the caller saw as many questions as there are", async () => {
+    const { approve } = setUp();
+
+    expect(await approve(REQUIREMENTS_DIGEST, undefined, 2)).toEqual({
+      ok: true,
+    });
+  });
+
+  test("conflicts when the design has other questions than the caller saw", async () => {
+    const { approve, changes } = setUp();
+
+    const result = await approve(REQUIREMENTS_DIGEST, undefined, 0);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
+  });
+
+  test("conflicts when questions are added while the work tree is checked", async () => {
+    const { approve, changes } = setUp({ questionsAfterCheck: true });
+
+    const result = await approve(REQUIREMENTS_DIGEST, undefined, 0);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
+  });
 
   test("approves both documents in one change of the status", async () => {
     const { approve, changes } = setUp();
@@ -748,6 +823,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       {
         document: "design",
         digest: DIGEST,
+        entry: "mcp",
         requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
       },
     ]);
@@ -762,6 +838,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       {
         document: "design",
         digest: DIGEST,
+        entry: "mcp",
         requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
       },
     ]);
@@ -779,6 +856,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
   const ANSWERED = {
     document: "design",
     digest: DIGEST,
+    entry: "mcp",
     answers: [
       LICENCE_ANSWER,
       { question: "Which?", points: ["Who?"], answer: "Us" },
@@ -877,7 +955,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       await approve(digest);
 
       expect(changes.map((change) => change.approval)).toEqual([
-        { document: "design", digest: DIGEST },
+        { document: "design", digest: DIGEST, entry: "mcp" },
       ]);
     },
   );

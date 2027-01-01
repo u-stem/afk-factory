@@ -56,6 +56,7 @@ import {
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
   approvalHintOf,
+  approvedTextOf,
   byDocument,
   decisionSections,
   DESIGN_SECTION_LABELS,
@@ -63,11 +64,11 @@ import {
   DESIGN_SPLIT_TEXTS,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
-  GATE_REDO_NOTE_LABEL,
   type GateDocument,
   gateWithheldText,
   notApplicableSectionsText,
   orderedSplitChildren,
+  redoNoteLabel,
   REQUIREMENTS_SECTION_LABELS,
   splitChildFactsText,
 } from "@/shared/gate-document-text";
@@ -86,6 +87,7 @@ import {
 import {
   MOCKUP_REVISION_LABEL,
   mockupRevisionLimitPlaceText,
+  mockupRevisionNumberText,
   mockupRevisionPlacesText,
   mockupRevisionReasonText,
   mockupRevisionResultText,
@@ -1010,7 +1012,7 @@ function mockupLines(
 }
 
 // 人が頼んだ、画面のモックアップの直し。古い順に、結果、費用、時間、注文、場所、理由を並べる。
-// 注文は人が書いた文なので、端末の外でも出す。場所の文と、直さなかった理由は、エージェントが書いた文なので、出さない。
+// 注文は、人か、人が判断を任せたエージェントが送った文で、実行のエージェントの文ではないので、端末の外でも出す。場所の文と、直さなかった理由は、エージェントが書いた文なので、出さない。
 // 欄を持たない古いサーバーの応答では undefined なので、何も出さない。
 function mockupRevisionLines(
   run: RevisedRun,
@@ -1030,7 +1032,7 @@ function mockupRevisionLines(
       return [
         ...dimSentence(
           [
-            `${revision.number}件目`,
+            mockupRevisionNumberText(revision),
             mockupRevisionResultText(revision, run.result),
             ...(spent === undefined ? [] : [spent]),
           ].join(" · "),
@@ -1229,13 +1231,13 @@ function gateDocumentLines(
       design: () => run.designRedo,
     });
     if (written === null && redo === null) return [];
-    // やり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
+    // やり直しの注文は、人か、人が判断を任せたエージェントが送った文で、実行のエージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
     // 文書を書き終える前の、やり直しの回も、注文を出す。
     const note =
       redo === null
         ? []
         : [
-            `  ${style.bold(GATE_REDO_NOTE_LABEL)}`,
+            `  ${style.bold(redoNoteLabel(redo.entry))}`,
             ...bordered(redo.note, "", env),
           ];
     if (written === null) {
@@ -1243,7 +1245,14 @@ function gateDocumentLines(
     }
     // 注文の後は、空の行で区切る。注文のない回には、足さない。
     const noteBlock = note.length === 0 ? [] : [...note, ""];
-    const head = `  ${style.dim(`${attemptText(run.attempt)} · ${formatUsd(written.content.costUsd)}`)}`;
+    // 承認した文書には、画面の行と同じく、承認した時刻と、MCP からかを添える。
+    const approved = approvedTextOf(written.content, env.now, env.timeZone);
+    const facts = [
+      attemptText(run.attempt),
+      formatUsd(written.content.costUsd),
+      ...(approved === undefined ? [] : [approved]),
+    ];
+    const head = `  ${style.dim(facts.join(" · "))}`;
     if (!showReview) {
       return [
         [

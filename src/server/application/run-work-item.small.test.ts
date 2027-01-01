@@ -72,6 +72,7 @@ import {
   designPlan,
   designPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import { UNREADABLE_PARENT_PLAN } from "@/server/application/run-work-item-parent-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
@@ -135,6 +136,9 @@ import type {
   WorkItemStatus,
 } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
+
+// 画面で送った注文。
+const person = (note: string) => ({ note, entry: "screen" }) as const;
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -336,6 +340,7 @@ const RECORDED_REQUIREMENTS: RunRequirements = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 // エージェントが形に沿って返した、設計。偽の読み方は、この値だけを読める。
@@ -358,6 +363,7 @@ const RECORDED_DESIGN: RunDesign = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 // 要点も記録済みの設計。
@@ -624,6 +630,8 @@ type Options = {
   pushTarget?: PushTargetOutcome;
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
+  /** 分けた親の、設計の実行と指紋。省くと、親の記録は読めない。 */
+  splitParent?: { readonly runId: string; readonly approvedDigest: string };
   /** 囲いを開いた結果。省くと、囲いが効かない。 */
   confined?: Awaited<ReturnType<RunWorkItemDeps["openConfinement"]>>;
   /** VM を開いた結果。省くと、VM を使えない Mac である。 */
@@ -1173,8 +1181,22 @@ function setUp(options: Options = {}) {
     issues: { findByWorkItem: () => undefined },
     splits: {
       findParentOf: () => (options.splitChild === true ? "parent" : undefined),
-      findByParent: () => undefined,
-      listChildren: () => [],
+      findByParent: () =>
+        options.splitParent === undefined
+          ? undefined
+          : { parentId: "parent", createdAt: NOW, ...options.splitParent },
+      listChildren: () =>
+        options.splitParent === undefined
+          ? []
+          : [
+              {
+                childId: ITEM.id,
+                parentId: "parent",
+                order: 1,
+                dependsOn: [],
+                criteria: [1],
+              },
+            ],
       recordArrival: () => undefined,
     },
     products: {
@@ -7569,6 +7591,7 @@ describe("createRunWorkItem", () => {
       ...RECORDED_REQUIREMENTS,
       approvedAt: NOW,
       approvedDigest: RECORDED_REQUIREMENTS.digest,
+      approvedEntry: null,
     };
     const DEFINING: Run = {
       ...RESUMED,
@@ -7726,6 +7749,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     });
 
@@ -7801,6 +7825,24 @@ describe("createRunWorkItem", () => {
         "\n\n要件: 実装の前に人が承認\n\n",
       );
     });
+
+    test.each([
+      ["MCP", "mcp", "要件: 実装の前に MCP から承認"],
+      ["the screen", "screen", "要件: 実装の前に人が承認"],
+      ["a phone", "phone", "要件: 実装の前に人が承認"],
+    ] as const)(
+      "writes into the record where the approval of the requirements came from (%s)",
+      async (_case, approvedEntry, line) => {
+        const world = setUp({
+          ...AFTER_APPROVAL,
+          requirements: [{ ...APPROVED, approvedEntry }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(`\n\n${line}\n\n`);
+      },
+    );
 
     test("does not put the text of the requirements into the body of the pull request", async () => {
       const world = setUp(AFTER_APPROVAL);
@@ -7893,6 +7935,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING_SETUP = {
@@ -7912,7 +7955,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: PREVIOUS,
-            notes: ["Include the empty state."],
+            notes: [person("Include the empty state.")],
           }),
         );
       });
@@ -7944,6 +7987,7 @@ describe("createRunWorkItem", () => {
               summary: "Search the posts by title and tag",
               digest: "digest of the second requirements",
               approvedDigest: "digest of the second requirements",
+              approvedEntry: null,
             },
           ],
           outcomes: IMPLEMENT_OUTCOMES,
@@ -7957,7 +8001,7 @@ describe("createRunWorkItem", () => {
               ...REQUIREMENTS,
               summary: "Search the posts by title and tag",
               approved: true,
-              notes: ["Include the empty state."],
+              notes: [person("Include the empty state.")],
             }),
           ]),
         );
@@ -7974,6 +8018,21 @@ describe("createRunWorkItem", () => {
 
         expect(world.created[0]?.body).toContain(
           "要件: 実装の前に人が承認（やり直し1回）",
+        );
+      });
+
+      test("says in the record of the pull request how many redos came over MCP", async () => {
+        const world = setUp({
+          ...REDOING_SETUP,
+          requirements: [PREVIOUS, { ...APPROVED, runId: "run-1" }],
+          requirementsRedos: [{ ...REDO, entry: "mcp" }],
+          outcomes: IMPLEMENT_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "要件: 実装の前に人が承認（やり直し1回、うち MCP から1回）",
         );
       });
     });
@@ -8085,6 +8144,7 @@ describe("createRunWorkItem", () => {
       ...RECORDED_DESIGN,
       approvedAt: NOW,
       approvedDigest: RECORDED_DESIGN.digest,
+      approvedEntry: null,
     };
     const DESIGNING: Run = {
       ...RESUMED,
@@ -8243,6 +8303,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     });
 
@@ -8255,6 +8316,24 @@ describe("createRunWorkItem", () => {
         "\n\n設計: 実装の前に人が承認\n\n",
       );
     });
+
+    test.each([
+      ["MCP", "mcp", "設計: 実装の前に MCP から承認"],
+      ["the screen", "screen", "設計: 実装の前に人が承認"],
+      ["a phone", "phone", "設計: 実装の前に人が承認"],
+    ] as const)(
+      "writes into the record where the approval of the design came from (%s)",
+      async (_case, approvedEntry, line) => {
+        const world = setUp({
+          ...AFTER_APPROVAL,
+          designs: [{ ...APPROVED_DESIGN, approvedEntry }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(`\n\n${line}\n\n`);
+      },
+    );
 
     test("does not put the text of the design into the body of the pull request", async () => {
       const world = setUp(AFTER_APPROVAL);
@@ -8421,6 +8500,7 @@ describe("createRunWorkItem", () => {
                 ...RECORDED_DESIGN,
                 approvedAt: NOW,
                 approvedDigest: "digest of another design",
+                approvedEntry: null,
               },
             ],
           });
@@ -8773,6 +8853,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Keep the API as it is.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING: Run = { ...DESIGNING, continuesRunId: "run-0" };
@@ -8799,6 +8880,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: NOW,
         approvedDigest: "digest of the second design",
+        approvedEntry: null,
       };
       const AFTER_REDO_APPROVAL = {
         ...REDOING_SETUP,
@@ -8815,7 +8897,7 @@ describe("createRunWorkItem", () => {
           designPrompt(
             ITEM,
             () => NONCE,
-            { previous: PREVIOUS, notes: ["Keep the API as it is."] },
+            { previous: PREVIOUS, notes: [person("Keep the API as it is.")] },
             undefined,
             undefined,
             METHODS,
@@ -8867,7 +8949,7 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...SECOND,
               approved: true,
-              notes: ["Keep the API as it is."],
+              notes: [person("Keep the API as it is.")],
             }),
           ]),
         );
@@ -8879,6 +8961,7 @@ describe("createRunWorkItem", () => {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
+          entry: null,
           createdAt: new Date(NOW.getTime() - 60_000),
         };
         const middle: RunDesign = { ...PREVIOUS, runId: "run-mid" };
@@ -8897,7 +8980,10 @@ describe("createRunWorkItem", () => {
             () => NONCE,
             {
               previous: middle,
-              notes: ["Do not touch the server.", "Keep the API as it is."],
+              notes: [
+                person("Do not touch the server."),
+                person("Keep the API as it is."),
+              ],
             },
             undefined,
             undefined,
@@ -8911,6 +8997,7 @@ describe("createRunWorkItem", () => {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
+          entry: null,
           createdAt: new Date(NOW.getTime() - 60_000),
         };
         const world = setUp({
@@ -8926,7 +9013,10 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...SECOND,
               approved: true,
-              notes: ["Do not touch the server.", "Keep the API as it is."],
+              notes: [
+                person("Do not touch the server."),
+                person("Keep the API as it is."),
+              ],
             }),
           ]),
         );
@@ -8939,6 +9029,19 @@ describe("createRunWorkItem", () => {
 
         expect(world.created[0]?.body).toContain(
           "設計: 実装の前に人が承認（やり直し1回）",
+        );
+      });
+
+      test("says in the record of the pull request how many redos of the design came over MCP", async () => {
+        const world = setUp({
+          ...AFTER_REDO_APPROVAL,
+          designRedos: [{ ...REDO, entry: "mcp" }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "設計: 実装の前に人が承認（やり直し1回、うち MCP から1回）",
         );
       });
 
@@ -9073,6 +9176,7 @@ describe("createRunWorkItem", () => {
               runId: "run-redo",
               previousRunId: "run-0",
               note: "Keep the API as it is.",
+              entry: null,
               createdAt: NOW,
             },
           ],
@@ -9095,7 +9199,7 @@ describe("createRunWorkItem", () => {
               designPlan({
                 ...DESIGN,
                 summary: "The redone design",
-                notes: ["Keep the API as it is."],
+                notes: [person("Keep the API as it is.")],
               }),
             ],
           ),
@@ -9189,11 +9293,13 @@ describe("createRunWorkItem", () => {
       ...RECORDED_REQUIREMENTS,
       approvedAt: NOW,
       approvedDigest: RECORDED_REQUIREMENTS.digest,
+      approvedEntry: null,
     };
     const APPROVED_DESIGN: RunDesign = {
       ...RECORDED_DESIGN,
       approvedAt: NOW,
       approvedDigest: RECORDED_DESIGN.digest,
+      approvedEntry: null,
     };
     // 要件の段階で止まって、人が承認した後に再開した実行と、設計の段階で止まって、人が承認した後に再開した実行。
     const DEFINING: Run = {
@@ -9378,6 +9484,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDONE = {
@@ -9541,6 +9648,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {
@@ -9560,7 +9668,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: PREVIOUS,
-            notes: ["Include the empty state."],
+            notes: [person("Include the empty state.")],
           }),
         );
       });
@@ -9608,7 +9716,7 @@ describe("createRunWorkItem", () => {
             requirementsForDesign({
               ...REQUIREMENTS,
               approved: true,
-              notes: ["Include the empty state."],
+              notes: [person("Include the empty state.")],
             }),
             SPLIT_CONTEXT,
             METHODS,
@@ -9628,6 +9736,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-2",
         note: "Name the file docs/how-to-use.md.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {
@@ -9647,7 +9756,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: OF_FLOW,
-            notes: ["Name the file docs/how-to-use.md."],
+            notes: [person("Name the file docs/how-to-use.md.")],
           }),
         );
       });
@@ -9741,9 +9850,10 @@ describe("createRunWorkItem", () => {
         runId,
         previousRunId: "run-x",
         note: "Name the file docs/usage.md.",
+        entry: null,
         createdAt: NOW,
       });
-      const IMPLEMENTING = (notes?: readonly string[]) =>
+      const IMPLEMENTING = (notes?: readonly RedoNote[]) =>
         implementPrompt(ITEM, () => NONCE, [
           requirementsPlan({ ...REQUIREMENTS, approved: true }),
           designPlan({
@@ -9775,7 +9885,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          IMPLEMENTING(["Name the file docs/usage.md."]),
+          IMPLEMENTING([person("Name the file docs/usage.md.")]),
         );
       });
     });
@@ -9811,6 +9921,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Keep the API as it is.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {
@@ -9827,6 +9938,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         approvedAt: NOW,
         approvedDigest: RECORDED_DESIGN.digest,
+        approvedEntry: null,
       };
 
       test("writes the design again with the requirements of the flow, the previous design and the note", async () => {
@@ -9838,7 +9950,7 @@ describe("createRunWorkItem", () => {
           designPrompt(
             ITEM,
             () => NONCE,
-            { previous: PREVIOUS, notes: ["Keep the API as it is."] },
+            { previous: PREVIOUS, notes: [person("Keep the API as it is.")] },
             requirementsForDesign({ ...REQUIREMENTS, approved: true }),
             SPLIT_CONTEXT,
             METHODS,
@@ -9892,7 +10004,7 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...DESIGN,
               approved: true,
-              notes: ["Keep the API as it is."],
+              notes: [person("Keep the API as it is.")],
             }),
           ]),
         );
@@ -10919,6 +11031,51 @@ const RESUMED_WITH_EXTENSION: Run = {
   extensionRepository: EXTENSION,
   extensionSha: EXTENSION_SHA,
 };
+
+describe("createRunWorkItem for a child of a design that was approved over MCP", () => {
+  test("writes it into the record of the pull request", async () => {
+    const recorded = {
+      runId: "parent-run",
+      digest: "p".repeat(64),
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: NOW,
+      approvedAt: NOW,
+      approvedDigest: "p".repeat(64),
+      approvedEntry: "mcp",
+    } as const;
+    const world = setUp({
+      splitChild: true,
+      splitParent: { runId: "parent-run", approvedDigest: recorded.digest },
+      stoppedRun: { ...RUN, id: "parent-run" },
+      designs: [
+        {
+          ...DESIGN,
+          ...recorded,
+          split: {
+            children: [
+              {
+                title: "Add a search box",
+                description: "Filter the list.",
+                criteria: [1],
+                order: 1,
+                dependsOn: [],
+              },
+            ],
+            noSplitReason: "",
+          },
+        },
+      ],
+      requirements: [{ ...REQUIREMENTS, ...recorded }],
+    });
+
+    await world.start();
+
+    expect(world.created[0]?.body).toContain(
+      "\n\n要件と設計: 親のタスクで MCP から承認\n\n",
+    );
+  });
+});
 
 describe("createRunWorkItem for a child whose parent cannot be read", () => {
   test("implements the child, and asks to tell it in the pull request", async () => {

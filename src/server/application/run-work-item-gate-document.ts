@@ -19,9 +19,10 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
-import type {
-  PlannedDocument,
-  RedoMaterial,
+import {
+  isDelegatedNote,
+  type PlannedDocument,
+  type RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
   assertDesignToRevise,
@@ -296,11 +297,16 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
         designMethodsIn(context.extensionDir, context.methods),
         redo === undefined
           ? undefined
-          : objectionsBeforeRedo(context, redo.previous.runId),
+          : objectionsBeforeRedo(
+              context,
+              redo.previous.runId,
+              isDelegatedRedo(redo),
+            ),
         context.methods,
       ),
       ...previousMockupLines(
         await writeMockupFile(context, redo?.previous.runId),
+        redo !== undefined && isDelegatedRedo(redo),
       ),
     ].join("\n\n"),
   readableFiles: ({ deps, run, extensionDir, methods }) => [
@@ -356,14 +362,19 @@ function acceptanceCriteriaOf(
 const requirementsOf = ({ deps, run, item }: RunContext) =>
   requirementsOfDesign(deps.runRequirements, run, item);
 
-// 書き直す前の設計への反論と、その答え。人は、これも読んで注文を書く。
+// 今の注文(いちばん新しいもの)を、利用者が判断を任せたエージェントが書いたか。
+const isDelegatedRedo = ({ notes }: Pick<RedoMaterial<unknown>, "notes">) =>
+  notes.slice(-1).some(isDelegatedNote);
+
+// 書き直す前の設計への反論と、その答え。注文を書く側は、これも読む。
 function objectionsBeforeRedo(
   { deps }: RunContext,
   previousRunId: string,
+  delegated: boolean,
 ): PlannedDocument | undefined {
   const refutation = deps.designRefutations.findByRun(previousRunId);
   return refutation?.state === "finished" && refutation.outcome === "refuted"
-    ? objectionsDocument(refutation.objections)
+    ? objectionsDocument(refutation.objections, delegated)
     : undefined;
 }
 
@@ -409,7 +420,7 @@ function redoMaterialOf<D, F extends string>(
     owner,
   );
   const upTo = flow.findIndex((entry) => entry.runId === run.id);
-  const notes = flow.slice(0, upTo + 1).map((entry) => entry.note);
+  const notes = flow.slice(0, upTo + 1);
   return { previous, notes };
 }
 
@@ -435,7 +446,7 @@ function requirementsToDesignFrom(
   return requirementsForDesign({
     ...found,
     approved: documentApproved(found),
-    notes: deps.requirementsRedos.listInFlow(owner).map((redo) => redo.note),
+    notes: deps.requirementsRedos.listInFlow(owner),
   });
 }
 

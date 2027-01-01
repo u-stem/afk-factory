@@ -10,7 +10,7 @@ export const sampleNonce = (): string => NONCE;
 
 // `fenceUntrusted` の区切り。開きのタグが、行に単独であるものだけに当てる。文の中で区切りの名前に触れた所は、指示なので残す。
 const FENCE = new RegExp(
-  String.raw`(?<=^|\n)<([a-z-]+)-${NONCE}>\n[\s\S]*?\n</\1-${NONCE}>(?=\n|$)`,
+  String.raw`(?<=^|\n)<([a-z0-9-]+)-${NONCE}>\n[\s\S]*?\n</\1-${NONCE}>(?=\n|$)`,
   "g",
 );
 

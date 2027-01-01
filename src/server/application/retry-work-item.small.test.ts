@@ -97,6 +97,7 @@ type Options = {
   closes?: boolean;
   /** タスクが、設計でサブタスクに分けた親か。 */
   split?: boolean;
+  delegated?: boolean;
 };
 
 // run-1 の片付けの予定。中止した実行のもので、時刻は中止した時刻である。
@@ -139,6 +140,7 @@ function setUp(options: Options = {}) {
   const steps: string[] = [];
   const retried: string[] = [];
   const retry = createRetryWorkItem({
+    documentApprovalDelegated: () => options.delegated ?? false,
     workItems: {
       findById: (id) => {
         const status =
@@ -690,6 +692,16 @@ describe("createRetryWorkItem", () => {
     await retry("item-1", "mcp");
 
     expect(removed).toEqual([]);
+  });
+
+  test("retries a held proposal for the MCP entry while the approval is delegated", async () => {
+    const { retry } = setUp({
+      status: "on_hold",
+      source: "improvement",
+      delegated: true,
+    });
+
+    expect(await retry("item-1", "mcp")).toEqual({ ok: true });
   });
 
   test("retries a held proposal for a human", async () => {

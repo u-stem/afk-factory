@@ -180,6 +180,7 @@ function setUp(initial: Options = {}) {
               createdAt: NOW,
               approvedAt: null,
               approvedDigest: null,
+              approvedEntry: null,
             }
           : undefined,
     },
@@ -199,6 +200,7 @@ function setUp(initial: Options = {}) {
               createdAt: NOW,
               approvedAt: null,
               approvedDigest: null,
+              approvedEntry: null,
             }
           : undefined,
     },
@@ -209,6 +211,7 @@ function setUp(initial: Options = {}) {
               runId: "run-1",
               previousRunId: "run-0",
               note: "Include the empty state",
+              entry: null,
               createdAt: NOW,
             }
           : undefined,
@@ -220,6 +223,7 @@ function setUp(initial: Options = {}) {
               runId: "run-1",
               previousRunId: "run-0",
               note: "Keep the API",
+              entry: null,
               createdAt: NOW,
             }
           : undefined,
@@ -391,6 +395,7 @@ describe("createUncancelWorkItem", () => {
       runId: "run-1",
       number: 1,
       note: "Move the box.",
+      entry: null,
       places: [],
       requestedAt: NOW,
       result: null,

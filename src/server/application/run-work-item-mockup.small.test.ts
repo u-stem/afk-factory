@@ -47,6 +47,7 @@ const DESIGN: RunDesign = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 const { details: _details, ...WITHOUT_DETAILS } = DESIGN;
@@ -358,6 +359,7 @@ const revision = (over: Partial<MockupRevision> = {}): MockupRevision => ({
   runId: "run-1",
   number: 1,
   note: "Move the box.",
+  entry: null,
   places: [],
   requestedAt: NOW,
   result: null,

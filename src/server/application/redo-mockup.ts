@@ -15,6 +15,7 @@ import { readRunSettings } from "@/server/application/run-settings";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
 import { mockupSkipReason } from "@/server/domain/design-mockup";
 import { validateRedoNote } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import {
   type MockupPlace,
   tidyMockupPlace,
@@ -29,6 +30,8 @@ export type RedoMockup = (
   input: {
     readonly digest: string;
     readonly note: string;
+    /** 注文を送った入口。注文と一緒に残す。 */
+    readonly entry: GateEntry;
     readonly places: readonly MockupPlace[];
   },
 ) => Promise<
@@ -126,6 +129,7 @@ export function createRedoMockup(deps: {
       workItemId,
       runId,
       note: note.value,
+      entry: input.entry,
       places: input.places.map(tidyMockupPlace),
       change: {
         at: deps.clock.now(),

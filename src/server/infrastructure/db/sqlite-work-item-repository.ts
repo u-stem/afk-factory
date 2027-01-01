@@ -337,6 +337,7 @@ export function recordStatusChange(
       approvedAt: change.at,
       approvedDigest: change.approval.digest,
       approvedAnswers: stringifyAnswers(change.approval.answers),
+      approvedEntry: change.approval.entry,
     };
     const runId = change.runId;
     byDocument(change.approval.document, {
@@ -368,6 +369,7 @@ export function recordStatusChange(
           approvedAt: change.at,
           approvedDigest: together.digest,
           approvedAnswers: stringifyAnswers(together.answers),
+          approvedEntry: change.approval.entry,
         })
         .where(
           and(
@@ -1533,7 +1535,15 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    redoGate({ document, previousRunId, pauseReason, run, note, change }) {
+    redoGate({
+      document,
+      previousRunId,
+      pauseReason,
+      run,
+      note,
+      entry,
+      change,
+    }) {
       // 書き込みの鍵を先に取るので、確かめてから書くまでの間に、承認も中止も入らない。IMMEDIATE で始める理由は `move` と同じ。
       // 新しい実行を足してから、やり直しの行が実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
@@ -1593,6 +1603,7 @@ export function createSqliteWorkItemRepository(
             runId: run.id,
             previousRunId,
             note,
+            entry,
             createdAt: change.at,
           };
           byDocument(document, {
@@ -1606,7 +1617,7 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    redoMockup({ workItemId, runId, note, places, change }) {
+    redoMockup({ workItemId, runId, note, entry, places, change }) {
       // IMMEDIATE で始める理由は `redoGate` と同じ。
       return db.transaction(
         (tx) => {
@@ -1632,6 +1643,7 @@ export function createSqliteWorkItemRepository(
           insertMockupRevision(tx, {
             runId,
             note,
+            entry,
             places,
             requestedAt: change.at,
           });

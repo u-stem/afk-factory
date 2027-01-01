@@ -21,14 +21,7 @@ import {
   type MockupState,
   mockupStateOf,
 } from "@/client/features/work-items/lib/gate-review";
-import {
-  answersOutsideDesign,
-  answersToSend,
-  choiceBeyondDesign,
-  gateAnswersDraftKey,
-  type SaidAnswer,
-  unansweredOf,
-} from "@/client/features/work-items/lib/question-answers";
+import { gateAnswersDraftKey } from "@/client/features/work-items/lib/question-answers";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -51,6 +44,13 @@ import {
   mockupRevisionNoticeOf,
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
+import {
+  answersOutsideDesign,
+  answersToSend,
+  choiceBeyondDesign,
+  type SaidAnswer,
+  unansweredOf,
+} from "@/shared/question-answers";
 
 type GateQuestion = NonNullable<DesignView["overview"]>["questions"][number];
 

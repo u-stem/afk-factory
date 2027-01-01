@@ -7,12 +7,12 @@ import {
   type DesignApproval,
   fetchRuns,
 } from "@/client/features/work-items/api/work-items-api";
-import { gateConflictMessage } from "@/client/features/work-items/lib/gate-review";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { createSingleFlight } from "@/client/lib/single-flight";
 import type { GateDocument } from "@/shared/gate-document-text";
+import { gateConflictMessage } from "@/shared/gate-review";
 
 // 次のフレームまで待つ。読み直した画面が描かれ、節が出ていく途中かが分かってから調べるため。
 function nextFrame(): Promise<void> {

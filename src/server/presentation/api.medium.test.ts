@@ -417,6 +417,7 @@ beforeEach(() => {
     onMayStart: () => undefined,
   });
   const retryWorkItem = createRetryWorkItem({
+    documentApprovalDelegated: () => false,
     workItems: repository,
     splits: createSqliteWorkItemSplitRepository(db),
     runs: runRepository,
@@ -1601,7 +1602,11 @@ describe("assembled API", () => {
         actor: "human",
         reason: "design_split",
         runId: "run-1",
-        approval: { document: "design", digest: "digest-1" },
+        approval: {
+          document: "design",
+          digest: "digest-1",
+          entry: "screen",
+        },
         run: { result: "succeeded", finishedAt: at, pauseReason: null },
       },
     });
@@ -6105,6 +6110,7 @@ describe("assembled design mockup API", () => {
     const number = insertMockupRevision(db, {
       runId: RUN,
       note: "Move the box.",
+      entry: null,
       places: [],
       requestedAt: AT,
     });
@@ -6236,6 +6242,7 @@ describe("assembled mockup redo API", () => {
             {
               number: 1,
               note: "Move the box.",
+              entry: "screen",
               places: [{ number: 2, label: "Hi", heading: null }],
               result: null,
               costUsd: 0,

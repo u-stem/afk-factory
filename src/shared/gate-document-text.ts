@@ -1,6 +1,7 @@
 import type { Run } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
+import { formatDateTime } from "@/shared/date-format";
 import { decidedAnswers } from "@/shared/question-conditions";
 
 /** 実行の要件。API の実行の `requirements` である。 */
@@ -49,7 +50,7 @@ export function byDocument<Requirements, Design>(
  * - `label`: 文書の名前。実行の回の行と、`afktory show` の節の見出し
  * - `heading`: 確認を待つ回の、画面の節の見出し
  * - `approveLabel`: 承認する、画面のボタンの文字
- * - `approvalHint`: 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。承認は、画面だけでする
+ * - `approvalHint`: 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。CLI には承認がないので、画面のボタンの名前を伝える
  * - `approvalEffect`: 決まっていない点がある文書の、承認のボタンに添える1行。承認が、文書の勧めを受け入れることになる
  * - `redoLabel`: やり直しの、画面の操作と、ダイアログの題
  * - `redoMark`: やり直しで足された回の見出しに添える、短い印
@@ -167,6 +168,20 @@ export const GATE_WARNING_TEXTS = {
  * 人が、文書の直してほしい点を書くので、この名前にする。要件と設計で同じである。
  */
 export const GATE_REDO_NOTE_LABEL = "直してほしい点";
+
+/**
+ * やり直しの注文の見出し。MCP から送った注文は、利用者が判断を任せたエージェントの文なので、そのことも言う。画面と `afktory show` が、同じ文を使う。
+ *
+ * @param entry 注文を送った入口。欄を持たない古いサーバーの応答では undefined である。
+ * @returns 見出し。
+ */
+export function redoNoteLabel(
+  entry: DesignView["approvedEntry"] | undefined,
+): string {
+  return entry === "mcp"
+    ? `${GATE_REDO_NOTE_LABEL}（MCP から）`
+    : GATE_REDO_NOTE_LABEL;
+}
 
 /** 画面で選んだ答えを一緒に伝えるときの、答えの並びの見出しと、書かなくてもよくなる注文の欄の名前。 */
 export const GATE_REDO_ANSWERS_LABEL = "一緒に伝える答え";
@@ -359,6 +374,26 @@ export const FULL_TEXT_LABELS = {
   combined: "要件と設計の全文",
   description: "説明の全文",
 } as const;
+
+/**
+ * 文書に添える、承認した事実の文。MCP からの承認は、そのことも言う。画面の実行の回の行と、`afktory show` の節が、同じ文を使う。
+ *
+ * @param content 実行の要件か設計。
+ * @param now 今の時刻。日付を、今年なら年を省いて書くのに使う。
+ * @param timeZone 時刻を書く時間帯。省くと、動かしている環境の時間帯。
+ * @returns 承認の文(`12月15日 0:20 に承認`、MCP からなら `12月15日 0:20 に MCP から承認`)。承認していなければ undefined。
+ */
+export function approvedTextOf(
+  content: Pick<RequirementsView | DesignView, "approvedAt" | "approvedEntry">,
+  now: Date,
+  timeZone?: string,
+): string | undefined {
+  if (content.approvedAt === null) return undefined;
+  const at = formatDateTime(new Date(content.approvedAt), now, timeZone);
+  return content.approvedEntry === "mcp"
+    ? `${at} に MCP から承認`
+    : `${at} に承認`;
+}
 
 /** 要件の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {

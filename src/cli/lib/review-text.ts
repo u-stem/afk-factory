@@ -86,22 +86,22 @@ export const RUN_TEXT: Readonly<
     kind: "shown",
     why: `The note that a person gave to continue a stop. ${SHOWN_BY_DESIGN}`,
   },
-  // 要件のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。設計のやり直しの注文と同じに、残す。
+  // 要件のやり直しの注文は、人か、人が判断を任せたエージェントが送った文で、実行のエージェントが書いた文ではない。設計のやり直しの注文と同じに、残す。
   requirementsRedo: {
     kind: "shown",
-    why: `The note that a person gave to redo the requirements. ${SHOWN_BY_DESIGN}`,
+    why: `The note that a person, or the agent that the person delegated the decision to, gave to redo the requirements. ${SHOWN_BY_DESIGN}`,
   },
   requirementsRedone: { kind: "shown", why: FACTORY },
   requirementsRedoDigestAtDesign: { kind: "shown", why: FACTORY },
-  // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。入力待ちの補足と同じに、残す。MCP の入口は、どちらも返さない。
+  // 設計のやり直しの注文は、人か、人が判断を任せたエージェントが送った文で、実行のエージェントが書いた文ではない。入力待ちの補足と同じに、残す。MCP の `get_work_item` は、どちらも返さない。
   designRedo: {
     kind: "shown",
-    why: `The note that a person gave to redo a design. ${SHOWN_BY_DESIGN}`,
+    why: `The note that a person, or the agent that the person delegated the decision to, gave to redo a design. ${SHOWN_BY_DESIGN}`,
   },
   designRedone: { kind: "shown", why: FACTORY },
   mockupRevisions: {
     kind: "withheld",
-    why: "The words of the mockup that a request points to, and the reason why a request was not followed, written by the agent. The notes that a person gave, the outcomes, and the reasons of the factory stay.",
+    why: "The words of the mockup that a request points to, and the reason why a request was not followed, written by the agent. The notes that a person, or the agent that the person delegated the decision to, gave, the outcomes, and the reasons of the factory stay.",
   },
   recording: {
     kind: "screen_only",
@@ -169,6 +169,7 @@ export const REQUIREMENTS_TEXT: Readonly<
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
+  approvedEntry: { kind: "shown", why: FACTORY },
   redoable: { kind: "shown", why: FACTORY },
 };
 
@@ -221,6 +222,7 @@ export const DESIGN_TEXT: Readonly<
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
+  approvedEntry: { kind: "shown", why: FACTORY },
   redoable: { kind: "shown", why: FACTORY },
 };
 

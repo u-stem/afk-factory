@@ -10,6 +10,7 @@ const REDO: GateRedo = {
   runId: "run-2",
   previousRunId: "run-1",
   note: "n",
+  entry: null,
   createdAt: NOW,
 };
 

@@ -72,6 +72,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   gateRedoLimit: written("auto-run", "| 要件と設計のやり直しの回数 "),
   mockupRedoLimit: written("auto-run", "| モックアップの直しの回数 "),
   mcpOpenItemLimit: written("mcp", "「MCP から追加できる数」"),
+  mcpDocumentApproval: written("mcp", "「要件と設計の承認」"),
   issueOpenItemLimit: written("issues", "「Issue から追加できる数」"),
   pullRequestOpenItemLimit: written(
     "troubleshooting",
@@ -209,6 +210,11 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   check_work_item: "reference",
   list_products: "reference",
   get_repeated_failures: "reference",
+  get_waiting_document: written("mcp", "確認を待つ要件か設計を読ませる"),
+  get_design_mockup: written("mcp", "画面のモックアップ"),
+  approve_document: written("mcp", "承認か、"),
+  redo_document: written("mcp", "やり直しを依頼"),
+  redo_mockup: written("mcp", "やり直しを依頼"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

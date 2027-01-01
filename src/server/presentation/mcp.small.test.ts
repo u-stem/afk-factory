@@ -35,13 +35,16 @@ import {
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+import {
+  SCREEN_GATE_RULES,
+  WORK_ITEM_DETAIL,
+} from "@/server/presentation/mcp.test-support";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const OTHER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const PRODUCT_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
 const CAUSE_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03f";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
-const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
 const FINISHED_AT = new Date("2026-12-04T09:40:00.000Z");
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
@@ -82,65 +85,7 @@ const SUMMARY: ListedWorkItem = {
   stopResume: "none",
 };
 
-const DETAIL: WorkItemDetail = {
-  id: ID,
-  source: "mcp",
-  number: 12,
-  title: "Add a work item",
-  kind: "bug",
-  description: "Line 1\nLine 2",
-  productId: null,
-  effectiveProductId: null,
-  repository: null,
-  effectiveRepository: null,
-  startBlocker: "no_product",
-  configIssues: null,
-  extensionIssues: null,
-  canceledMidRun: false,
-  patternJudgementPending: false,
-  inputRequest: null,
-  commentIntake: null,
-  commentIntakeResumesAtMs: null,
-  confirmRunId: null,
-  splitParent: false,
-  split: null,
-  parent: null,
-  siblingBlocks: null,
-  children: [],
-  childrenProgress: null,
-  pullRequestConflicting: false,
-  ciRepairs: [],
-  openPointCount: 0,
-  issue: null,
-  pullRequest: null,
-  cancelReason: null,
-  rereviewPending: null,
-  relabelKept: false,
-  findingFixWait: null,
-  continuationWait: null,
-  factoryWait: null,
-  pullRequestWait: null,
-  runningFix: null,
-  review: null,
-  audit: null,
-  auditRequestable: false,
-  rereviewRequestable: false,
-  originItem: null,
-  cause: null,
-  defects: [],
-  postMerge: null,
-  overview: null,
-  images: [],
-  imageFailures: [],
-  doneReason: null,
-  issueClose: null,
-  issueLeftover: null,
-  changeRequest: null,
-  status: "todo",
-  position: 4,
-  createdAt: CREATED_AT,
-  updatedAt: UPDATED_AT,
-};
+const DETAIL = WORK_ITEM_DETAIL;
 
 // リポジトリとエージェントが書いた文を持つ、失敗した実行。
 const FAILED_RUN = createListedRunFixture(STARTED_AT)({
@@ -638,6 +583,24 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       return FACTORY;
     },
     isAlreadyDone: () => false,
+    documentApprovalDelegated: () => true,
+    readDesignMockup: (id, runId) => {
+      calls.push(["readDesignMockup", id, runId]);
+      return undefined;
+    },
+    gateRules: SCREEN_GATE_RULES,
+    approveGateDocument: async (document, id, runId, input) => {
+      calls.push(["approveGateDocument", document, id, runId, input]);
+      return { ok: true };
+    },
+    redoGateDocument: async (document, id, runId, input) => {
+      calls.push(["redoGateDocument", document, id, runId, input]);
+      return { ok: true };
+    },
+    redoMockup: async (id, runId, input) => {
+      calls.push(["redoMockup", id, runId, input]);
+      return { ok: true };
+    },
     findWorkItemIdByNumber: (number) => {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
@@ -786,6 +749,8 @@ const READ_ONLY_TOOLS = [
   "get_metrics",
   "get_metrics_series",
   "get_repeated_failures",
+  "get_waiting_document",
+  "get_design_mockup",
 ];
 // 注記は、ツールごとに書く。クライアントが、確認を出すかを決めるため。
 // `destructiveHint` と `openWorldHint` がどちらも偽の書き込みは、確認なしで呼ばれうる。
@@ -805,6 +770,9 @@ const WRITE_TOOL_HINTS = {
   uncancel_work_item: { destructive: false, idempotent: true, openWorld: true },
   read_github_now: { destructive: false, idempotent: true, openWorld: true },
   stop_auto_run: { destructive: false, idempotent: true, openWorld: false },
+  approve_document: { destructive: false, idempotent: true, openWorld: true },
+  redo_document: { destructive: false, idempotent: false, openWorld: true },
+  redo_mockup: { destructive: false, idempotent: false, openWorld: true },
 };
 
 describe("the transport", () => {
@@ -1107,6 +1075,11 @@ describe("tools/list", () => {
       "uncancel_work_item",
       "read_github_now",
       "stop_auto_run",
+      "get_waiting_document",
+      "get_design_mockup",
+      "approve_document",
+      "redo_document",
+      "redo_mockup",
     ]);
   });
 
@@ -2228,6 +2201,7 @@ describe("tools/call: results", () => {
           runId: "run-1",
           approvedAt: new Date(STARTED_AT),
           approvedDigest: "SECRET-digest",
+          approvedEntry: null,
         },
         children: [child(21, 1), child(22, 2), child(23, 3, true)],
       }),
@@ -2677,6 +2651,7 @@ describe("tools/call: results", () => {
       createdAt: STARTED_AT,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     const designed = (designRefutation: ListedRun["designRefutation"] = null) =>
@@ -2733,6 +2708,7 @@ describe("tools/call: results", () => {
               ...DESIGN,
               approvedAt: STARTED_AT,
               approvedDigest: DESIGN.digest,
+              approvedEntry: null,
             },
           },
         ],
@@ -2754,6 +2730,7 @@ describe("tools/call: results", () => {
               ...DESIGN,
               approvedAt: STARTED_AT,
               approvedDigest: "e".repeat(64),
+              approvedEntry: null,
             },
           },
         ],
@@ -2911,6 +2888,7 @@ describe("tools/call: results", () => {
       createdAt: STARTED_AT,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     const written = () =>
@@ -2943,6 +2921,7 @@ describe("tools/call: results", () => {
               ...REQUIREMENTS,
               approvedAt: STARTED_AT,
               approvedDigest: REQUIREMENTS.digest,
+              approvedEntry: null,
             },
           },
         ],

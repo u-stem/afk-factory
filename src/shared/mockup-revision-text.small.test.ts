@@ -10,6 +10,7 @@ import {
   mockupRevisionGoesOn,
   mockupRevisionLimitPlaceText,
   mockupRevisionNoticeOf,
+  mockupRevisionNumberText,
   mockupRevisionPlacesText,
   mockupRevisionProgressText,
   mockupRevisionReasonText,
@@ -23,6 +24,7 @@ const revision = (
 ): MockupRevisionView => ({
   number: 1,
   note: "Move the box.",
+  entry: null,
   places: [],
   result: null,
   costUsd: 0,
@@ -33,6 +35,21 @@ const revision = (
 });
 
 const DECLINED = { outcome: "declined", reason: "The box stays." } as const;
+
+describe("mockupRevisionNumberText", () => {
+  test("says that a request came over MCP", () => {
+    expect(mockupRevisionNumberText(revision({ entry: "mcp" }))).toBe(
+      "1件目（MCP から）",
+    );
+  });
+
+  test.each([["screen"], ["phone"], [null]] as const)(
+    "gives only the number for the entry %p",
+    (entry) => {
+      expect(mockupRevisionNumberText(revision({ entry }))).toBe("1件目");
+    },
+  );
+});
 
 describe("the texts of a revision of a mockup", () => {
   test.each<

@@ -3,7 +3,7 @@ import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
 /**
  * 頼まれた部分を、誰が外したか。
  *
- * - `human`: 人が承認した要件の「今回はしないこと」にあるか、人が要件のやり直しの注文で外した
+ * - `human`: 承認した要件の「今回はしないこと」にあるか、人が要件のやり直しの注文で外した
  * - `agent`: エージェントが、自分の判断で入れなかったか、入れられなかった
  */
 export const OMISSION_DECIDERS = ["human", "agent"] as const;
@@ -41,9 +41,9 @@ export const OMISSIONS_UNREAD =
 /** 人の修正依頼で変わった部分に添える文。修正の実行だけが、エージェントに書かせる。 */
 export const REVISED_BY_HUMAN_LABEL = "人の修正依頼で変えた";
 
-/** 部分ごとに添える、誰が外したかの文。修正の実行に、項目の形を伝える文も使う。 */
+/** 部分ごとに添える、誰が外したかの文。修正の実行に、項目の形を伝える文も使う。要件は、MCP からも承認できるので、だれが承認したかは言わない。 */
 export const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
-  human: "人が承認した要件で外した",
+  human: "承認した要件で外した",
   agent: "エージェントの判断で対応しなかった",
 };
 
@@ -57,6 +57,7 @@ const FORMER_WORDS = [
     OMISSIONS_UNREAD,
   ],
   ["エージェントの判断で入れなかった", DECIDER_LABELS.agent],
+  ["人が承認した要件で外した", DECIDER_LABELS.human],
 ] as const;
 
 /**

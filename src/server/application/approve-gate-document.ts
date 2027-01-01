@@ -24,9 +24,14 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
-import { keepsRecording, type WorkItem } from "@/server/domain/work-item";
+import {
+  keepsRecording,
+  type WorkItem,
+  type WorkItemSource,
+} from "@/server/domain/work-item";
 import {
   childDescription,
   type DesignChild,
@@ -38,10 +43,14 @@ export type ApproveGateDocument = (
   runId: string,
   input: {
     readonly digest: string;
+    /** 承認した入口。承認と一緒に、文書の行に残す。 */
+    readonly entry: GateEntry;
     /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
     readonly requirementsDigest?: string | undefined;
     /** 設計の門で、要点の問いに人が選んだ答え。省くと、答えがない。 */
     readonly answers?: readonly QuestionAnswer[] | undefined;
+    /** 設計の門で、承認する側が読んだ問いの数。省くと、確かめない。 */
+    readonly questionCount?: number | undefined;
   },
 ) => Promise<
   | { readonly ok: true }
@@ -62,7 +71,7 @@ type RequirementsToApprove = Pick<
 // 答えは、設計の行にすべてを、要件の行にその要件の点の分を書く。どちらの文書だけを読む所にも、答えが届くようにするため。
 function approvalOf<D extends GateDocument>(
   document: D,
-  digest: string,
+  { digest, entry }: { readonly digest: string; readonly entry: GateEntry },
   requirements: RequirementsToApprove | undefined,
   answers: readonly GivenAnswer[],
 ): ApprovalChange & { readonly document: D } {
@@ -72,6 +81,7 @@ function approvalOf<D extends GateDocument>(
   return {
     document,
     digest,
+    entry,
     ...(answers.length === 0 ? {} : { answers }),
     ...(requirements === undefined
       ? {}
@@ -84,6 +94,14 @@ function approvalOf<D extends GateDocument>(
         }),
   };
 }
+
+// 分けたサブタスクの追加元。エージェントが承認した分は、MCP から足したタスクとして、足せる数の上限に数え、追加元にも出す。
+// 承認そのものは、上限を超えても断らない。
+const CHILD_SOURCE = {
+  screen: "ui",
+  phone: "phone",
+  mcp: "mcp",
+} as const satisfies Record<GateEntry, WorkItemSource>;
 
 // 分けたサブタスクのパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
@@ -98,13 +116,14 @@ const SPLIT_PATTERN_REASON =
  * 作業のフォルダがなければ `conflict` にする。再開しても `worktree_missing` で失敗するため。
  * 承認と「再開」を押した時刻がすでにあれば、何もせずに成功にする(2回押しても同じ)。
  * 作業のフォルダを確かめた後に、タスクと実行と文書を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`。
- * 承認したら、承認した指紋と時刻を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
+ * 承認したら、承認した指紋と時刻と入口(`entry`)を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
  * 同じトランザクションで「再開」を押した時刻も書く(押してあれば残す)。着手の確かめが、ほかの再開と同じく再開する。
  * 要件と設計の門をまとめた流れでは、設計の門に着いたときに、要件の承認がまだない。
  * そのときは、画面が見せた要件の指紋(`requirementsDigest`)も受け取り、設計の承認と同じトランザクションで、要件も承認する。
  * 流れのいちばん新しい要件の指紋と違うか、送っていなければ `conflict` にする。見ていない文書を承認させないため。
  * 要件は、設計を書き直した実行では、前の実行の行にある。
  * 要点の問いに人が選んだ答え(`answers`)は、承認と同じトランザクションで書く。問いにない答えが混ざれば、`conflict` にする。
+ * 承認する側が、読んだ問いの数(`questionCount`)を送れば、今の数と違うときも `conflict` にする。読んでいない問いを、答えないまま承認させないため。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * 設計の分ける案にサブタスクがあれば、実装へ進まずに、サブタスクに分ける(`approveSplit`)。
@@ -152,17 +171,20 @@ export function createApproveGateDocument(deps: {
     return digest === undefined ? { ok: false } : { ok: true, pending: latest };
   }
 
-  // 画面が送った答えに、要点の問いと、元の点を添える。問いにない答えが混ざれば undefined。
+  // 画面が送った答えに、要点の問いと、元の点を添える。
+  // 問いにない答えが混ざるか、読んだ問いの数と違えば undefined。要点は、止まった後にも足されうる。
   function answersOf(
     document: GateDocument,
     runId: string,
-    answers: readonly QuestionAnswer[] = [],
+    { answers = [], questionCount }: Parameters<ApproveGateDocument>[3],
   ): readonly GivenAnswer[] | undefined {
-    const overview =
-      document === "design"
-        ? deps.runDesigns.findByRun(runId)?.overview
-        : undefined;
-    return givenAnswersOf(overview?.questions ?? [], answers);
+    const questions =
+      (document === "design"
+        ? deps.runDesigns.findByRun(runId)?.overview?.questions
+        : undefined) ?? [];
+    return questionCount !== undefined && questionCount !== questions.length
+      ? undefined
+      : givenAnswersOf(questions, answers);
   }
 
   // タスクと止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
@@ -196,7 +218,7 @@ export function createApproveGateDocument(deps: {
       return CONFLICT;
     }
     const approved = documentApproved(recorded);
-    const answers = answersOf(document, runId, input.answers);
+    const answers = answersOf(document, runId, input);
     if (answers === undefined) return CONFLICT;
     if (document !== "design") {
       return { ok: true, run, approved, requirements: undefined, answers };
@@ -234,8 +256,8 @@ export function createApproveGateDocument(deps: {
           }),
           productId: item.productId,
           repository: item.repository,
-          // サブタスクは、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
-          source: "ui",
+          // 追加元は、承認した入口にする。元の Issue は、親だけが持つ。
+          source: CHILD_SOURCE[approval.entry],
           status: "todo",
           causedBy: null,
           startAfter: null,
@@ -314,7 +336,7 @@ export function createApproveGateDocument(deps: {
           item,
           first.run,
           children,
-          approvalOf("design", input.digest, first.requirements, first.answers),
+          approvalOf("design", input, first.requirements, first.answers),
         );
       }
     }
@@ -341,7 +363,7 @@ export function createApproveGateDocument(deps: {
         : {
             approval: approvalOf(
               document,
-              input.digest,
+              input,
               again.requirements,
               again.answers,
             ),

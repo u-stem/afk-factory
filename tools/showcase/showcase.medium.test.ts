@@ -10,6 +10,7 @@ import { readIssueLeftover } from "@/server/application/read-issue-leftover";
 import { screenshotsPath } from "@/server/application/run-paths";
 import { progressOf } from "@/server/domain/away";
 import { judgeFindingFix } from "@/server/domain/finding-fix-status";
+import { documentApproved } from "@/server/domain/gate-document";
 import { resumeOrder } from "@/server/domain/next-work-item";
 import { costBreakdownOf } from "@/server/domain/run-cost";
 import {
@@ -38,6 +39,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -167,6 +169,17 @@ describe("buildShowcase", () => {
       expect(leftover?.state).toBe(state);
       expect(leftover?.closable).toBe(closable);
       expect(leftover?.omissions.kind).toBe(omissions);
+    },
+  );
+
+  test.each(["awaiting-children-1", "split-canceled-1", "split-trashed-1"])(
+    "has the design of %s, which was split, approved as the screen shows it",
+    (key) => {
+      const design = createSqliteRunDesignRepository(db).findByRun(
+        showcase.ids.runs[key] ?? "",
+      );
+
+      expect(design !== undefined && documentApproved(design)).toBe(true);
     },
   );
 

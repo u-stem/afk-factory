@@ -3,6 +3,7 @@ import {
   MOCKUP_FAILURE_REASONS,
   type MOCKUP_SKIP_REASONS,
 } from "@/server/domain/design-mockup";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { clip, oneLine } from "@/server/domain/report-text";
 import { FAILURE_KINDS } from "@/server/domain/run";
@@ -99,8 +100,10 @@ export function tidyMockupPlace(place: MockupPlace): MockupPlace {
 /** 頼まれた見本の直し。 */
 export type MockupRevisionRequest = {
   readonly runId: string;
-  /** 人が添えた注文。 */
+  /** 添えた注文。 */
   readonly note: string;
+  /** 注文を送った入口。入口を残す前の直しは null。 */
+  readonly entry: GateEntry | null;
   /** 注文が指す場所。頼んだときの今の見本の要素である。場所を指さない注文では空。 */
   readonly places: readonly MockupPlace[];
   readonly requestedAt: Date;

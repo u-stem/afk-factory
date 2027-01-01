@@ -13,6 +13,7 @@ import {
   type DesignRefusal,
   designRefusalText,
 } from "@/server/application/run-work-item-design-prompts";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import {
   type AnswerRefusal,
   objectionAnswersPrompt,
@@ -64,7 +65,7 @@ type RefutationInput = {
   /** 設計が前提にした要件。要件を書かない流れでは undefined。 */
   readonly requirements: RequirementsToRefute | undefined;
   /** 設計のやり直しに、人が添えた注文。古い順。やり直しでなければ空。 */
-  readonly notes: readonly string[];
+  readonly notes: readonly RedoNote[];
   /** 書き直した設計を読む。設計を初めに書いたときと、同じ決まりで確かめる。 */
   readonly readDesign: (
     value: unknown,

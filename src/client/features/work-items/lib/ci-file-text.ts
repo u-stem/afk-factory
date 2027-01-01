@@ -2,6 +2,7 @@ import type {
   CiFileEntry,
   CiFileList,
 } from "@/client/features/work-items/api/work-items-api";
+import { APPROVAL_WORKTREE_MISSING_MESSAGE } from "@/shared/gate-review";
 
 /** 状況のタブの、CI のファイルの節の見出し。 */
 export const CI_FILES_HEADING = "ワークフローの変更";
@@ -36,14 +37,6 @@ export const BINARY_TEXT = "バイナリのファイルです";
 export function diffRegionLabel(path: string): string {
   return `${path} の差分`;
 }
-
-/**
- * 「承認して進める」を断られ、止めたコミットが画面と同じままだったときの、エラーのトーストの文。
- *
- * そのときに断られるのは、作業のフォルダがないときである。再開しても進めないので、中止してやり直すことを伝える。
- */
-export const CI_FILES_WORKTREE_MISSING_MESSAGE =
-  "作業のフォルダが見つからないため、承認できませんでした。中止してやり直してください。";
 
 const CHANGE_LABELS = {
   added: "追加",
@@ -140,6 +133,6 @@ export function pushConflictMessage(
 ): string | undefined {
   if (reread === undefined) return undefined;
   return reread.head === shownHead
-    ? CI_FILES_WORKTREE_MISSING_MESSAGE
+    ? APPROVAL_WORKTREE_MISSING_MESSAGE
     : CI_FILES_STALE_MESSAGE;
 }

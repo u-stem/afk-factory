@@ -14,16 +14,24 @@ import {
   CI_FAILURE_CAUSES,
   CI_REPAIR_REASONS,
 } from "@/server/domain/ci-repair";
+import { TURN_TIMINGS } from "@/server/domain/design-decision";
+import type { MockupSummary } from "@/server/domain/design-mockup";
 import {
+  OBJECTION_ANSWERS,
+  OBJECTION_DROP_REASONS,
+  OBJECTION_LABELS,
+  OBJECTION_SUBJECTS,
   REFUTATION_ANSWER_STOPS,
   REFUTATION_OUTCOMES,
   REFUTATION_REASONS,
 } from "@/server/domain/design-refutation";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import {
   FLOW_PATTERN_NAMES,
   PATTERN_CHOOSERS,
 } from "@/server/domain/flow-pattern";
+import { GATE_DOCUMENT_NAMES } from "@/server/domain/gate-document";
 import {
   INTERNAL_ERROR_SOURCES,
   isInternalErrorKind,
@@ -825,7 +833,8 @@ export const githubIntakeState = z.object({
 });
 
 // 読み取り専用の配列と項目も受ける。ユースケースの結果は、読み取り専用の型で持つ。
-type DeepReadonly<T> = T extends readonly (infer Item)[]
+/** 結果の値は、読むだけで使うので、配列も読み取り専用で受ける。 */
+export type DeepReadonly<T> = T extends readonly (infer Item)[]
   ? readonly DeepReadonly<Item>[]
   : T extends object
     ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
@@ -850,3 +859,169 @@ export function success<S extends z.ZodType<Record<string, unknown>>>(
     structuredContent: parsed,
   };
 }
+
+const texts = z.array(z.string());
+
+// 画面のモックアップを作った結果の名前。domain の `MockupSummary` と同じ値で、足りなければ型の検査が落ちる。
+const MOCKUP_OUTCOMES = [
+  "drawn",
+  "not_needed",
+  "failed",
+  "skipped",
+] as const satisfies readonly MockupSummary["outcome"][];
+
+/** 確認を待つ文書に、頼めるやり直しの種類。 */
+export const REDO_KINDS = ["requirements", "design", "mockup"] as const;
+
+// 確認を待つ要件。エージェントが書いた文。
+const requirementsDocument = z.object({
+  summary: z.string(),
+  acceptanceCriteria: texts,
+  constraints: texts,
+  outOfScope: texts,
+  openQuestions: texts,
+});
+
+const objectionEvidence = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("code"),
+    path: z.string(),
+    line: count.nullable(),
+  }),
+  z.object({ kind: z.enum(["criterion", "constraint"]), number: count }),
+]);
+
+// 設計の反証の、反論と答え。反論したエージェントと、設計のエージェントが書いた文。
+const refutationDocument = z.object({
+  outcome: z.enum(REFUTATION_OUTCOMES),
+  reason: z.enum(REFUTATION_REASONS).nullable(),
+  objections: z.array(
+    z.object({
+      label: z.enum(OBJECTION_LABELS),
+      about: z.enum(OBJECTION_SUBJECTS),
+      title: z.string(),
+      body: z.string(),
+      evidence: z.array(objectionEvidence),
+      answer: z
+        .object({ status: z.enum(OBJECTION_ANSWERS), reason: z.string() })
+        .nullable(),
+    }),
+  ),
+  dropped: z.array(
+    z.object({
+      label: z.enum(OBJECTION_LABELS),
+      title: z.string(),
+      reason: z.enum(OBJECTION_DROP_REASONS),
+    }),
+  ),
+  answerStop: z.enum(REFUTATION_ANSWER_STOPS).nullable(),
+});
+
+// 確認を待つ設計。エージェントが書いた文。
+const designDocument = z.object({
+  summary: z.string(),
+  approach: z.string(),
+  files: texts,
+  openQuestions: texts,
+  // 影響の範囲と節。記録する前の設計は null と空である。
+  impact: z.string().nullable(),
+  sections: z.array(
+    z.object({ kind: z.enum(DESIGN_SECTION_KINDS), text: z.string() }),
+  ),
+  decision: z
+    .object({
+      irreversible: texts,
+      personSteps: z.array(
+        z.object({ at: z.enum(TURN_TIMINGS), text: z.string() }),
+      ),
+      notDoing: texts,
+      alternatives: z.array(
+        z.object({ option: z.string(), reason: z.string() }),
+      ),
+    })
+    .nullable(),
+  split: z
+    .object({
+      children: z.array(
+        z.object({
+          order: count,
+          title: z.string(),
+          description: z.string(),
+          criteria: z.array(count),
+          dependsOn: z.array(count),
+        }),
+      ),
+      noSplitReason: z.string(),
+    })
+    .nullable(),
+  refutation: refutationDocument.nullable(),
+});
+
+const gateQuestion = z.object({
+  number: count,
+  text: z.string(),
+  options: texts,
+  // 勧める選択肢の番号。1から数える。
+  recommended: count.nullable(),
+  reason: z.string(),
+  // この問いに答える意味がある場合。
+  when: z.object({ question: count, option: count }).nullable(),
+  // 選ぶと、設計の書き直しが要る選択肢の番号。
+  needsRedo: z.array(count),
+});
+
+export const waitingDocument = z.object({
+  document: z.enum(GATE_DOCUMENT_NAMES),
+  runId: z.string(),
+  digest: z.string(),
+  // 設計と一緒に承認する要件の指紋。一緒に承認する要件がなければ null。
+  requirementsDigest: z.string().nullable(),
+  // 問いの並びの版の印。問いがなければ null。
+  questionsDigest: z.string().nullable(),
+  requirements: requirementsDocument.nullable(),
+  design: designDocument.nullable(),
+  questions: z.array(gateQuestion),
+  // 画面のモックアップ。画面を変えない設計と、要件の確認では null。
+  mockup: z
+    .object({
+      outcome: z.enum(MOCKUP_OUTCOMES),
+      reason: z.string().nullable(),
+    })
+    .nullable(),
+  redoable: z.array(z.enum(REDO_KINDS)),
+});
+
+export const designMockup = z.object({
+  runId: z.string(),
+  // この HTML の版の印。承認のときに渡す。
+  mockup: z.string(),
+  assumptions: texts,
+  html: z.string(),
+});
+
+// 承認したもの。設計の確認で要件も一緒に承認すると、`requirements_and_design` である。
+const APPROVED_DOCUMENTS = [
+  "requirements",
+  "design",
+  "requirements_and_design",
+] as const;
+
+/** 承認したもの(`approve_document` の結果の `approved`)。 */
+export type ApprovedDocuments = (typeof APPROVED_DOCUMENTS)[number];
+
+export const gateApproved = z.object({
+  ok: z.literal(true),
+  approved: z.enum(APPROVED_DOCUMENTS),
+  // 前の呼び出しか、ほかの入口で、読んだ版がもう承認されていた。何も送っていない。
+  alreadyApproved: z.boolean(),
+  splitChildren: count,
+  // 承認と一緒に送った答え。
+  answers: z.array(z.object({ question: count, answer: z.string() })),
+  // 答えずに承認した問いの番号。
+  unanswered: z.array(count),
+});
+
+export const gateSentBack = z.object({
+  ok: z.literal(true),
+  redone: z.enum(REDO_KINDS),
+});

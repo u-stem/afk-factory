@@ -34,6 +34,7 @@ import { GitHubSettings } from "@/client/features/factory/components/github-sett
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { GithubSyncPull } from "@/client/features/factory/components/github-sync-pull";
 import { LimitSettings } from "@/client/features/factory/components/limit-settings";
+import { McpDelegationGroup } from "@/client/features/factory/components/mcp-delegation-group";
 import { ReviewSettings } from "@/client/features/factory/components/review-settings";
 import { UpdateGroup } from "@/client/features/factory/components/update-group";
 import { WorkSettings } from "@/client/features/factory/components/work-settings";
@@ -1399,8 +1400,20 @@ const settingsDockerRoute = createRoute({
 const settingsMcpRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/settings/mcp",
-  component: McpSettings,
+  component: SettingsMcpRoute,
 });
+
+// 「任せる操作」はファクトリーの設定で、登録の形はこの画面の中だけのものなので、ここで並べる。
+function SettingsMcpRoute() {
+  return (
+    <>
+      <McpSettings />
+      <McpDelegationGroup
+        factory={rootRoute.useLoaderData<typeof router>().factory}
+      />
+    </>
+  );
+}
 
 const settingsDevicesRoute = createRoute({
   getParentRoute: () => settingsRoute,

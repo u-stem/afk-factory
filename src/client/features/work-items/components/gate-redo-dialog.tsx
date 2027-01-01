@@ -6,10 +6,6 @@ import { NoteFormDialog } from "@/client/features/work-items/components/note-for
 import { useGateRedoForm } from "@/client/features/work-items/hooks/use-gate-redo-form";
 import { redoFailureErrors } from "@/client/features/work-items/lib/gate-redo-form";
 import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
-import {
-  noteAfterAnswers,
-  type SaidAnswer,
-} from "@/client/features/work-items/lib/question-answers";
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { focusMainHeading } from "@/client/lib/main-content";
@@ -22,6 +18,7 @@ import {
   GATE_REDO_SUBMIT_LABEL,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
+import { noteAfterAnswers, type SaidAnswer } from "@/shared/question-answers";
 
 // 注文と一緒に伝える答え。人が前の画面で選んだものなので、ここでは変えられない。
 function GivenAnswers({ answers }: { answers: readonly SaidAnswer[] }) {

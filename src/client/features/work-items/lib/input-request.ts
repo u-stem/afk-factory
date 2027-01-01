@@ -6,12 +6,6 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  type AnswerChoice,
-  noteAfterAnswers,
-  type Question,
-  saidAnswersOf,
-} from "@/client/features/work-items/lib/question-answers";
-import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
   groupFieldErrors,
@@ -22,6 +16,12 @@ import {
   CONTINUE_CONFLICT_TEXTS,
 } from "@/shared/action-conflict-text";
 import { describeFieldError } from "@/shared/field-error-text";
+import {
+  type AnswerChoice,
+  noteAfterAnswers,
+  type Question,
+  saidAnswersOf,
+} from "@/shared/question-answers";
 
 /**
  * カードが、人に答えてもらう問い。

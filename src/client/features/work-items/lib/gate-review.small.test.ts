@@ -1,12 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Run } from "@/client/features/work-items/api/work-items-api";
-import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import {
   approvalEffectOf,
-  approvedTextOf,
   criteriaOfDesign,
-  gateConflictMessage,
   mockupKeyOf,
   mockupRedoTargetOf,
   mockupStateOf,
@@ -16,7 +13,6 @@ import {
 } from "@/client/features/work-items/lib/gate-review";
 import { PLAIN_OVERVIEW } from "@/shared/design-overview.test-support";
 import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
-import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
 
 const DESIGN: NonNullable<Run["design"]> = {
@@ -36,6 +32,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
   split: null,
   refutation: null,
@@ -52,6 +49,7 @@ const REQUIREMENTS: NonNullable<Run["requirements"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
 };
 
@@ -147,90 +145,6 @@ describe("recordedDocumentsOf", () => {
     expect(
       recordedDocumentsOf({ id: "run-1", requirements: null, design: null }),
     ).toEqual([]);
-  });
-});
-
-describe("approvedTextOf", () => {
-  const NOW = Date.parse("2026-12-15T03:00:00.000Z");
-
-  test("says when a person approved the document", () => {
-    expect(
-      approvedTextOf({ approvedAt: "2026-12-14T15:20:00.000Z" }, NOW),
-    ).toContain("に承認");
-  });
-
-  test("says nothing for a document that nobody approved", () => {
-    expect(approvedTextOf({ approvedAt: null }, NOW)).toBeUndefined();
-  });
-});
-
-describe("gateConflictMessage", () => {
-  const shown = DESIGN.digest;
-
-  test("says that the folder is missing when the same document still waits", () => {
-    expect(gateConflictMessage(shown, [waiting()])).toBe(
-      CI_FILES_WORKTREE_MISSING_MESSAGE,
-    );
-  });
-
-  test("tells to check the design again when another design waits now", () => {
-    const next = waiting({ design: { ...DESIGN, digest: "e".repeat(64) } });
-
-    expect(gateConflictMessage(shown, [next])).toBe(
-      GATE_DOCUMENT_TEXTS.design.staleMessage,
-    );
-  });
-
-  test("tells to check the requirements again when other requirements wait now", () => {
-    const next = waitingForRequirements({
-      requirements: { ...REQUIREMENTS, digest: "e".repeat(64) },
-    });
-
-    expect(gateConflictMessage(REQUIREMENTS.digest, [next])).toBe(
-      GATE_DOCUMENT_TEXTS.requirements.staleMessage,
-    );
-  });
-
-  test("says that the folder is missing when the same requirements still wait", () => {
-    expect(
-      gateConflictMessage(REQUIREMENTS.digest, [waitingForRequirements()]),
-    ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
-  });
-
-  test("says nothing when the run already moved on", () => {
-    expect(
-      gateConflictMessage(shown, [waiting({ resumeRequested: true })]),
-    ).toBeUndefined();
-  });
-
-  test("says nothing when the item is gone", () => {
-    expect(gateConflictMessage(shown, undefined)).toBeUndefined();
-  });
-
-  test("says nothing about the requirements that the section did not show", () => {
-    expect(
-      gateConflictMessage(shown, [waiting({ requirements: REQUIREMENTS })]),
-    ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
-  });
-
-  test("tells to check the requirements again when the requirements shown with the design changed", () => {
-    const next = waiting({
-      requirements: { ...REQUIREMENTS, digest: "e".repeat(64) },
-    });
-
-    expect(gateConflictMessage(shown, [next], REQUIREMENTS.digest)).toBe(
-      GATE_DOCUMENT_TEXTS.requirements.staleMessage,
-    );
-  });
-
-  test("says that the folder is missing when both documents shown still wait", () => {
-    expect(
-      gateConflictMessage(
-        shown,
-        [waiting({ requirements: REQUIREMENTS })],
-        REQUIREMENTS.digest,
-      ),
-    ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
   });
 });
 
@@ -546,7 +460,9 @@ describe("criteriaOfDesign", () => {
     expect(
       criteriaOfDesign(
         [
-          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-3", {
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           written("run-2", {
             continuesInputRequest: { id: "stop-1", note: "Go on" },
           }),
@@ -562,7 +478,9 @@ describe("criteriaOfDesign", () => {
       criteriaOfDesign(
         [
           written("run-1", { requirements: requirements("first") }),
-          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-3", {
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           written("run-2", { requirements: requirements("second") }),
         ],
         "run-3",
@@ -583,7 +501,9 @@ describe("criteriaOfDesign", () => {
   });
 
   test("finds nothing when no run is left to go back to, or the run is unknown", () => {
-    const runs = [written("run-1", { designRedo: { note: "Smaller" } })];
+    const runs = [
+      written("run-1", { designRedo: { note: "Smaller", entry: "screen" } }),
+    ];
 
     expect([
       criteriaOfDesign(runs, "run-1"),

@@ -1169,7 +1169,7 @@ function plannedDocument(
     patternOfRun(run, context.item.kind),
     document,
     owner,
-  ).map((redo) => redo.note);
+  );
   const withNotes = notes.length === 0 ? {} : { notes };
   const missing = new RunFailure(
     GATE_DOCUMENTS[document].failureKind,

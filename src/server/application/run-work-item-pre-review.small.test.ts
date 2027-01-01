@@ -352,6 +352,7 @@ function setUp(options: Options = {}) {
                 costUsd: 0,
                 activeMs: 0,
                 createdAt: NOW,
+                approvedEntry: null,
                 ...options.requirements,
               },
             ],
@@ -807,6 +808,7 @@ describe("reviewBeforePullRequest", () => {
       digest: "d1",
       approvedAt: NOW,
       approvedDigest: "d1",
+      approvedEntry: null,
     };
 
     test("gives the criteria to the review as the yardstick, in a fence", async () => {

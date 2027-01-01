@@ -13,6 +13,7 @@ import { COMMANDS } from "@/cli/commands";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+import { SCREEN_GATE_RULES } from "@/server/presentation/mcp.test-support";
 import { createPhoneApi } from "@/server/presentation/phone-api";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 
@@ -43,7 +44,7 @@ const REASONS = {
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
-    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own document, and the user would never read it.",
+    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. The MCP entry has it while the user delegates it in the settings, and the switch closes it there. The CLI does not have it: a command only names itself, so no setting could close it.",
   dialog_hint:
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
@@ -83,7 +84,7 @@ const REASONS = {
   item_images:
     "The images are pictures that a person attached, and they can show secret values. Attaching them, looking at them and taking one out are for the screen for now. A terminal cannot show them, and the MCP entry does not take or return them.",
   design_mockup:
-    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
+    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   proposal_findings:
@@ -118,7 +119,11 @@ const REASONS = {
 
 type Reason = keyof typeof REASONS;
 
-type McpTool = { readonly tool: string };
+type McpTool = {
+  readonly tool: string;
+  /** 同じ操作を、目的を分けて読むツール。 */
+  readonly also?: readonly string[];
+};
 
 type Row = {
   /** `true` は、CLI が呼ぶ。理由は、画面だけに残す訳。 */
@@ -127,12 +132,16 @@ type Row = {
   readonly mcp: McpTool | Reason;
 };
 
-function tool(name: string): McpTool {
-  return { tool: name };
+function tool(name: string, ...also: string[]): McpTool {
+  return { tool: name, also };
 }
 
 function both(mcpTool: string): Row {
   return { cli: true, mcp: tool(mcpTool) };
+}
+
+function documentGate(mcpTool: string): Row {
+  return { cli: "document_gate", mcp: tool(mcpTool) };
 }
 
 function screenOnly(reason: Reason): Row {
@@ -153,7 +162,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
   // `get_work_item` は、タスクと実行の記録を、1つの結果で返す。
-  "GET /work-items/:id/runs": both("get_work_item"),
+  // 確認を待つ要件と設計の全文は、任せる設定の間だけ、`get_waiting_document` が返す。
+  "GET /work-items/:id/runs": {
+    cli: true,
+    mcp: tool("get_work_item", "get_waiting_document"),
+  },
   "POST /work-items": both("add_work_item"),
   // タスクを足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
   "POST /work-items/readiness": both("check_work_item"),
@@ -180,21 +193,26 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
+  // 要件と設計の承認とやり直しは、任せる設定の間だけ、MCP の入口にも出す。CLI には出さない。
   "POST /work-items/:id/runs/:runId/requirements-approval":
-    screenOnly("document_gate"),
+    documentGate("approve_document"),
   "POST /work-items/:id/runs/:runId/requirements-redo":
-    screenOnly("document_gate"),
+    documentGate("redo_document"),
   "POST /work-items/:id/runs/:runId/design-approval":
-    screenOnly("document_gate"),
-  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("document_gate"),
-  "POST /work-items/:id/runs/:runId/mockup-redo": screenOnly("document_gate"),
+    documentGate("approve_document"),
+  "POST /work-items/:id/runs/:runId/design-redo": documentGate("redo_document"),
+  "POST /work-items/:id/runs/:runId/mockup-redo": documentGate("redo_mockup"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
   // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
   // 設計に添えた、画面のモックアップの HTML。隔離した枠でだけ描くので、画面だけに出す。
-  "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
+  // CLI は HTML を描けない。MCP の入口は、承認を任せる設定の間だけ、読むエージェントに渡す。
+  "GET /work-items/:id/runs/:runId/mockup": {
+    cli: "design_mockup",
+    mcp: tool("get_design_mockup"),
+  },
   // 実装した画面の画像と、並べる見本。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/screenshots/mockup":
     screenOnly("screenshots"),
@@ -522,6 +540,9 @@ const MCP_USE_CASES: McpUseCases = {
   stopAutoRun: unused,
   findWorkItemIdByNumber: unused,
   isAlreadyDone: unused,
+  // 任せる設定にして、確認のツールも、一覧に出して確かめる。
+  documentApprovalDelegated: () => true,
+  gateRules: SCREEN_GATE_RULES,
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";
@@ -717,16 +738,14 @@ function rowsWhere(wanted: (row: Row) => boolean): Set<string> {
   );
 }
 
-function mcpToolOf(row: Row): string | undefined {
-  return typeof row.mcp === "object" ? row.mcp.tool : undefined;
+function mcpToolsOf(row: Row): readonly string[] {
+  return typeof row.mcp === "object"
+    ? [row.mcp.tool, ...(row.mcp.also ?? [])]
+    : [];
 }
 
 function toolsOfRows(): Set<string> {
-  const names = Object.values(OPERATIONS).flatMap((row) => {
-    const name = mcpToolOf(row);
-    return name === undefined ? [] : [name];
-  });
-  return new Set(names);
+  return new Set(Object.values(OPERATIONS).flatMap(mcpToolsOf));
 }
 
 const SEE = "See docs/development/entries.md.";

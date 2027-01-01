@@ -149,6 +149,7 @@ function retryWith(
   fail = false,
 ) {
   return createRetryWorkItem({
+    documentApprovalDelegated: () => false,
     workItems: w.repository,
     splits: createSqliteWorkItemSplitRepository(db),
     runs: w.runs,

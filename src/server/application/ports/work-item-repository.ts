@@ -8,6 +8,7 @@ import type {
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { MockupPlace } from "@/server/domain/mockup-revision";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
@@ -68,6 +69,7 @@ type CleanupChange =
  *   - 要件か設計の門の「この要件で進める」「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
  *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行にその文書がなければ、承認には何も書かない
  *   - 指紋が今の文書と合うかは、呼ぶ側が確かめる(`documentApproved`)
+ *   - `entry` は、承認した入口で、承認と同じ行に書く。一緒に承認する要件の行にも、同じ値を書く
  *   - `answers` は、人が承認と一緒に答えた決まっていない点で、承認と同じ行に書く。答えがなければ省く
  *   - `approval.requirements` があれば、設計の承認と一緒に、その実行(`runId`)の要件にも承認を書く。要件と設計の門をまとめた流れで渡す。要件の行は、設計と別の実行のことがある
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、タスクの並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
@@ -105,6 +107,7 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
+    readonly entry: GateEntry;
     readonly answers?: readonly GivenAnswer[];
     readonly requirements?: {
       readonly runId: string;
@@ -410,7 +413,7 @@ export interface WorkItemRepository {
    * 履歴の `runId` には、新しい実行の ID を渡す。
    * 前の実行の文書がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
    *
-   * @param input `document` はやり直す文書。`previousRunId` は前の実行の ID。`run` は足す実行。`note` は人の注文。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
+   * @param input `document` はやり直す文書。`previousRunId` は前の実行の ID。`run` は足す実行。`note` は注文で、`entry` はそれを送った入口。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
    * @returns 書いたら true。タスクが一時停止でないか、前の実行が止めた状態でなければ、何も書かずに false。
    */
   redoGate(input: {
@@ -419,6 +422,7 @@ export interface WorkItemRepository {
     readonly pauseReason: PauseReason;
     readonly run: NewGateRedoRun;
     readonly note: string;
+    readonly entry: GateEntry;
     readonly change: StatusChange;
   }): boolean;
 
@@ -432,13 +436,14 @@ export interface WorkItemRepository {
    * タスクが一時停止で、実行が設計の門の理由(`design_review`)の一時停止で、「再開」を求めておらず、設計の承認がなく、終えていない直しがないときだけ書く。
    * 設計の指紋、今の見本があるか、回数の上限、残りの金額と時間は、呼ぶ側が確かめる。
    *
-   * @param input `runId` は設計を書いた実行。`note` は人の注文。`places` は注文が指す場所。`change` は履歴の1行で、実行の ID は `runId` になる。
+   * @param input `runId` は設計を書いた実行。`note` は注文で、`entry` はそれを送った入口。`places` は注文が指す場所。`change` は履歴の1行で、実行の ID は `runId` になる。
    * @returns 書いたら true。止めた状態でないか、承認か、終えていない直しがあれば、何も書かずに false。
    */
   redoMockup(input: {
     readonly workItemId: string;
     readonly runId: string;
     readonly note: string;
+    readonly entry: GateEntry;
     readonly places: readonly MockupPlace[];
     readonly change: Pick<StatusChange, "at" | "actor" | "reason">;
   }): boolean;

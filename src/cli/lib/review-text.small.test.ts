@@ -120,6 +120,7 @@ const REQUIREMENTS: NonNullable<Run["requirements"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
 };
 
@@ -163,6 +164,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
   split: null,
   refutation: REFUTATION_SAMPLE,
@@ -183,6 +185,7 @@ const FULL_RUN: Run = run({
     {
       number: 1,
       note: "Move the box.",
+      entry: null,
       places: [
         { number: 4, label: "MARK-mockup-place", heading: "MARK-mockup-head" },
       ],
@@ -311,6 +314,7 @@ describe("withoutReviewText", () => {
     const revision = {
       number: 1,
       note: "Move the box.",
+      entry: null,
       places: [{ number: 4, label: "MARK-place", heading: "MARK-heading" }],
       result: { outcome: "declined", reason: "MARK-declined" },
       costUsd: 0.2,

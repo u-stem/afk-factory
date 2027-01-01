@@ -319,6 +319,7 @@ function setUp(options: Setup = {}) {
                 digest: "d",
                 approvedAt: options.unapproved ? null : NOW,
                 approvedDigest: options.unapproved ? null : "d",
+                approvedEntry: null,
               },
             ],
       ),

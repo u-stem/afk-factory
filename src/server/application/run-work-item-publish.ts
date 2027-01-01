@@ -36,6 +36,7 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import { fixPrePrFindings } from "@/server/application/run-work-item-fix-findings";
+import { isDelegatedNote } from "@/server/application/run-work-item-gate-prompts";
 import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
@@ -66,6 +67,7 @@ import {
   scanTestFiles,
   unreadWithoutDiff,
 } from "@/server/application/scan-test-files";
+import { parentApprovalLines } from "@/server/application/split-parent-records";
 import {
   type DependencyCheck,
   dependencyRecordLines,
@@ -1545,11 +1547,17 @@ export function decideFlags(
   return { flags, summary };
 }
 
-// 記録の、要件と設計の行の文。
+// 記録の、要件と設計の行の文。MCP からの承認は、言い分ける。代わりのエージェントが承認した場合を、マージする人が読めるようにするため。
 const GATE_RECORD_LABELS = {
-  requirements: "要件: 実装の前に人が承認",
-  design: "設計: 実装の前に人が承認",
-} as const satisfies Record<GateDocument, string>;
+  requirements: {
+    person: "要件: 実装の前に人が承認",
+    mcp: "要件: 実装の前に MCP から承認",
+  },
+  design: {
+    person: "設計: 実装の前に人が承認",
+    mcp: "設計: 実装の前に MCP から承認",
+  },
+} as const satisfies Record<GateDocument, { person: string; mcp: string }>;
 
 // 記録の節に書く、PR 前のレビューの指摘の直し。PR を作った実行の、終えた直しの記録と、そのレビューの報告。
 // 新しく PR を作る実行と、前の流れが作った PR を書き換える実行は、自分の実行の記録を読み、検証した先頭が、直した後の先頭か、レビューした先頭のものを選ぶ。
@@ -1843,22 +1851,36 @@ function mutationTestLines(context: RunContext, head: string): string[] {
   return [mutationTestLine(test, { atCreation: revising, beforeFix })];
 }
 
+// 記録の行に添える、やり直した回数。MCP から頼んだ分があれば、そのことも書く。
+// マージする人が、自分の書いていない注文で書き直した文書だと分かるため。
+function redoCountText(all: number, overMcp: number): string {
+  if (all === 0) return "";
+  const mcp = overMcp === 0 ? "" : `、うち MCP から${overMcp}回`;
+  return `（やり直し${all}回${mcp}）`;
+}
+
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
 // 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書に、人の承認があるときだけ書く。要件を書き直した後の、古い要件に合わせた設計は、書かない。文書のない実行と、承認のない前の記録は、書かない。
 // 実行の連なりから決めるので、同じ PR を書き換える修正の実行も、同じ行になる。文書の文は、PR の本文に入れない。
 function gateReviewLines(context: RunContext): string[] {
   const { deps } = context;
   const owner = workTreeOwnerId(context.run);
-  return GATE_DOCUMENT_NAMES.flatMap((document) => {
+  const own = GATE_DOCUMENT_NAMES.flatMap((document) => {
     const latest = byDocument(document, {
       requirements: () => deps.runRequirements.findLatestOfFlow(owner),
       design: () => findCurrentDesignOfFlow(deps, owner),
     });
     if (latest === undefined || !documentApproved(latest)) return [];
-    const redone = redosOf(deps, document).countInFlow(owner);
-    const label = GATE_RECORD_LABELS[document];
-    return [redone === 0 ? label : `${label}（やり直し${redone}回）`];
+    const redos = redosOf(deps, document);
+    const redone = redoCountText(
+      redos.countInFlow(owner),
+      redos.listInFlow(owner).filter(isDelegatedNote).length,
+    );
+    const labels = GATE_RECORD_LABELS[document];
+    const label = latest.approvedEntry === "mcp" ? labels.mcp : labels.person;
+    return [`${label}${redone}`];
   });
+  return [...parentApprovalLines(deps, context.item.id), ...own];
 }
 
 /**

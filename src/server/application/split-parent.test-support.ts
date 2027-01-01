@@ -19,6 +19,7 @@ const recordAt = (at: Date) => ({
   activeMs: 1000,
   approvedAt: at,
   approvedDigest: "parent-digest",
+  approvedEntry: null,
   createdAt: at,
 });
 
@@ -77,6 +78,7 @@ export function createFakeSplitChild(own: {
       parentId: "parent",
       runId: parent.runId,
       approvedDigest: parent.digest,
+      approvedEntry: null,
       createdAt: at,
     }),
     listChildren: () => [

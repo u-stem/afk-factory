@@ -8,6 +8,7 @@ import type { WorkItemSplitRepository } from "@/server/application/ports/work-it
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import { workTreeOwnerId } from "@/server/domain/run";
+import type { WorkItem } from "@/server/domain/work-item";
 import { canTransition } from "@/server/domain/work-item-status";
 
 /**
@@ -27,11 +28,11 @@ type RetryWorkItemResult =
 /**
  * やり直しを求めた入口。
  *
- * MCP の入口は、確認待ちの調査と、入力待ちのタスクと、再発防止の保留をやり直せない。
+ * MCP の入口は、確認待ちの調査と、入力待ちのタスクをやり直せない。承認を任せていない間は、再発防止の保留もやり直せない。
  * 調査と入力待ちは、まだ読まれていない結果や止まりを、呼んだ Claude が消し、
  * 確認待ちの調査の上限と、入力待ちを数える PR の確認待ちの上限を、人が読まないまま空けられないようにするため。
  * 再発防止のタスクの保留は、やり直すと着手待ちへ移り、保留を解くことと同じ承認になるため。
- * 新しいモデルに足す、指示の見直しのタスクの保留も、追加元が同じなので、同じにやり直せない。
+ * 新しいモデルに足す、指示の見直しのタスクの保留も、追加元が同じなので、同じに扱う。
  */
 type RetryEntry = "human" | "mcp";
 
@@ -39,6 +40,21 @@ export type RetryWorkItem = (
   id: string,
   entry: RetryEntry,
 ) => Promise<RetryWorkItemResult>;
+
+// MCP の入口が、やり直せないタスクか。理由は `RetryEntry` にある。
+function keptFromMcp(
+  item: Pick<WorkItem, "status" | "source">,
+  documentApprovalDelegated: () => boolean,
+): boolean {
+  if (item.status === "reported" || item.status === "awaiting_input") {
+    return true;
+  }
+  return (
+    item.status === "on_hold" &&
+    item.source === "improvement" &&
+    !documentApprovalDelegated()
+  );
+}
 
 /**
  * 失敗か中止のタスクを、着手待ちに戻すユースケースを作る。
@@ -49,8 +65,8 @@ export type RetryWorkItem = (
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  * 確認待ちの調査と入力待ちのタスクは、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
- * 再発防止(追加元が `improvement`)の保留も、人の入口だけがやり直せる。保留からのやり直しは、着手待ちへ移すので、保留を解くことと同じ承認になるため。
- * 新しいモデルに足す、指示の見直しのタスクも、追加元が同じなので、同じに断る。
+ * 再発防止(追加元が `improvement`)の保留は、承認を任せていない間(`documentApprovalDelegated`)は、人の入口だけがやり直せる。保留からのやり直しは、着手待ちへ移すので、保留を解くことと同じ承認になるため。
+ * 新しいモデルに足す、指示の見直しのタスクも、追加元が同じなので、同じに扱う。
  * 設計でサブタスクに分けた親(分割の行を持つ親)は、どの入口にも、状態を見る前に `split_not_retryable` を返す。中止にした親も同じである。
  * やり直した親がもう一度分ける案を出すと、前の分割と食い違い、承認がいつも食い違いで断られるため。
  * 人は、サブタスクをやり直すか、新しいタスクを足す。
@@ -58,7 +74,7 @@ export type RetryWorkItem = (
  * 止まりは、最初の await の前に、同期で閉じる。消している間に、続きの実行が始まらず、遅れた「続ける」も答えられない。消せなければ、開き直す。
  * 片付けの予定は、作業のフォルダを持つ実行の ID で取り出す(続きの実行は、連なりの最初の実行)。
  *
- * @param deps タスクと実行と入力待ちの止まりの保存先、設計で分けたサブタスクの保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
+ * @param deps タスクと実行と入力待ちの止まりの保存先、設計で分けたサブタスクの保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports、承認を任せるかを読む関数。
  * @returns 戻したら成功を、タスクがないか消してあれば `not_found` を、サブタスクに分けた親なら `split_not_retryable` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
@@ -78,6 +94,8 @@ export function createRetryWorkItem(deps: {
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
+  /** 要件と設計の承認を、MCP の入口に任せているか。再発防止の保留を、その入口がやり直せるかを決める。 */
+  readonly documentApprovalDelegated: () => boolean;
   /** 着手待ちに戻したときに呼ぶ。判断を待つタスクの、パターンの判断を急がせる。省くと、呼ばない。 */
   readonly onRetried?: () => void;
 }): RetryWorkItem {
@@ -89,10 +107,7 @@ export function createRetryWorkItem(deps: {
     }
     if (
       !canTransition(item.status, "todo") ||
-      (entry === "mcp" &&
-        (item.status === "reported" ||
-          item.status === "awaiting_input" ||
-          (item.status === "on_hold" && item.source === "improvement")))
+      (entry === "mcp" && keptFromMcp(item, deps.documentApprovalDelegated))
     ) {
       return { ok: false, reason: "not_retryable" };
     }

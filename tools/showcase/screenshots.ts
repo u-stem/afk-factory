@@ -169,7 +169,7 @@ function approveDesign(
     actor: "human",
     agoMinutes,
     runKey,
-    approval: { document: "design", digest: design.digest },
+    approval: { document: "design", digest: design.digest, entry: "screen" },
   });
   move("screened", "paused", "running", {
     reason: "resume",

@@ -17,9 +17,9 @@ import {
   splitActionsForPhone,
   withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
-import type { SaidAnswer } from "@/client/features/work-items/lib/question-answers";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import type { SaidAnswer } from "@/shared/question-answers";
 import { hasGithubEntry } from "@/shared/request-entry-text";
 import { isRevisionRun } from "@/shared/run-labels";
 
