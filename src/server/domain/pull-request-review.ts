@@ -331,7 +331,7 @@ export function unreadFilesOf(
  *
  * - `confined`: 作業のフォルダの中だけを読んだと言える
  * - `outside`: 実際に外を読んだ呼び出しがある
- * - `unknown_form`: エージェントの出力に、ファクトリーが知らない形の行か道具があった。見落としがあるかもしれない
+ * - `unknown_form`: エージェントの出力に、サーバーが知らない形の行か道具があった。見落としがあるかもしれない
  * - `unconfirmed`: 外を読んだ印はないが、中だけを読んだとも言えない。確かめが届いていないか、呼び出しと結果が結べない
  */
 export type ReadsVerdict =

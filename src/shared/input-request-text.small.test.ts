@@ -42,12 +42,10 @@ describe("INPUT_REQUEST_TEXTS", () => {
 
   test("names the notes of the card in the words of the screen and the CLI", () => {
     expect(INPUT_REQUEST_TEXTS).toEqual({
-      factsHeading: "ファクトリーが確認したこと",
+      factsHeading: "確認できたこと",
       messageHeading: "エージェントが最後に書いた文",
-      messageNote:
-        "エージェントが書いたもので、ファクトリーは確認していません。",
-      briefNote:
-        "エージェントの報告をまとめたもので、ファクトリーは確認していません。",
+      messageNote: "エージェントが書いたもので、内容は未確認です。",
+      briefNote: "エージェントの報告をまとめたもので、内容は未確認です。",
       unanswered: expect.any(Function),
       messageTruncated: "長いため前の部分を省いています。",
       messageGone: "エージェントの最後の文は残っていません。",
@@ -235,14 +233,14 @@ describe("inputFactRows", () => {
         label: "止まった理由",
         text: "署名のないコミットが残りました",
       },
-      { label: "確認したこと", text: "読めませんでした" },
+      { label: "記録", text: "読めませんでした" },
     ]);
   });
 
   test("gives only the row that says it could not read when the facts are gone and the reason is left out", () => {
     expect(
       inputFactRows("missing_trailer", null, { withReason: false }),
-    ).toEqual([{ label: "確認したこと", text: "読めませんでした" }]);
+    ).toEqual([{ label: "記録", text: "読めませんでした" }]);
   });
 });
 
@@ -503,7 +501,7 @@ describe("inputFactRows with informativeOnly", () => {
         withReason: false,
         informativeOnly: true,
       }),
-    ).toEqual([{ label: "確認したこと", text: "読めませんでした" }]);
+    ).toEqual([{ label: "記録", text: "読めませんでした" }]);
   });
 
   test("changes nothing for the default, which is what the CLI uses", () => {

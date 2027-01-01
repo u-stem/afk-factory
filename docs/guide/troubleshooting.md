@@ -86,7 +86,8 @@ afktory setup --check
 
 ## 画面が開かない
 
-画面は、サーバーが動いている Mac でだけ開けます。
+Mac で開かないときは、次の順に確認します。
+登録したデバイスで開かないときは、[接続できなくなったとき](./devices.md#接続できなくなったとき) を見てください。
 
 1. `afktory service status` で、サーバーが動いているかを見ます
 2. 止まっていれば、`afktory service start` で起動します
