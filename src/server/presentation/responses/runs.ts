@@ -142,7 +142,6 @@ function answeredQuestions(
     : [];
 }
 
-// 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。
 // 要件か設計の、承認の欄。今の文書の指紋で承認したときだけ持つ。承認していないか、別の指紋の承認は、どちらも null。
 // `approvedAt` は、人が「この要件で進める」「この設計で進める」を押した時刻である。
 // `approvedEntry` は、承認した入口(`screen`、`phone`、`mcp`)で、入口を残す前の承認は null である。画面と `afktory show` が、MCP からの承認を見分ける。MCP の入口の結果には出さない。
@@ -162,6 +161,7 @@ function approvalFields(
   };
 }
 
+// 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。
 function toDesignResponse(run: ListedRun) {
   const { design } = run;
   return design === null
