@@ -623,7 +623,10 @@ export function createAgentSessions(
         imagesTold,
         remind,
         usage: input.usage.capMain(cap, stage),
-        ...(stage === "look_at_screens" ? { onWorkCompleted: () => {} } : {}),
+        // 画面の報告で、作業と直しの最後の文を消さない。
+        ...(stage === "look_at_screens" || stage === "look_in_fix"
+          ? { onWorkCompleted: () => {} }
+          : {}),
       }),
     secondarySession: (
       role: SecondarySessionRole,

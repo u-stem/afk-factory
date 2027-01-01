@@ -160,7 +160,6 @@ function setUp(options: Options = {}) {
   });
   return {
     context,
-    session,
     run: () => lookAfterWork(context),
     git,
     events,
@@ -222,6 +221,40 @@ describe("lookAfterWork", () => {
     await world.run();
 
     expect(world.ranges).toEqual([[BASE, HEAD]]);
+  });
+
+  test("logs that it skipped the check because of uncommitted changes", async () => {
+    const world = setUp({ dirty: true });
+
+    await world.run();
+
+    expect(world.logged).toEqual([
+      "The changed screens of run run-1 were not checked: the worktree has uncommitted changes",
+    ]);
+  });
+
+  test("names at most 20 screens in one look", async () => {
+    const world = setUp({
+      answers: [
+        Array.from({ length: 21 }, (_, index) => canLook(`s${index + 1}.`)),
+      ],
+    });
+
+    await world.run();
+
+    expect(world.prompts[0]?.match(/^- s\d+\.$/gm)).toHaveLength(20);
+  });
+
+  test("leaves what the look did not commit to the checks", async () => {
+    const world = setUp({
+      answers: [[canLook("dialog")]],
+      works: [{ dirty: true }],
+    });
+
+    await world.run();
+
+    expect(world.events).toEqual(["ask", "look"]);
+    expect(world.git.dirty).toBe(true);
   });
 
   test.each([
@@ -328,6 +361,9 @@ describe("lookAfterWork", () => {
     await world.run();
 
     expect(world.events).toEqual(["ask", "look"]);
+    expect(world.logged).toEqual([
+      "The look at the changed screens of run run-1 did not finish: reason=agent_error kind=agent_error",
+    ]);
   });
 
   test.each([
@@ -349,7 +385,7 @@ describe("lookAtUnseenScreens", () => {
     const world = setUp({ answers: [[canLook("dialog")]] });
 
     await lookAtUnseenScreens(world.context, {
-      session: world.session,
+      stage: "look_in_fix",
       from: BASE,
       left: { budgetUsd: 10, timeMs: 60 * MS_PER_MINUTE },
       reserve: SCREEN_LOOK_RESERVE,

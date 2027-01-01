@@ -36,10 +36,16 @@ export const SCREEN_LOOK_LIMITS = {
   textLength: 200,
 } as const;
 
-/** 実装の後の段が、実行の残りに取っておく分。PR 前のレビューと、PR の文を書かせる分である。画面の確かめのために、レビューを見送らせない。 */
+/**
+ * 実装の後の段が、実行の残りに取っておく分。画面の確かめのために、レビューを見送らせない。
+ *
+ * PR 前のレビューと PR の文を書かせる分に、その間に入る、検証とその直し1回の分(1米ドルと10分)を足す。
+ */
 export const SCREEN_LOOK_RESERVE = {
-  reserveUsd: PRE_PR_REVIEW_LIMITS.leastUsd + PRE_PR_REVIEW_LIMITS.reserveUsd,
-  reserveMs: PRE_PR_REVIEW_LIMITS.capMs + PRE_PR_REVIEW_LIMITS.reserveMs,
+  reserveUsd:
+    PRE_PR_REVIEW_LIMITS.leastUsd + PRE_PR_REVIEW_LIMITS.reserveUsd + 1,
+  reserveMs:
+    PRE_PR_REVIEW_LIMITS.capMs + PRE_PR_REVIEW_LIMITS.reserveMs + 10 * 60_000,
 } as const;
 
 /** PR 前のレビューの指摘を直す段の中で、その段の残りに取っておく分。直した後の検証と、その直し1回の分である。 */

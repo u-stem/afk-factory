@@ -475,8 +475,9 @@ export class RunFailure extends Error {
  *
  * - `fix_findings`: PR 前のレビューの指摘を直す段
  * - `look_at_screens`: 作業の後に、見ていない画面を見させる段
+ * - `look_in_fix`: 直す段の中で、見ていない画面を見させる段。使った分は、直す段に数える
  */
-type MainStage = "fix_findings" | "look_at_screens";
+export type MainStage = "fix_findings" | "look_at_screens" | "look_in_fix";
 
 /** 上限を掛けたセッションの名前。主のセッションのほかに持つセッションの役割と、主のセッションに上限を掛けた段である。 */
 export type CappedSession = SecondarySessionRole | MainStage;
@@ -789,7 +790,7 @@ export type RunUsage = SessionUsage & {
    * 検証のコマンドは、段の上限では止めない。コマンドの制限時間は、実行の残りである。段の上限は、次の起動を渡すときに確かめる。
    * セッションの ID と、費用の置き換えは、主のセッションと同じに扱う。
    * 実行の上限を先に確かめる(実行の上限の `RunFailure` は、そのまま投げる)。段の上限を使い切ると、`SessionCapReached`(役割は段の名前)を投げる。
-   * 直す段(`fix_findings`)では、起動が終わるたびに、使った分を、実行の直しの合計(`Run.fixStageSpent`)にも足す。再開した実行が、直しの上限の1回分を新しく使わないためである。
+   * 直す段(`fix_findings`)と、その中で画面を見る段(`look_in_fix`)では、起動が終わるたびに、使った分を、実行の直しの合計(`Run.fixStageSpent`)にも足す。再開した実行が、直しの上限の1回分を新しく使わないためである。
    *
    * @param cap 上限。値は有限の数であること。
    * @param stage 上限を掛ける段。省くと、直す段。

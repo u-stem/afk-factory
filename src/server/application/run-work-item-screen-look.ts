@@ -1,6 +1,7 @@
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   type AgentSession,
+  type MainStage,
   type RunContext,
   runLeftOf,
   UsageLimitReached,
@@ -38,11 +39,11 @@ const LEAST = {
 };
 
 type Look = {
-  /** 作業を続けるセッション。段の上限を掛けてあること。 */
-  readonly session: AgentSession;
+  /** 上限を掛ける段。 */
+  readonly stage: Exclude<MainStage, "fix_findings">;
   /** この作業の前の先頭。ここから後の変更が、画面のコードに触れたときだけ確かめる。 */
   readonly from: string;
-  /** 使ってよい金額と時間の残り。 */
+  /** 予備を引く前の、使ってよい金額と時間の残り。 */
   readonly left: RunLeft;
   /** 後の仕事のために残す分。 */
   readonly reserve: StageReserve;
@@ -66,13 +67,35 @@ async function headToLook(
   const changes = await deps.git.changesSince(run.repository, from, head);
   context.stop.check();
   if (!touchesUiCode(changes.map(({ path }) => path))) return undefined;
-  return (await isAt(context, head)) ? head : undefined;
+  if (await isAt(context, head)) return head;
+  deps.log(
+    `The changed screens of run ${run.id} were not checked: the worktree has uncommitted changes`,
+  );
+  return undefined;
+}
+
+// 確かめる先頭を読む(`headToLook`)。git を読めなければ、ログに残して、確かめない。後の検証が、同じ git を読んで確かめる。
+async function readHeadToLook(
+  context: RunContext,
+  from: string,
+): Promise<string | undefined> {
+  try {
+    return await headToLook(context, from);
+  } catch (error) {
+    context.stop.check();
+    context.deps.logError(
+      `Failed to read whether run ${context.run.id} changed the screens:`,
+      error,
+    );
+    return undefined;
+  }
 }
 
 // 見られるのに見ていない画面を挙げさせる。答えを読めなければ、ログに残して、ないものとする。
 async function screensToLook(
   context: RunContext,
-  { session, label }: Look,
+  session: AgentSession,
+  label: LaunchLabel | undefined,
 ): Promise<readonly string[]> {
   const { deps, run } = context;
   const answered = await askInForm(session, {
@@ -94,24 +117,17 @@ async function screensToLook(
 
 // 挙げさせて、残りがあれば見させる。残りがなければ false。
 // 見させる起動がブランチを動かすか、途中で終わらなければ、起動の前の先頭に戻す。見る前の作業を失わないため。
-async function lookOnce(context: RunContext, look: Look): Promise<boolean> {
+async function lookOnce(
+  context: RunContext,
+  session: AgentSession,
+  look: Look,
+  head: string,
+): Promise<boolean> {
   const { deps, run } = context;
-  let head: string | undefined;
   try {
-    head = await headToLook(context, look.from);
-  } catch (error) {
-    // 止める合図は、そのまま通す。git を読めないことでは、実行を止めない。後の検証が、同じ git を読んで確かめる。
-    context.stop.check();
-    deps.logError(
-      `Failed to read whether run ${run.id} changed the screens:`,
-      error,
-    );
-  }
-  if (head === undefined) return false;
-  try {
-    const screens = await screensToLook(context, look);
+    const screens = await screensToLook(context, session, look.label);
     if (screens.length === 0) return false;
-    await look.session.work(
+    await session.work(
       lookAtScreensPrompt(screens, () => deps.ids.generate()),
       "build",
       look.label,
@@ -127,7 +143,13 @@ async function lookOnce(context: RunContext, look: Look): Promise<boolean> {
     if (!(await isAt(context, head))) await putBack(context, head, AFTER_LOOK);
     return false;
   }
-  if ((await branchAfterWork(context, head)) === "moved") {
+  // 直す段の検証は、1回しか直させない。コミットしていない変更をその1回で直させて、指摘の直しごと失わないよう、ここで戻す。
+  const leftInFix =
+    look.stage === "look_in_fix" && !(await deps.git.isClean(context.worktree));
+  if (leftInFix || (await branchAfterWork(context, head)) === "moved") {
+    deps.log(
+      `The look at the changed screens of run ${run.id} was put back: reason=${leftInFix ? "uncommitted" : "branch_moved"}`,
+    );
     await putBack(context, head, AFTER_LOOK);
     return false;
   }
@@ -144,7 +166,7 @@ async function lookOnce(context: RunContext, look: Look): Promise<boolean> {
  * 一時停止と中止、利用の上限、拡張の食い違いは、そのまま通す。
  *
  * @param context 準備を終えた実行。
- * @param look セッションと、確かめる範囲と、使ってよい分。
+ * @param look 段と、確かめる範囲と、使ってよい分。
  */
 export async function lookAtUnseenScreens(
   context: RunContext,
@@ -157,8 +179,20 @@ export async function lookAtUnseenScreens(
     );
     return;
   }
+  let session: AgentSession | undefined;
   for (let round = 0; round < SCREEN_LOOK_LIMITS.rounds; round += 1) {
-    if (!(await lookOnce(context, look))) return;
+    const head = await readHeadToLook(context, look.from);
+    if (head === undefined) return;
+    // 予備は、起動に渡す上限から引く。始める前に見るだけだと、見させる起動が予備まで使う。
+    session ??= context.cappedSession(
+      grantedCap(SCREEN_LOOK_LIMITS, {
+        spent: { costUsd: 0, activeMs: 0 },
+        left: look.left,
+        reserve: look.reserve,
+      }),
+      look.stage,
+    );
+    if (!(await lookOnce(context, session, look, head))) return;
   }
 }
 
@@ -171,16 +205,10 @@ export async function lookAtUnseenScreens(
  */
 export async function lookAfterWork(context: RunContext): Promise<void> {
   if (context.config === null) return;
-  const left = runLeftOf(context);
-  const cap = grantedCap(SCREEN_LOOK_LIMITS, {
-    spent: { costUsd: 0, activeMs: 0 },
-    left,
-    reserve: SCREEN_LOOK_RESERVE,
-  });
   await lookAtUnseenScreens(context, {
-    session: context.cappedSession(cap, "look_at_screens"),
+    stage: "look_at_screens",
     from: context.base,
-    left,
+    left: runLeftOf(context),
     reserve: SCREEN_LOOK_RESERVE,
   });
 }

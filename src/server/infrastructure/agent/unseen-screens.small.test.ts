@@ -44,4 +44,13 @@ describe("UNSEEN_SCREENS_FORMAT", () => {
       }),
     ).toBe(true);
   });
+
+  test.each([
+    ["no list", {}],
+    ["a screen without a state", { screens: [{ screen: "a", reason: "b" }] }],
+  ])("asks for a shape that refuses %s", (_name, value) => {
+    expect(satisfiesJsonSchema(UNSEEN_SCREENS_FORMAT.jsonSchema, value)).toBe(
+      false,
+    );
+  });
 });

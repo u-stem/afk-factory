@@ -1985,13 +1985,16 @@ describe("cappedSession of createAgentSessions", () => {
     expect(world.completed).toEqual(["answer of main-session"]);
   });
 
-  test("keeps the last sentence of the work over a look at the screens", async () => {
-    const world = scenario([MAIN, ANSWER]);
-    const { cappedSession } = world.open();
-    await cappedSession(CAP, "look_at_screens").work("look", "build");
+  test.each(["look_at_screens", "look_in_fix"] as const)(
+    "keeps the last sentence of the work over a look at the screens (%s)",
+    async (stage) => {
+      const world = scenario([MAIN, ANSWER]);
+      const { cappedSession } = world.open();
+      await cappedSession(CAP, stage).work("look", "build");
 
-    expect(world.completed).toEqual([]);
-  });
+      expect(world.completed).toEqual([]);
+    },
+  );
 });
 
 describe("the images of the item in createAgentSessions", () => {

@@ -128,6 +128,8 @@ type Effect = {
   readonly spend?: { readonly costUsd: number; readonly activeMs: number };
   /** 起動の代わりに投げる例外。 */
   readonly throws?: unknown;
+  /** セッションに渡された上限の残りを、すべて使って止まる。 */
+  readonly exhausts?: "budget" | "time";
 };
 
 type Options = {
@@ -223,6 +225,44 @@ function setUp(options: Options = {}) {
     if (effect.lost === true) git.lost = true;
     if (effect.throws !== undefined) throw effect.throws;
   };
+  // 段の上限を、実物の `capMain` と同じに、開いた時点からの増え分に掛ける。
+  const sessionOf = (cap: StageCap): AgentSession => {
+    const start = { ...spent };
+    const leftOfCap = () => ({
+      costUsd: cap.budgetUsd - (spent.costUsd - start.costUsd),
+      activeMs: cap.timeMs - (spent.activeMs - start.activeMs),
+    });
+    const ensureLeft = () => {
+      const left = leftOfCap();
+      if (left.costUsd <= 0) {
+        throw new SessionCapReached("fix_findings", "budget", "used up");
+      }
+      if (left.activeMs <= 0) {
+        throw new SessionCapReached("fix_findings", "time", "used up");
+      }
+      return left;
+    };
+    return {
+      ...session,
+      work: async (prompt, purpose, label) => {
+        const left = ensureLeft();
+        const exhausts = options.works?.[work]?.exhausts;
+        const outcome = await session.work(prompt, purpose, label);
+        if (exhausts === undefined) return outcome;
+        apply({
+          spend:
+            exhausts === "budget"
+              ? { costUsd: left.costUsd, activeMs: 0 }
+              : { costUsd: 0, activeMs: left.activeMs },
+        });
+        throw new SessionCapReached("fix_findings", exhausts, "used up");
+      },
+      answer: async (...args) => {
+        ensureLeft();
+        return session.answer(...args);
+      },
+    };
+  };
   const session: AgentSession = {
     work: async (prompt, purpose, label) => {
       purposes.push(`work:${purpose}`);
@@ -290,7 +330,7 @@ function setUp(options: Options = {}) {
     },
     cappedSession: (cap) => {
       caps.push(cap);
-      return session;
+      return sessionOf(cap);
     },
     stageLimits: {
       ...fakeContext(NOW).stageLimits,
@@ -442,6 +482,40 @@ describe("the look at the screens in fixPrePrFindings", () => {
       world.prompts.filter(({ prompt }) => prompt.includes("- dialog")),
     ).toHaveLength(2);
     expect(world.changesFrom[0]).toEqual({ from: HEAD, to: FIXED });
+  });
+
+  test.each([
+    ["the first look", "budget", []],
+    ["the first look", "time", []],
+    ["the second look", "budget", [{}]],
+    ["the second look", "time", [{}]],
+  ] as const)(
+    "keeps the fix when %s uses up its %s and the checks then need a repair",
+    async (_name, exhausts, earlier) => {
+      const world = setUp({
+        works: [
+          { tip: FIXED, spend: { costUsd: 1.5, activeMs: MS_PER_MINUTE } },
+          ...earlier,
+          { exhausts },
+          { tip: FIXED_AGAIN },
+        ],
+        changed: ["src/page.tsx"],
+        checks: [false, true],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED_AGAIN);
+    },
+  );
+
+  test("keeps the one repair of the checks when a look leaves changes", async () => {
+    const world = setUp({
+      works: [{ tip: FIXED }, { dirty: true }, { tip: FIXED_AGAIN }],
+      changed: ["src/page.tsx"],
+      checks: [false, true],
+    });
+
+    expect((await world.run())?.head).toBe(FIXED_AGAIN);
+    expect(world.restores).toEqual([{ branch: BRANCH, sha: FIXED }]);
   });
 
   test("verifies what the look repaired", async () => {

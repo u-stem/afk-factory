@@ -929,6 +929,20 @@ describe("createRunUsage with the cap of a stage of the main session", () => {
     expect(updates).toEqual([{ costUsd: 1.5, activeMs: 300 }]);
   });
 
+  test("counts a look inside the fix against the fix and the cap around it", () => {
+    const { usage, updates } = setup({ run: { costUsd: 1, activeMs: 100 } });
+    const fix = usage.capMain(CAP);
+    const before = fix.budgetLeft();
+
+    usage.capMain(CAP, "look_in_fix").addAgent(outcome(1.5, 200));
+
+    expect(updates.at(-1)?.fixStageSpent).toEqual({
+      costUsd: 0.5,
+      activeMs: 200,
+    });
+    expect(fix.budgetLeft()).toBe(before - 0.5);
+  });
+
   test("adds to what the stage used before the run was resumed", () => {
     const { usage, updates } = setup({
       run: {

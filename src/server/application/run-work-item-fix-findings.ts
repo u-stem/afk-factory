@@ -219,7 +219,7 @@ async function attempt(
     case "advanced":
       // 直しが画面のコードを変えたときは、直す前に見た画面が古くなる。検証の前に、見させる。
       await lookAtUnseenScreens(context, {
-        session,
+        stage: "look_in_fix",
         from: verified.head,
         left: prePrFixCap(
           context.stageLimits.prePrFix,
