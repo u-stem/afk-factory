@@ -14,6 +14,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `investigation_backlog` は調査のタスクだけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  * `predecessor_unmerged` は設計で分けたサブタスクだけが持つ。ブロック元のサブタスクの PR が、まだすべてはマージされていなくて、着手しないこと。
  * `ci_running` はレビューのタスクだけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
+ * `repository_unsynced` は、リポジトリを取り込めなくて、設定のファイルを読めないこと。通信の失敗などの一時的な理由が多く、次の回に取り込み直す。
  * `repository_busy` は、同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、減るのを待っていること。同じ worktree の持ち主の実行が動いていて、終わるのを待つときも、この印にする。この場合は、PR を書かない作業も持つ。
  * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR を、書く作業どうしか、レビューと書く作業が直さないよう、相手が終わるのを待っていること。
  * `docker_busy` は、VM を使う作業が上限(`parallelDockerRuns`)に達していて、減るのを待っていること。
@@ -32,6 +33,7 @@ export type StartBlockReason =
   | "investigation_backlog"
   | "predecessor_unmerged"
   | "ci_running"
+  | "repository_unsynced"
   | "repository_busy"
   | "pull_request_busy"
   | "docker_busy"
@@ -67,6 +69,21 @@ export function isDockerProblem(
 ): reason is DockerProblem {
   return isOneOf(DOCKER_PROBLEMS, reason);
 }
+
+// 着手待ちのタスクにだけ答える印の一覧。一時停止と入力待ちのタスクの続きは、これらに止められない。
+const TODO_ONLY_BLOCKS = [
+  "missing_config",
+  "invalid_config",
+  "config_present",
+  "setup_in_progress",
+  "extension_denied",
+  "extension_unavailable",
+  "extension_invalid",
+  "investigation_backlog",
+  "predecessor_unmerged",
+  "ci_running",
+  "repository_unsynced",
+] as const satisfies readonly StartBlockReason[];
 
 /** 枠が空いていても始められない、作業どうしの重なりか、VM を使う準備の不足。 */
 export type PlacementWait = (typeof OVERLAP_BLOCKS)[number] | DockerProblem;
@@ -119,18 +136,7 @@ export function startBlocker(input: {
   readonly block: StartBlockReason | null;
 }): StartBlocker | null {
   if (input.status === "paused" || input.status === "awaiting_input") {
-    return input.block === "missing_config" ||
-      input.block === "invalid_config" ||
-      input.block === "config_present" ||
-      input.block === "setup_in_progress" ||
-      input.block === "extension_denied" ||
-      input.block === "extension_unavailable" ||
-      input.block === "extension_invalid" ||
-      input.block === "investigation_backlog" ||
-      input.block === "predecessor_unmerged" ||
-      input.block === "ci_running"
-      ? null
-      : input.block;
+    return isOneOf(TODO_ONLY_BLOCKS, input.block) ? null : input.block;
   }
   if (input.status === "in_review") {
     return isPlacementWait(input.block) ? input.block : null;

@@ -122,6 +122,7 @@ const FOR_OPTION = {
  *
  * 偽にするのは、タスクに人が手を付けなくても解けうるものである。待ちの間に返ると、呼ぶ側が待てないため。
  * - `extension_unavailable`: 取り込みの一時的な失敗で付く。コミットが1つもないときも付き、そのときは、人が最初のコミットを足すまで解けない。使ってはいけないときは、別の理由(`extension_denied`)になる
+ * - `repository_unsynced`: 取り込みの一時的な失敗で付く。次の回に取り込み直す
  * - `setup_in_progress`、`predecessor_unmerged`: 先に進んでいる別のタスクが終われば解ける
  *
  * 使うのは、確認待ちでないタスクである。確認待ちの PR では、サーバーが、レビューを止めている同じ理由の動く側を答える(`server/domain/pull-request-wait.ts`)。
@@ -142,6 +143,7 @@ const NEEDS_PERSON = {
   investigation_backlog: true,
   predecessor_unmerged: false,
   ci_running: false,
+  repository_unsynced: false,
   repository_busy: false,
   pull_request_busy: false,
   docker_busy: false,
