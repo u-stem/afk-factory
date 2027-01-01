@@ -322,7 +322,8 @@ describe("retrying a canceled item whose runs went on after input", () => {
           repository: "acme/web",
           branch: "feature/afk-1",
           removeRunFolder: false,
-          dueAtMs: T2.getTime() + 1000,
+          dueAtMs: T2.getTime(),
+          afterCancel: true,
         },
       },
     });
@@ -392,7 +393,8 @@ describe("retrying when the item changed while the stop was closed", () => {
         repository: "acme/web",
         branch: "feature/afk-1",
         removeRunFolder: false,
-        dueAtMs: T2.getTime() + 1000,
+        dueAtMs: T2.getTime(),
+        afterCancel: true,
       },
     },
   };

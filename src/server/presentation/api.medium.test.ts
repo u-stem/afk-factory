@@ -838,6 +838,7 @@ beforeEach(() => {
       onIssueIntakeChanged: () => {},
       onPullRequestReviewChanged: () => {},
       onMergedAuditEnabled: () => {},
+      onCanceledWorkShortened: () => {},
     }),
     setFactoryHold: createSetFactoryHold({
       hold: factoryHold,

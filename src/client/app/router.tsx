@@ -29,6 +29,7 @@ import {
   FIRST_DOC_SLUG,
 } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
+import { CanceledWorkDaysRow } from "@/client/features/factory/components/canceled-work-days-row";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { GithubSyncPull } from "@/client/features/factory/components/github-sync-pull";
@@ -1287,6 +1288,11 @@ const settingsGeneralRoute = createRoute({
   component: SettingsGeneralRoute,
 });
 
+// 作業のフォルダを残している、中止の時刻を読む。読めなければ null。
+async function readCanceledWorkAt(): Promise<readonly string[] | null> {
+  return (await fetchDataLocation())?.canceledWorkAt ?? null;
+}
+
 function SettingsGeneralRoute() {
   // 機能どうしは import しないので、「データの場所」と、ファクトリーの状態から作る「更新」のまとまりは、app が渡す。読めていないときは、置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
@@ -1310,7 +1316,14 @@ function SettingsGeneralRoute() {
         />
       )}
       {dataLocation !== null && (
-        <LiveDataLocationGroup location={dataLocation} />
+        <LiveDataLocationGroup location={dataLocation}>
+          {factory !== null && (
+            <CanceledWorkDaysRow
+              current={factory.settings.canceledWorkDays}
+              readCanceledAt={readCanceledWorkAt}
+            />
+          )}
+        </LiveDataLocationGroup>
       )}
     </GeneralSettings>
   );

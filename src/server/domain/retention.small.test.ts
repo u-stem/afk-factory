@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  canceledCleanupDueMs,
+  CANCELED_WORK_DAYS,
+  canceledWorkThreshold,
   failurePurgeThreshold,
   purgeThreshold,
 } from "@/server/domain/retention";
@@ -14,12 +15,24 @@ describe("purgeThreshold", () => {
   });
 });
 
-describe("canceledCleanupDueMs", () => {
-  test("waits as long as the deletion does", () => {
-    const canceledAt = new Date("2026-12-04T09:00:00.000Z");
+describe("canceledWorkThreshold", () => {
+  test.each([
+    [1, "2026-12-30T09:00:00.000Z"],
+    [7, "2026-12-24T09:00:00.000Z"],
+    [30, "2026-12-01T09:00:00.000Z"],
+  ] as const)("is %d days before now", (days, expected) => {
+    const now = new Date("2026-12-31T09:00:00.000Z");
 
-    expect(canceledCleanupDueMs(canceledAt) - canceledAt.getTime()).toBe(
-      canceledAt.getTime() - purgeThreshold(canceledAt),
+    expect(new Date(canceledWorkThreshold(now, days)).toISOString()).toBe(
+      expected,
+    );
+  });
+
+  test("keeps the work at most as long as a deleted item", () => {
+    const now = new Date("2026-12-31T09:00:00.000Z");
+
+    expect(canceledWorkThreshold(now, Math.max(...CANCELED_WORK_DAYS))).toBe(
+      purgeThreshold(now),
     );
   });
 });

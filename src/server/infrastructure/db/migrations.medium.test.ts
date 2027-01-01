@@ -2417,6 +2417,34 @@ describe("0202_settle_accepted_proposals", () => {
   });
 });
 
+describe("0204_date_canceled_work_by_cancel", () => {
+  const FILE = "0204_date_canceled_work_by_cancel.sql";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  test("dates the kept work by the cancel and leaves the due cleanups", () => {
+    migrateBefore(FILE);
+    const canceledAt = Date.now() - 20 * DAY_MS;
+    db.run(
+      `INSERT INTO run_cleanups (run_id, repository, branch, remove_run_folder, due_at)
+       VALUES ('kept', 'acme/web', 'feature/afk-1', 0, ?), ('due', 'acme/web', 'feature/afk-2', 0, 1000)`,
+      [canceledAt + 30 * DAY_MS],
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT run_id, after_cancel, due_at FROM run_cleanups ORDER BY run_id",
+        )
+        .values(),
+    ).toEqual([
+      ["due", 0, 1000],
+      ["kept", 1, canceledAt],
+    ]);
+  });
+});
+
 describe("0195_remake_sandboxes", () => {
   const FILE = "0195_remake_sandboxes.sql";
 

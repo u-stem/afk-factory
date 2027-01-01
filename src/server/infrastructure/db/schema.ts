@@ -1731,8 +1731,12 @@ export const runCleanups = sqliteTable("run_cleanups", {
   branch: text("branch").notNull(),
   // 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消したタスクの実行だけが真。
   removeRunFolder: integer("remove_run_folder", { mode: "boolean" }).notNull(),
-  // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
+  // この時刻を過ぎたら片付ける。`after_cancel` が真なら、中止の時刻。UTC のミリ秒。DB の既定値は付けない。
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
+  // 利用者の中止のために残しているか。真なら、中止から設定の日数を過ぎるまで片付けない。
+  afterCancel: integer("after_cancel", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });
 
 // 実行を閉じ込めるために作った VM。VM を消したら、行も消す。
@@ -1952,6 +1956,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   // 同時に VM を使う実行の数。値は domain が決め(`PARALLEL_DOCKER_RUNS`)、CHECK を付けない。
   // 既定値 1 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   parallelDockerRuns: integer("parallel_docker_runs").notNull().default(1),
+  // 中止したタスクの作業のフォルダを残す日数。値は domain が決め(`CANCELED_WORK_DAYS`)、CHECK を付けない。
+  // 既定値 30 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  canceledWorkDays: integer("canceled_work_days").notNull().default(30),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
   // 提案から作るタスクの行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。

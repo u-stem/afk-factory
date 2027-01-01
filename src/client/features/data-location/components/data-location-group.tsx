@@ -84,13 +84,16 @@ function AmountRow({
  *
  * @param location サーバーが答えた場所と、データベースの量と、ディスクの空き。
  * @param usage データのフォルダの量の、測りの様子。
+ * @param children 量の下に並べる行。データの量を減らす設定を、ほかの機能が置く。
  */
 export function DataLocationGroup({
   location,
   usage,
+  children,
 }: {
   location: DataLocation;
   usage: WorkspaceUsage;
+  children?: ReactNode;
 }) {
   const text = describeDataLocation(location, usage);
 
@@ -109,6 +112,7 @@ export function DataLocationGroup({
         path={text.workspace.path}
       />
       <AmountRow name="ディスクの空き" amount={text.free} />
+      {children}
     </SettingGroup>
   );
 }

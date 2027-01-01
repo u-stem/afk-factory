@@ -60,11 +60,29 @@ function setUp(
     onMergedAuditEnabled: () => {
       events.push("audit");
     },
+    onCanceledWorkShortened: () => {
+      events.push("clean_up");
+    },
   });
   return { update, saved, entries, events };
 }
 
 describe("createUpdateFactorySettings", () => {
+  test.each([
+    ["shorter", 7, 3, ["saved", "reconcile", "clean_up"]],
+    ["longer", 7, 14, ["saved", "reconcile"]],
+    ["the same", 7, 7, ["saved", "reconcile"]],
+  ] as const)(
+    "asks for a cleanup only when the canceled work is kept for a shorter time (%s)",
+    (_case, before, after, expected) => {
+      const { update, events } = setUp(false, { canceledWorkDays: before });
+
+      update({ canceledWorkDays: after });
+
+      expect(events).toEqual([...expected]);
+    },
+  );
+
   test("refuses a signature with a co-author line that GitHub cannot read", () => {
     const { update, saved } = setUp();
 

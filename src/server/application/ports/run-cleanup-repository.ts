@@ -6,8 +6,10 @@ export type RunCleanup = {
   readonly branch: string;
   /** 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消したタスクの実行だけが true。 */
   readonly removeRunFolder: boolean;
-  /** 片付けてよくなる時刻(UTC のミリ秒)。 */
+  /** 片付けてよくなる時刻(UTC のミリ秒)。`afterCancel` が真なら、中止の時刻。 */
   readonly dueAtMs: number;
+  /** 利用者の中止のために残しているか。真なら、中止から設定の日数(`canceledWorkDays`)を過ぎるまで片付けない。 */
+  readonly afterCancel?: true;
 };
 
 /** 片付けの予定の保存先。 */
@@ -15,11 +17,18 @@ export interface RunCleanupRepository {
   /**
    * 予定を足す。同じ実行の予定があれば、1つにまとめる。
    *
-   * まとめるときは、どちらかがフォルダごと消すなら消し、時刻は早いほうにする。
+   * まとめるときは、どちらかがフォルダごと消すなら消し、時刻は早いほうにする。中止のために残すのは、どちらも中止の予定のときだけにする。
    */
   schedule(cleanup: RunCleanup): void;
-  /** 時刻が `nowMs` 以前の予定を、時刻の古い順に返す。時刻が同じなら、実行の ID の順にする。 */
-  listDue(nowMs: number): readonly RunCleanup[];
+  /**
+   * 片付けてよい予定を、時刻の古い順に返す。時刻が同じなら、実行の ID の順にする。
+   *
+   * @param nowMs 今の時刻。時刻がこれ以前の予定を返す。
+   * @param canceledBeforeMs 中止のために残している予定の境目。中止の時刻がこれ以前のものだけを返す。
+   */
+  listDue(nowMs: number, canceledBeforeMs: number): readonly RunCleanup[];
+  /** 中止のために残している予定の、中止の時刻。古い順。 */
+  listCanceledAt(): readonly Date[];
   /**
    * 予定を取り出す。取り出した予定は消える。
    *

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
-import { canceledCleanupDueMs } from "@/server/domain/retention";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -163,7 +162,8 @@ describe("createCancelWorkItem", () => {
                 repository: "acme/web",
                 branch: "feature/afk-12",
                 removeRunFolder: false,
-                dueAtMs: canceledCleanupDueMs(NOW),
+                dueAtMs: NOW.getTime(),
+                afterCancel: true,
               },
             },
           },
@@ -277,7 +277,8 @@ describe("createCancelWorkItem", () => {
                 repository: "acme/web",
                 branch: "feature/afk-12",
                 removeRunFolder: false,
-                dueAtMs: canceledCleanupDueMs(NOW),
+                dueAtMs: NOW.getTime(),
+                afterCancel: true,
               },
             },
           },
