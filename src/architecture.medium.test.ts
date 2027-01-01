@@ -138,7 +138,7 @@ function startsServerWithRealWatch(source: string): boolean {
 
 // サーバーの一時ファイルは、`privateTemp()` の下に置く。
 // OS の一時フォルダは、囲いの中で動くリポジトリのコマンドも書けるので、サーバーが囲いの外で読むものを置かない。
-const SYSTEM_TEMP = /\btmpdir\b/;
+const SYSTEM_TEMP = /\btmpdir\b|\benv\.TMPDIR\b/;
 const SERVER_SOURCE_FILE = /^server\/(?!.*\.test(?:-support)?\.).*\.ts$/;
 const PRIVATE_TEMP_FILE = "server/infrastructure/private-temp.ts";
 
