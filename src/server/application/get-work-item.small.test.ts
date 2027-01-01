@@ -927,6 +927,7 @@ describe("createGetWorkItem", () => {
       overrides: {
         source?: WorkItem["source"];
         lastReason?: StatusChangeReason;
+        lastEntry?: "mcp";
         closure?: IssueClosureRecord;
         status?: WorkItem["status"];
         withIssue?: boolean;
@@ -946,6 +947,9 @@ describe("createGetWorkItem", () => {
         {
           lastReason: overrides.lastReason ?? "no_change_needed",
           ...(withIssue ? { issue: ISSUE } : {}),
+          ...(overrides.lastEntry === undefined
+            ? {}
+            : { lastEntry: overrides.lastEntry }),
           ...(overrides.closure === undefined
             ? {}
             : { closure: overrides.closure }),
@@ -956,6 +960,10 @@ describe("createGetWorkItem", () => {
 
     test("says that the person chose to keep the Issue open when no plan was recorded", () => {
       expect(issueClose()).toBe("keep_open");
+    });
+
+    test("tells the same of an item that was completed over MCP", () => {
+      expect(issueClose({ lastEntry: "mcp" })).toBe("keep_open");
     });
 
     test.each([
