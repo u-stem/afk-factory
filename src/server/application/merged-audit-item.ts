@@ -1,4 +1,3 @@
-import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { WorkItemAssembler } from "@/server/application/work-item-assembler";
@@ -18,10 +17,10 @@ export type PreparedMergedAudit =
 /**
  * 監査のタスクの入力を作る。ファクトリーが足す監査と、人が頼む監査が、同じ文と同じ決まりで足すための部分である。
  *
- * 記録を読み(`readEvidence`)、決まった文のタイトルと説明を、いまある提案を添えて作り(`mergedAuditText`)、タスクの決まりに合うかを、画面や MCP の入口と同じ道具で確かめる。
+ * 記録を読み(`readEvidence`)、決まった文のタイトルと説明を作り(`mergedAuditText`)、タスクの決まりに合うかを、画面や MCP の入口と同じ道具で確かめる。
  * タスクは作らない。ID は、説明の区切りの名前にだけ使う。
  *
- * @param deps 記録を読む保存先、提案の台帳、タスクの決まりを確かめる道具、ID の ports。
+ * @param deps 記録を読む保存先、タスクの決まりを確かめる道具、ID の ports。
  * @param choice 見直す PR と、足す先。
  * @returns 足せる入力(`ready`)。記録を読めなければ `unreadable`、タスクの決まりに合わなければ `unplaceable`。
  */
@@ -29,7 +28,6 @@ export function prepareMergedAuditItem(
   deps: {
     readonly assembler: Pick<WorkItemAssembler, "validate">;
     readonly audits: Pick<MergedAuditStore, "readEvidence">;
-    readonly proposals: Pick<AuditProposalStore, "known">;
     readonly idGenerator: IdGenerator;
   },
   choice: AuditChoice,
@@ -43,7 +41,6 @@ export function prepareMergedAuditItem(
           candidate: choice.candidate,
           evidence,
           repository: choice.repository,
-          proposals: deps.proposals.known(),
         },
         () => deps.idGenerator.generate(),
       ),

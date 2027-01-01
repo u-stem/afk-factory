@@ -506,7 +506,6 @@ beforeEach(() => {
       postMerge: createSqlitePostMergeWatchStore(db),
       products: productRepository,
       audits: createSqliteMergedAuditStore(db),
-      proposals: createSqliteAuditProposalStore(db),
       ...ports,
     }),
     requestReviewPost: async () => ({ ok: true }),

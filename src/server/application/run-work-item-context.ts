@@ -347,7 +347,7 @@ export type RunWorkItemDeps = {
   /** 失敗ではない出来事を、ログに残す。`message` は、どの実行の何かを書いた英語の文。 */
   readonly log: (message: string) => void;
   /** 監査の報告の指摘が選んだ、提案の番号が、実在するかを確かめる。 */
-  readonly auditProposals: Pick<AuditProposalStore, "numbers">;
+  readonly auditProposals: Pick<AuditProposalStore, "known" | "numbers">;
   /** 監査が見つけた不具合から、直すタスクを作る。 */
   readonly makeDefectItems: MakeDefectItems;
   /** 監査が見つけた不具合を直すタスクを足したときに呼ぶ。パターンの判断と着手を急がせる。 */

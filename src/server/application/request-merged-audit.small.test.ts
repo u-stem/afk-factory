@@ -5,7 +5,6 @@ import type {
   MergedAuditStore,
 } from "@/server/application/ports/merged-audit-store";
 import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
-import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import type {
   AuditCandidate,
   AuditEvidence,
@@ -76,7 +75,6 @@ type Options = {
   refused?: boolean;
   /** 足したタスクを読み戻せない。 */
   lost?: boolean;
-  proposals?: readonly KnownAuditProposal[];
   /** 置き先のプロダクトを読めない。 */
   product?: Product | undefined;
 };
@@ -132,7 +130,6 @@ function setUp(options: Options = {}) {
         })),
     },
     audits,
-    proposals: { known: () => options.proposals ?? [] },
     clock: { now: () => NOW },
     idGenerator: {
       generate: () => {

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  AUDIT_FIXED_PROPOSALS_PROMPT_MAX,
   AUDIT_PROPOSAL_TREATMENTS,
   AUDIT_PROPOSALS_PROMPT_MAX,
   auditProposalDetail,
@@ -9,11 +8,9 @@ import {
   type AuditProposalSource,
   type AuditSightingPlace,
   type AuditSightingRow,
-  compareProposals,
   inReadingOrder,
   isAuditProposalTreatment,
   isEntrusted,
-  isFixedProposal,
   type KnownAuditProposal,
   recurrencesOf,
   selectProposalsForPrompt,
@@ -32,11 +29,9 @@ function known(
     title: "Show the diff to the review",
     stage: "レビュー",
     aspect: null,
-    treatment: "open",
     count: 1,
     lastSeenAt: T1,
     createdAt: T1,
-    fixed: false,
     ...overrides,
   };
 }
@@ -77,176 +72,48 @@ describe("the treatments of a proposal", () => {
   });
 });
 
-describe("compareProposals", () => {
-  test("puts the proposal with more audits first", () => {
-    expect(
-      [known({ number: 1, count: 1 }), known({ number: 2, count: 3 })]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([2, 1]);
-  });
-
-  test("puts an accepted proposal before one that was seen more often", () => {
-    expect(
-      [
-        known({ number: 1, count: 9 }),
-        known({ number: 2, count: 1, treatment: "accepted" }),
-      ]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([2, 1]);
-  });
-
-  test("puts the accepted proposal seen more often first among accepted ones", () => {
-    expect(
-      [
-        known({ number: 1, count: 1, treatment: "accepted" }),
-        known({ number: 2, count: 3, treatment: "accepted" }),
-      ]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([2, 1]);
-  });
-
-  test("puts the newer proposal first when the counts are equal", () => {
-    expect(
-      [
-        known({ number: 1, lastSeenAt: T1 }),
-        known({ number: 2, lastSeenAt: T3 }),
-      ]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([2, 1]);
-  });
-
-  test("uses the time of creation for a proposal that was never seen", () => {
-    expect(
-      [
-        known({ number: 1, lastSeenAt: T2 }),
-        known({ number: 2, lastSeenAt: null, createdAt: T3 }),
-      ]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([2, 1]);
-  });
-
-  test("puts the smaller number first when everything else is equal", () => {
-    expect(
-      [known({ number: 5 }), known({ number: 4 })]
-        .sort(compareProposals)
-        .map((proposal) => proposal.number),
-    ).toEqual([4, 5]);
-  });
-});
-
-describe("isFixedProposal", () => {
-  const link = (
-    status: "done" | "running",
-    seenAt: Date,
-  ): AuditProposalLink => ({
-    proposalNumber: 1,
-    workItem: {
-      id: "fix-1",
-      number: 20,
-      status,
-      finishedAt: status === "done" ? T2 : null,
-    },
-    seenAt: [seenAt],
-  });
-
-  test.each([
-    ["done and not seen since", link("done", T1), true],
-    ["done and seen again", link("done", T3), false],
-    ["still running", link("running", T1), false],
-    ["not linked to an item", undefined, false],
-  ])(
-    "tells whether a proposal is fixed when it is %s",
-    (_case, given, fixed) => {
-      expect(isFixedProposal(given)).toBe(fixed);
-    },
-  );
-});
-
 describe("selectProposalsForPrompt", () => {
-  test("limits the proposals to 15", () => {
-    expect(AUDIT_PROPOSALS_PROMPT_MAX).toBe(15);
-  });
+  const numbers = (...proposals: readonly KnownAuditProposal[]) =>
+    selectProposalsForPrompt(proposals).shown.map(({ number }) => number);
 
-  test("leaves out the proposals that were dismissed", () => {
-    expect(
-      selectProposalsForPrompt([
-        known({ number: 1, treatment: "dismissed" }),
-        known({ number: 2, treatment: "accepted" }),
-        known({ number: 3, treatment: "open" }),
-      ]).shown.map((proposal) => proposal.number),
-    ).toEqual([2, 3]);
-  });
-
-  test("keeps the first 15 in the order of the count", () => {
-    const proposals = Array.from({ length: 35 }, (_, index) =>
-      known({ number: index + 1, count: index + 1 }),
-    );
-
-    expect(selectProposalsForPrompt(proposals).shown[0]?.number).toBe(35);
-  });
-
-  test("keeps the fixed proposals out of the 15, the latest first", () => {
-    const selected = selectProposalsForPrompt([
-      known({ number: 1, fixed: true, lastSeenAt: T1 }),
+  test.each<[string, KnownAuditProposal, KnownAuditProposal]>([
+    [
+      "with more audits",
+      known({ number: 2, count: 3 }),
+      known({ number: 1, count: 2, lastSeenAt: T3 }),
+    ],
+    [
+      "seen later, when the counts are equal",
+      known({ number: 2, lastSeenAt: T2 }),
+      known({ number: 1, lastSeenAt: T1 }),
+    ],
+    [
+      "created later, when neither was seen",
+      known({ number: 2, lastSeenAt: null, createdAt: T2 }),
+      known({ number: 1, lastSeenAt: null, createdAt: T1 }),
+    ],
+    [
+      "with the smaller number, when all else is equal",
+      known({ number: 1 }),
       known({ number: 2 }),
-      known({ number: 3, fixed: true, lastSeenAt: T3 }),
-      known({ number: 4, fixed: true, treatment: "dismissed" }),
-      known({ number: 5, fixed: true, lastSeenAt: T1 }),
-    ]);
-
-    expect([
-      selected.shown.map(({ number }) => number),
-      selected.fixed.map(({ number }) => number),
-    ]).toEqual([[2], [3, 1, 5]]);
+    ],
+  ])("puts the proposal first that is the one %s", (_name, first, second) => {
+    expect(numbers(second, first)).toEqual([first.number, second.number]);
   });
 
-  test("counts the fixed proposals over their own limit", () => {
-    const proposals = Array.from({ length: 18 }, (_, index) =>
-      known({ number: index + 1, fixed: true }),
+  test("counts the proposals that it left out", () => {
+    const proposals = Array.from(
+      { length: AUDIT_PROPOSALS_PROMPT_MAX + 2 },
+      (_, index) => known({ number: index + 1 }),
     );
 
-    expect(selectProposalsForPrompt(proposals)).toMatchObject({
-      omitted: 0,
-      fixedOmitted: 18 - AUDIT_FIXED_PROPOSALS_PROMPT_MAX,
-    });
+    const { shown, omitted } = selectProposalsForPrompt(proposals);
+
+    expect([shown.length, omitted]).toEqual([AUDIT_PROPOSALS_PROMPT_MAX, 2]);
   });
 
-  test("shows 15 of 35", () => {
-    const proposals = Array.from({ length: 35 }, (_, index) =>
-      known({ number: index + 1 }),
-    );
-
-    expect(selectProposalsForPrompt(proposals).shown).toHaveLength(15);
-  });
-
-  test("counts the proposals it left out", () => {
-    const proposals = Array.from({ length: 35 }, (_, index) =>
-      known({ number: index + 1 }),
-    );
-
-    expect(selectProposalsForPrompt(proposals).omitted).toBe(20);
-  });
-
-  test("does not count a dismissed proposal as left out", () => {
-    expect(
-      selectProposalsForPrompt([known({ treatment: "dismissed" })]).omitted,
-    ).toBe(0);
-  });
-
-  test("does not change the list it was given", () => {
-    const proposals = [
-      known({ number: 1, count: 1 }),
-      known({ number: 2, count: 2 }),
-    ];
-
-    selectProposalsForPrompt(proposals);
-
-    expect(proposals.map((proposal) => proposal.number)).toEqual([1, 2]);
+  test("leaves out none when all of them fit", () => {
+    expect(selectProposalsForPrompt([known()]).omitted).toBe(0);
   });
 });
 

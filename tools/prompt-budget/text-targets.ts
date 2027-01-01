@@ -17,6 +17,7 @@ import {
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
 import { auditProposalDraft } from "@/server/domain/audit-proposal-draft";
+import { auditProposalListLines } from "@/server/domain/audit-proposal-list";
 import {
   AUDIT_REVIEW_FINDING_MAX_LENGTH,
   AUDIT_REVIEW_FINDINGS_MAX,
@@ -119,8 +120,7 @@ function auditFindingsOf(
   ];
 }
 
-// いまある提案。ないとき、あるとき、直した案だけのとき、件数の上限で省くとき。
-// 直した案の一覧は、残りの枠に入るときだけ載る。ほかの案と並べると、載るかどうかが見本の文の長さで変わるので、分けて測る。
+// いまある提案。ないとき、あるとき、件数の上限で省くとき。
 function proposalsOf({
   word,
   date,
@@ -130,16 +130,13 @@ function proposalsOf({
     title: word,
     stage: AUDIT_PREVENTABLE_STAGES[0],
     aspect: null,
-    treatment: "open",
     count: 1,
     lastSeenAt: null,
     createdAt: date,
-    fixed: false,
   };
   return [
     [],
     [proposal],
-    [{ ...proposal, fixed: true }],
     // 省いた件数が、いつも2桁になる数にする。
     times(AUDIT_PROPOSALS_PROMPT_MAX + 10, proposal),
   ];
@@ -173,7 +170,6 @@ function* audits(sample: Sample): Iterable<string> {
   const render = (
     facts: Partial<AuditCandidate>,
     records: Partial<AuditEvidence>,
-    proposals: readonly KnownAuditProposal[] = [],
   ) =>
     itemText(
       mergedAuditText(
@@ -181,7 +177,6 @@ function* audits(sample: Sample): Iterable<string> {
           candidate: { ...candidate, ...facts },
           evidence: { ...evidence, ...records },
           repository: word,
-          proposals,
         },
         sampleNonce,
       ),
@@ -230,22 +225,19 @@ function* audits(sample: Sample): Iterable<string> {
     for (const originalTitle of textsOf(TITLE_MAX_LENGTH)) {
       for (const originalDescription of textsOf(DESCRIPTION_MAX_LENGTH)) {
         for (const reports of [0, number]) {
-          for (const proposals of proposalsOf(sample)) {
-            yield render(
-              { prUrl, changeSummary },
-              {
-                originalTitle,
-                originalDescription,
-                prePrReviews,
-                reviewFindings,
-                unreadableReviewReportCount: reports,
-                withheldReviewReportCount: reports,
-                humanCommitCount,
-                postMergeCi,
-              },
-              proposals,
-            );
-          }
+          yield render(
+            { prUrl, changeSummary },
+            {
+              originalTitle,
+              originalDescription,
+              prePrReviews,
+              reviewFindings,
+              unreadableReviewReportCount: reports,
+              withheldReviewReportCount: reports,
+              humanCommitCount,
+              postMergeCi,
+            },
+          );
         }
       }
     }
@@ -376,6 +368,10 @@ export const TEXT_TARGETS = {
   mergedAuditText: audits,
   auditProposalDraft: proposalDrafts,
   auditDefectDraft: defectDrafts,
+  auditProposalListLines: (sample) =>
+    proposalsOf(sample).map((proposals) =>
+      auditProposalListLines(proposals, sampleNonce).join("\n"),
+    ),
   childDescription: childItems,
   childBackground: childBackgrounds,
   improvementProposalText: ({ word, number }) =>

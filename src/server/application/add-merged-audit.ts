@@ -2,7 +2,6 @@ import {
   prepareMergedAuditItem,
   writeMergedAuditItem,
 } from "@/server/application/merged-audit-item";
-import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -36,7 +35,7 @@ export type AddMergedAudit = () => Promise<void>;
  *    - 理由に照らして足してはいけないとき(`mayAudit`)は、読まずに次の PR を試す。抜き取りは、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した数が、1日の数の上限(設定の `auditDailySampleLimit`)に達していれば、足さない
  *    - 記録を読めないか、例外になったか、タスクの決まりに合わない PR は、記録して、次の PR を試す
  *    - 毎回、同じ PR で止まらないため
- * 5. 決まった文のタイトルと説明を、いまある提案を添えて作り(`mergedAuditText`)、タスクの決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
+ * 5. 決まった文のタイトルと説明を作り(`mergedAuditText`)、タスクの決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
  * 6. タスク(種別は調査、状態は着手待ち、追加元は `audit`)と、見直す PR の記録を、足す理由とともに、1つのトランザクションで書く
  *    - 書く前に、同じトランザクションの中で、足してよいかを読み直す。足してはいけなければ、何も書かずに終える
  *
@@ -54,7 +53,7 @@ export type AddMergedAudit = () => Promise<void>;
  * 足したことと、先に足されたことのログ、時計のずれのログ、回全体の例外は、毎回出す。
  * 必ず監査する PR は先に試すので、まだ見直していないものが残るあいだ、抜き取りは試す順が回ってこないことがある。
  *
- * @param deps 設定とタスクとプロダクトの保存先、監査の保存先、提案の台帳、時刻と ID の ports、サーバーを止めたか、記録の出し先。
+ * @param deps 設定とタスクとプロダクトの保存先、監査の保存先、時刻と ID の ports、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。
  */
 export function createAddMergedAudit(deps: {
@@ -65,8 +64,6 @@ export function createAddMergedAudit(deps: {
     "findById" | "listRegisteredRepositories"
   >;
   readonly audits: MergedAuditStore;
-  /** 監査の頼みに載せる、いまある提案を読む。 */
-  readonly proposals: Pick<AuditProposalStore, "known">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
   readonly isStopped: () => boolean;

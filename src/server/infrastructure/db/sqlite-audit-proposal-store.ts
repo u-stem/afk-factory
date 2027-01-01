@@ -14,7 +14,6 @@ import {
   type AuditSightingPlace,
   type AuditSightingRow,
   isAuditProposalTreatment,
-  isFixedProposal,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
 import {
@@ -276,7 +275,6 @@ export function createSqliteAuditProposalStore(
     known() {
       const seen = sightingTimes(db);
       const aspects = proposalAspects(db);
-      const links = liveLinks(db);
       return db
         .select()
         .from(auditProposals)
@@ -286,14 +284,11 @@ export function createSqliteAuditProposalStore(
           return {
             number: row.number,
             title: row.title,
-            ...checkedProposal(row),
+            stage: checkedProposal(row).stage,
             aspect: aspects.get(row.number) ?? null,
             count: times.length,
             lastSeenAt: times.at(-1) ?? null,
             createdAt: row.createdAt,
-            fixed: isFixedProposal(
-              links.find((link) => link.proposalNumber === row.number),
-            ),
           };
         });
     },

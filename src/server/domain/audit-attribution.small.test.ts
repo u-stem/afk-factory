@@ -113,19 +113,13 @@ describe("attributionInstructions", () => {
 
   test("tells when to write an existing proposal", () => {
     expect(lines).toContain(
-      "同じ問題を直す案が、背景の「いまある提案」にあるときは、その番号を書きます。",
+      "同じ問題を直す案が、もうあるときは、その番号を書きます。いまある案の一覧は、調べた後に、報告を頼むときに渡します。",
     );
   });
 
   test("tells when to write no proposal", () => {
     expect(lines).toContain(
       "直す所が「プロダクトのコード」だけのときは、「なし」と書きます。",
-    );
-  });
-
-  test("asks to start a new proposal when the fix only looks similar", () => {
-    expect(lines).toContain(
-      "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
     );
   });
 

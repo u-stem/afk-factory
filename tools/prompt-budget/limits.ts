@@ -194,11 +194,12 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   assistantSystemPrompt: 900,
   assistantQuestionPrompt: 200,
   // 観点の行と、その語の意味を足したので上げた。書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増える。
-  // 直した案が再発したら、その番号で挙げさせる文を足したので、さらに上げた。書かないと、別の題の新しい案になり、再発と数えられない。直した案があるときだけに足す。
   // 重さの意味の3行を足したので、さらに上げた。書かないと、文書の誤りと、使う人が困る不具合が、同じ「中」になる。
   // 最初の段落に、誰が何に困るかを書かせる文を足したので、さらに上げた。書かないと、何に困るのかが、根拠のコードの話に埋もれる。
   // PR 前のレビューの行の「答えた」を、画面と同じ「回答した」にしたので、さらに上げた。指示は増えていない。監査が読む事実の行である。
-  mergedAuditText: 5_000,
+  mergedAuditText: 4_700,
+  // 提案を選ばせる文と、全件の一覧の前に書く文。一覧の行は、データなので数えない。
+  auditProposalListLines: 400,
   auditProposalDraft: 400,
   auditDefectDraft: 400,
   childDescription: 100,

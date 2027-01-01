@@ -37,11 +37,13 @@ export function isAuditProposalTreatment(
   return isOneOf(AUDIT_PROPOSAL_TREATMENTS, value);
 }
 
-/** 監査の頼みの文に載せる、いまある提案の数の上限。 */
-export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
-
-/** 監査の頼みの文に載せる、直した後に再発していない提案の数の上限。上の枠とは別に数える。 */
-export const AUDIT_FIXED_PROPOSALS_PROMPT_MAX = 15;
+/**
+ * 監査の報告を書かせる頼みに載せる、いまある提案の数の上限。
+ *
+ * 載らない提案は、同じ問題がまた起きても番号を選べず、別の題の新しい提案になる。全件が載る大きさにし、増え続けたときの歯止めにだけ使う。
+ * 1件は40字ほどなので、上限でも、報告の頼みは1万字ほどである。
+ */
+export const AUDIT_PROPOSALS_PROMPT_MAX = 200;
 
 /** 案から作るタスクの下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX = 3;
@@ -70,15 +72,12 @@ export type KnownAuditProposal = {
   readonly stage: AuditPreventableStage;
   /** 案を挙げた指摘の観点のうち、いちばん多くの監査が答えたもの。同じ数なら、後に挙がったもの。観点の記録がなければ null。 */
   readonly aspect: ReviewAspect | null;
-  readonly treatment: AuditProposalTreatment;
   /** この案を挙げた監査の数。同じ監査の中の2件は、1回と数える。 */
   readonly count: number;
   /** 最後に挙げられた時刻。まだ1回も数えていなければ null。 */
   readonly lastSeenAt: Date | null;
   /** 案を作った時刻。 */
   readonly createdAt: Date;
-  /** 結んだタスクが完了して、その後に挙がっていないか(`isFixedProposal`)。 */
-  readonly fixed: boolean;
 };
 
 // 新しさは、最後に挙げられた時刻で決める。1回もなければ、作った時刻を使う。
@@ -86,60 +85,27 @@ function recency(proposal: KnownAuditProposal): number {
   return (proposal.lastSeenAt ?? proposal.createdAt).getTime();
 }
 
-// 対応すると決めた案は、1。ほかは 0。
-function accepted(proposal: KnownAuditProposal): number {
-  return proposal.treatment === "accepted" ? 1 : 0;
-}
-
 /**
- * 案を並べる比較。扱いが `accepted` の案が先、次に回数の多い順、同じなら新しい順、同じなら番号の小さい順。
+ * 頼みの文に載せる案を選ぶ。回数の多い順、同じなら新しい順、同じなら番号の小さい順に、`AUDIT_PROPOSALS_PROMPT_MAX` 件まで返す。
  *
- * 対応すると決めた案は、回数が少なくても、監査のエージェントに見えるようにするため。
- *
- * @param a 比べる案。
- * @param b 比べる案。
- */
-export function compareProposals(
-  a: KnownAuditProposal,
-  b: KnownAuditProposal,
-): number {
-  return (
-    accepted(b) - accepted(a) ||
-    b.count - a.count ||
-    recency(b) - recency(a) ||
-    a.number - b.number
-  );
-}
-
-/**
- * 頼みの文に載せる案を選ぶ。
- *
- * 扱いが `open` か `accepted` の案だけを、`compareProposals` の順に、`AUDIT_PROPOSALS_PROMPT_MAX` 件まで返す。
- * 見送った案(`dismissed`)は載せない。見送った案を、監査が選び直さないため。
- * 直した後に再発していない案(`fixed`)は、この枠に入れず、別に返す。直した案が、まだ直していない案を押し出さないため。
- * 再び挙がれば、`fixed` でなくなるので、枠に戻る。
+ * 扱いによらず選ぶ。見送った案と、直した案も、また起きたら同じ番号で数えるためである。
  *
  * @param proposals 全期間の案。
- * @returns 載せる案と、上限のために省いた案の数。`fixed` は、直した案のうち新しい順の `AUDIT_FIXED_PROPOSALS_PROMPT_MAX` 件で、`fixedOmitted` は、そこから省いた数。
+ * @returns 載せる案と、上限のために省いた案の数。
  */
 export function selectProposalsForPrompt(
   proposals: readonly KnownAuditProposal[],
 ): {
   readonly shown: readonly KnownAuditProposal[];
   readonly omitted: number;
-  readonly fixed: readonly KnownAuditProposal[];
-  readonly fixedOmitted: number;
 } {
-  const kept = proposals.filter(({ treatment }) => treatment !== "dismissed");
-  const live = kept.filter(({ fixed }) => !fixed).sort(compareProposals);
-  const fixed = kept
-    .filter((proposal) => proposal.fixed)
-    .sort((a, b) => recency(b) - recency(a) || a.number - b.number);
+  const sorted = proposals.toSorted(
+    (a, b) =>
+      b.count - a.count || recency(b) - recency(a) || a.number - b.number,
+  );
   return {
-    shown: live.slice(0, AUDIT_PROPOSALS_PROMPT_MAX),
-    omitted: Math.max(0, live.length - AUDIT_PROPOSALS_PROMPT_MAX),
-    fixed: fixed.slice(0, AUDIT_FIXED_PROPOSALS_PROMPT_MAX),
-    fixedOmitted: Math.max(0, fixed.length - AUDIT_FIXED_PROPOSALS_PROMPT_MAX),
+    shown: sorted.slice(0, AUDIT_PROPOSALS_PROMPT_MAX),
+    omitted: Math.max(0, sorted.length - AUDIT_PROPOSALS_PROMPT_MAX),
   };
 }
 
@@ -301,17 +267,6 @@ export function recurrencesOf(link: AuditProposalLink | undefined): number {
  */
 export function isEntrusted(link: AuditProposalLink | undefined): boolean {
   return link !== undefined && recurrencesOf(link) === 0;
-}
-
-/**
- * 案を直した後、再び挙がっていないかを答える。
- *
- * 直したとは、案に結んだ、生きているタスクが完了したことである。結ばずに直した案は、分からないので、直していないとみなす。
- *
- * @param link 案の結び。なければ undefined。
- */
-export function isFixedProposal(link: AuditProposalLink | undefined): boolean {
-  return link?.workItem.status === "done" && recurrencesOf(link) === 0;
 }
 
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。

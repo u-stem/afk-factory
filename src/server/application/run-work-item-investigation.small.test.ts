@@ -44,6 +44,7 @@ import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-ite
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -303,6 +304,8 @@ type Options = {
   repositoryMethods?: StageExtensions["methods"];
   /** いまある提案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
+  /** いまある提案。省くと空。 */
+  proposals?: readonly KnownAuditProposal[];
   /** 同じ監査の、前の実行の報告。null は、報告を残さずに終わった実行。省くと、前の実行はない。 */
   earlierReports?: readonly (InvestigationReport | null)[];
   /** 見つけた不具合を、タスクにできないか。 */
@@ -634,6 +637,7 @@ function setUp(options: Options = {}) {
       logs.push(message);
     },
     auditProposals: {
+      known: () => options.proposals ?? [],
       numbers: () => options.proposalNumbers ?? new Set<number>(),
     },
     makeDefectItems: (_audit, defects) =>
@@ -955,6 +959,41 @@ describe("an investigation", () => {
         },
       ],
     };
+
+    describe("the proposals that it is shown", () => {
+      const PROPOSAL: KnownAuditProposal = {
+        number: 4,
+        title: "Show the diff to the review",
+        stage: "レビュー",
+        aspect: null,
+        count: 1,
+        lastSeenAt: NOW,
+        createdAt: NOW,
+      };
+      const LINE = "#4 [レビュー] Show the diff to the review";
+
+      const promptsOf = async (item: WorkItem) => {
+        const world = setUp({
+          item,
+          proposals: [PROPOSAL],
+          outcomes: [
+            completed(null),
+            completed(null, "not in the form"),
+            completed(CLEAN_ANSWER),
+          ],
+        });
+        await world.start();
+        return world.requests.map(({ prompt }) => prompt.includes(LINE));
+      };
+
+      test("come with the first request for the report only", async () => {
+        expect(await promptsOf(AUDIT_ITEM)).toEqual([false, true, false]);
+      });
+
+      test("are left out of an investigation that is no audit", async () => {
+        expect(await promptsOf(ITEM)).toEqual([false, false, false]);
+      });
+    });
 
     test("finishes an audit with no problem from running to done in one status change", async () => {
       const world = setUp({
