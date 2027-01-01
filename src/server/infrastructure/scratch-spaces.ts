@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -7,6 +7,7 @@ import type {
   ScratchSpaces,
 } from "@/server/application/ports/scratch-spaces";
 import { JUDGEMENT_SCRATCH_STALE_MS } from "@/server/domain/judgement-scratch";
+import { removeStaleFolders } from "@/server/infrastructure/stale-folders";
 
 /**
  * 置き場の下に、判断ごとのフォルダを作る `ScratchSpaces` を作る。
@@ -39,12 +40,7 @@ const GENERATED_NAME =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * 置き場に残った、古い判断のフォルダを消す。
- *
- * 前に動いていたサーバーが、判断の途中で落ちると、使い捨ての場所が残る。起動のときに、残りを片付ける。
- * 消すのは、生成した ID の形の名前で、実際のフォルダ(リンクではない)で、更新が `JUDGEMENT_SCRATCH_STALE_MS` より古いものだけである。
- * 開発のサーバーは、置き場を分け合うので、ほかのサーバーが今使っているフォルダを消さないよう、新しいものは残す。
- * 置き場そのものは消さない。置き場がリンクなら、先を辿らず、何もしない。
+ * 置き場に残った、古い判断のフォルダを消す。残し方は `removeStaleFolders` と同じである。
  *
  * @param dir 置き場の絶対パス。ないときは作る。
  * @param now 今の時刻。フォルダの古さを決める。
@@ -53,15 +49,9 @@ export async function clearScratchSpaces(
   dir: string,
   now: Date,
 ): Promise<void> {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  if (!(await lstat(dir)).isDirectory()) return;
-  for (const name of await readdir(dir)) {
-    if (!GENERATED_NAME.test(name)) continue;
-    const path = join(dir, name);
-    // lstat は、リンクを辿らない。リンクは、フォルダとして数えない。
-    const stat = await lstat(path);
-    if (!stat.isDirectory()) continue;
-    if (now.getTime() - stat.mtimeMs <= JUDGEMENT_SCRATCH_STALE_MS) continue;
-    await rm(path, { recursive: true, force: true });
-  }
+  await removeStaleFolders(dir, {
+    names: GENERATED_NAME,
+    staleMs: JUDGEMENT_SCRATCH_STALE_MS,
+    now,
+  });
 }

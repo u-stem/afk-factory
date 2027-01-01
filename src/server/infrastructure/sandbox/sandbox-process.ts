@@ -1,5 +1,4 @@
-import { tmpdir } from "node:os";
-
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import { sandboxExecArgv } from "@/server/infrastructure/sandbox/sbx-command";
@@ -106,7 +105,7 @@ export function enterSandbox(
         "afk-close",
         group,
       ]),
-      { cwd: tmpdir(), env, timeoutMs: CLOSE_TIMEOUT_MS },
+      { cwd: privateTemp(), env, timeoutMs: CLOSE_TIMEOUT_MS },
     );
     if (typeof result !== "string") {
       if (result.exitCode === 0) return true;

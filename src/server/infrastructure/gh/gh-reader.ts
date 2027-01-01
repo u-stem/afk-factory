@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type {
@@ -39,6 +37,7 @@ import {
   PULL_REQUEST_STATES_OF,
 } from "@/server/infrastructure/gh/gh-reader-graphql";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -316,7 +315,7 @@ export function createGhReader(options: {
   async function spawnGh(args: readonly string[]) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...args], {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       env,
       timeoutMs: options.timeoutMs,
       registry: options.registry,

@@ -136,6 +136,12 @@ function startsServerWithRealWatch(source: string): boolean {
   );
 }
 
+// サーバーの一時ファイルは、`privateTemp()` の下に置く。
+// OS の一時フォルダは、囲いの中で動くリポジトリのコマンドも書けるので、サーバーが囲いの外で読むものを置かない。
+const SYSTEM_TEMP = /\btmpdir\b/;
+const SERVER_SOURCE_FILE = /^server\/(?!.*\.test(?:-support)?\.).*\.ts$/;
+const PRIVATE_TEMP_FILE = "server/infrastructure/private-temp.ts";
+
 // テストの準備で開く DB は、マイグレーション済みのテンプレートの写し（`openTestDatabase`）にする。
 // `openDatabase(":memory:")` は、開くたびにすべてのマイグレーションを当てて遅いため（docs/development/testing.md）。
 // `openDatabase` そのものと、写しが `openDatabase` と揃うことを確かめるテストだけは、呼んでよい。
@@ -662,6 +668,19 @@ describe("repository", () => {
     for (const path of listTestFiles()) {
       const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
       if (startsServerWithRealWatch(source)) offenders.push(path);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the server keeps its temporary files only in privateTemp", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!SERVER_SOURCE_FILE.test(path) || path === PRIVATE_TEMP_FILE)
+        continue;
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      if (SYSTEM_TEMP.test(source.replaceAll(COMMENT, ""))) {
+        offenders.push(path);
+      }
     }
     expect(offenders).toEqual([]);
   });

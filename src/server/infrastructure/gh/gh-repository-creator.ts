@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import type {
   CreateRepositoryAnswer,
   ExtensionRepositoryCreator,
@@ -20,6 +18,7 @@ import {
   tellUnwritten,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CappedCommandResult,
@@ -138,7 +137,7 @@ export function createGhRepositoryCreator(options: {
       const result = await runCommandResult(
         [options.command, "repo", "create", "--private", "--", argument],
         {
-          cwd: tmpdir(),
+          cwd: privateTemp(),
           env,
           timeoutMs: options.timeoutMs,
           registry: options.registry,

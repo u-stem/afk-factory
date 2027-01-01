@@ -10,7 +10,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, posix } from "node:path";
 
 import type {
@@ -81,6 +80,7 @@ import {
   settleRecord,
 } from "@/server/infrastructure/git/worktree-record";
 import { createKeyedLock } from "@/server/infrastructure/lock";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
@@ -439,7 +439,7 @@ export function createGitWorkspace(options: {
         ...args,
       ],
       {
-        cwd: call.cwd ?? tmpdir(),
+        cwd: call.cwd ?? privateTemp(),
         env: gitEnv(options.env, call.remote === true, {
           // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
           GIT_NO_REPLACE_OBJECTS: "1",
@@ -594,7 +594,7 @@ export function createGitWorkspace(options: {
   // ほかの錠の中の手順(worktree の追加など)も設定を書きうるので、複製の錠の中で動かす。
   // 設定の錠がほかのプロセスと重なったときは、少し待ってやり直す。
   // 設定ファイルがふつうのファイルでなければ、失敗にする。`--file` はシンボリックリンクをたどり、複製の外のファイルに書くため。
-  // 呼ぶ側は、一時フォルダを作れたことを確かめてから呼ぶ。git の cwd(`tmpdir()`)がないと、git を動かせないため。
+  // 呼ぶ側は、一時フォルダを作れたことを確かめてから呼ぶ。git の cwd(`privateTemp()`)がないと、git を動かせないため。
   async function stopCloneMaintenance(repo: string): Promise<Attempt> {
     const file = join(repo, "config");
     return underCloneLock(repo, async (): Promise<Attempt> => {
@@ -659,7 +659,7 @@ export function createGitWorkspace(options: {
   ): Promise<T | Failure> {
     let scratch: string;
     try {
-      scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
+      scratch = mkdtempSync(join(privateTemp(), "afk-sync-"));
     } catch (error) {
       return {
         ok: false,
@@ -680,7 +680,7 @@ export function createGitWorkspace(options: {
     run: (view: string) => Promise<T>,
   ): Promise<T> {
     const repo = clonePath(fullName);
-    const work = mkdtempSync(join(tmpdir(), "afk-view-"));
+    const work = mkdtempSync(join(privateTemp(), "afk-view-"));
     try {
       const view = join(work, "view.git");
       writeIsolatedView(view, repo);
@@ -797,7 +797,7 @@ export function createGitWorkspace(options: {
   ): Promise<string | undefined> {
     const repo = clonePath(fullName);
     const workClone = workClonePath(path);
-    const work = mkdtempSync(join(tmpdir(), "afk-take-"));
+    const work = mkdtempSync(join(privateTemp(), "afk-take-"));
     try {
       const view = join(work, "view.git");
       writeIsolatedView(view, workClone);
@@ -1306,7 +1306,7 @@ export function createGitWorkspace(options: {
     readsHead = true,
   ): Promise<T> {
     const places = await placesOf(path);
-    const work = mkdtempSync(join(tmpdir(), "afk-worktree-"));
+    const work = mkdtempSync(join(privateTemp(), "afk-worktree-"));
     try {
       const view = join(work, "view.git");
       // `git init` で作る。大文字と小文字の区別などの、ファイルシステムに合わせた設定が要るため。
@@ -1484,7 +1484,7 @@ export function createGitWorkspace(options: {
     async exportDirectory(fullName, sha, dir, dest) {
       // `<sha>:<dir>` の木を書き出すと、`dir` のパスが付かず、中身がそのまま並ぶ。
       // 標準出力は文字列として読むのでバイナリを壊す。そのため、一時フォルダの tar のファイルに書かせ、そこから取り出す。
-      const work = mkdtempSync(join(tmpdir(), "afk-export-"));
+      const work = mkdtempSync(join(privateTemp(), "afk-export-"));
       try {
         const archive = join(work, "dir.tar");
         await must(

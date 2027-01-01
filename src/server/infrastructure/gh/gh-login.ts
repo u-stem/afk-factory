@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
@@ -11,6 +9,7 @@ import {
   ghFailureOfText,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -67,7 +66,7 @@ export function createGhLogin(options: {
       const result = await runCommandResult(
         [options.command, ...AUTH_STATUS_ARGS],
         {
-          cwd: tmpdir(),
+          cwd: privateTemp(),
           env: childEnv(options.env, {
             ...ghLoginEnv(options.env),
             ...GH_PINNED_ENV,

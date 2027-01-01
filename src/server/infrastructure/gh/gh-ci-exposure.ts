@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
@@ -27,6 +25,7 @@ import {
   type RestAnswer,
 } from "@/server/infrastructure/gh/gh-rest-outcome";
 import { readWorkflows } from "@/server/infrastructure/gh/gh-workflow-files";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -541,7 +540,7 @@ export function createGhCiExposure(options: {
   async function runGh(args: readonly string[]) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...args], {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       env,
       timeoutMs: options.timeoutMs,
       registry: options.registry,

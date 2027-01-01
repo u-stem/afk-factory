@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { CloseAnswer } from "@/server/application/ports/github-issues";
@@ -29,6 +27,7 @@ import {
   tellUnwritten,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CappedCommandResult,
@@ -330,7 +329,7 @@ async function runMutation(
   const result = await runCommandResult(
     [options.command, "api", "graphql", "--input", "-"],
     {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       env: ghQueryEnv(process.env),
       timeoutMs: options.timeoutMs,
       registry: options.registry,

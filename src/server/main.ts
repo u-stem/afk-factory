@@ -4,7 +4,6 @@ import {
   availableParallelism,
   constants,
   homedir,
-  tmpdir,
   totalmem,
   userInfo,
 } from "node:os";
@@ -465,6 +464,11 @@ import {
   preparePhoneSocket,
   sealPhoneSocket,
 } from "@/server/infrastructure/phone-socket";
+import {
+  PRIVATE_TEMP_LEFTOVERS,
+  privateTemp,
+  usePrivateTemp,
+} from "@/server/infrastructure/private-temp";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -498,6 +502,7 @@ import {
 import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { createSleepWatch } from "@/server/infrastructure/sleep-watch";
+import { removeStaleFolders } from "@/server/infrastructure/stale-folders";
 import {
   checkFormerDataHome,
   checkStartIsolation,
@@ -1092,6 +1097,11 @@ ensureFactoryDirs(dirs);
 // 前のサーバーが、登録の前の確かめの途中で落ちると、使い捨ての場所が残る。起動のときに、古い残りだけを消す。
 // 開発のサーバーは置き場を分け合うので、新しいものと、確かめのものでないものには触れない。
 await clearScratchSpaces(dirs.scratch, systemClock.now());
+usePrivateTemp(dirs.temp);
+await removeStaleFolders(dirs.temp, {
+  ...PRIVATE_TEMP_LEFTOVERS,
+  now: systemClock.now(),
+});
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
@@ -1539,7 +1549,7 @@ const openSandbox =
     templates: createSbxTemplates({
       ...sandboxEntry,
       registry,
-      claudeVersion: () => agentVersion.read(tmpdir()),
+      claudeVersion: () => agentVersion.read(privateTemp()),
       bun: { path: process.execPath, version: Bun.version },
       // データの置き場ごとに分ける。同じ Mac の開発用のサーバーと、互いのひな形を消し合わないためである。
       repository: `${APP_NAME}-${Bun.hash(dirs.runs).toString(16)}`,

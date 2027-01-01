@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type {
@@ -20,6 +18,7 @@ import {
   refusalsOf,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -300,7 +299,7 @@ export function createGhComments(options: {
     const result = await runCommandResult(
       [options.command, "api", "graphql", ...args],
       {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env,
         timeoutMs: options.timeoutMs,
         registry: options.registry,
