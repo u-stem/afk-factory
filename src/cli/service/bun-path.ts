@@ -5,6 +5,7 @@ const TIMEOUT_MS = 10_000;
  * チェックアウトの `mise.toml` が決める Bun の絶対パスを求める。
  *
  * `bin/afktory` が Bun を選ぶのと同じ問い合わせ(`mise -C <root> which bun`)をする。
+ * 新しいセッションで動かす。更新を元に戻す間の Ctrl-C で死ぬと、サービスを起こせずに終わるため。
  * CLI を動かしている Bun(`process.execPath`)は使わない。直に呼ばれたときに、別の版を指しうるため。
  *
  * @param root チェックアウトの絶対パス。
@@ -30,6 +31,7 @@ export async function resolveBun(
       stderr: "ignore",
       timeout: timeoutMs,
       killSignal: "SIGKILL",
+      detached: true,
     });
     const [text, code] = await Promise.all([
       new Response(child.stdout).text(),

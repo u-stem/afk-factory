@@ -3851,6 +3851,81 @@ describe("the status of the commit", () => {
     ]);
   });
 
+  // 前の成功(`item-1`)を付けた後に、書けたか分からなかった2つ目のレビューを、次の回で見つける。
+  async function findLaterReview(
+    overrides: Parameters<typeof report>[0],
+    readBack?: ReturnType<typeof setUp>["world"]["readBack"],
+  ) {
+    addReview("1");
+    const { world, run } = setUp();
+    await run();
+    if (readBack !== undefined) world.readBack = readBack;
+    addReview("2", { report: report(overrides) });
+    db.run(
+      sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+    );
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    world.now = new Date(START.getTime() + 60 * 1000);
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-2"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    world.now = new Date(START.getTime() + 120 * 1000);
+    await run();
+    return { world, run };
+  }
+
+  test.each([
+    ["has findings", { findings: [FINDING] }],
+    ["is unstructured", { unstructured: true }],
+    ["was truncated", { truncated: true }],
+  ])(
+    "turns an earlier success into pending when a later review that was not known is found and %s",
+    async (_case, overrides) => {
+      await findLaterReview(overrides);
+
+      expect(post("item-1")?.status).toBe("pending");
+    },
+  );
+
+  test("turns an earlier success into pending in a later round when the read-back of the found review hits the rate limit", async () => {
+    const limited = () => ({ ok: false, failure: "gh_rate_limited" }) as const;
+    const { world, run } = await findLaterReview(
+      { findings: [FINDING] },
+      limited,
+    );
+    const states = () => world.statuses.map((status) => status.state);
+    const limitedStates = states();
+    world.readBack = () => ({ ok: true, value: [] });
+    world.now = new Date(world.now.getTime() + 24 * 60 * 60 * 1000);
+
+    await run();
+
+    expect([limitedStates, states()]).toEqual([
+      ["success"],
+      ["success", "pending"],
+    ]);
+  });
+
+  test("keeps an earlier success when a later review that was not known is found without findings", async () => {
+    await findLaterReview({});
+
+    expect(post("item-1")?.status).toBe("success");
+  });
+
   test("is picked up in the next round when the server stopped before it was set", async () => {
     addReview();
     const { world, run } = setUp();

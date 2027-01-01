@@ -60,6 +60,16 @@ describe("createLaunchctlRunner", () => {
     ).toContain("時間内");
   });
 
+  test("runs the executable in a process group of its own", async () => {
+    // 端末の Ctrl-C は、CLI と同じグループの子に届く。自分が先頭のグループなら、届かない。
+    const { path } = await stub('echo "$$ $(/bin/ps -o pgid= -p $$)"');
+
+    const { stdout } = await createLaunchctlRunner({ path })(["x"], 5000);
+
+    const [pid, group] = stdout.trim().split(/\s+/);
+    expect(group).toBe(pid);
+  });
+
   test("fails with a CliError when the executable is missing", async () => {
     const { path } = await stub("exit 0");
     await rm(path);
