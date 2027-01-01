@@ -2,6 +2,7 @@ import type { Run } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 import { formatDateTime } from "@/shared/date-format";
+import { withoutAnswer } from "@/shared/open-point";
 import { decidedAnswers } from "@/shared/question-conditions";
 
 /** 実行の要件。API の実行の `requirements` である。 */
@@ -263,6 +264,15 @@ export const QUESTION_TEXTS = {
 } as const;
 
 /**
+ * 勧めを付けられない点を残して承認すると、起きること。承認のボタンに、続けて添える。
+ *
+ * @param count 勧めのない点の数。
+ */
+export function withoutAdviceEffect(count: number): string {
+  return `勧めのない点が${count}件あり、実装の途中で止まることがあります。`;
+}
+
+/**
  * どの問いにも入っていない、決まっていない点。
  *
  * 承認した文書の点には、後ろに人の答えが添えてあるので(サーバーの `withAnswers`)、除いて比べる。
@@ -275,9 +285,7 @@ export function pointsOutside(
   questions: readonly { readonly points: readonly string[] }[],
 ): readonly string[] {
   const asked = new Set(questions.flatMap((question) => question.points));
-  return points.filter(
-    (point) => !asked.has(point.replace(/ → 人の答え: .*$/s, "")),
-  );
+  return points.filter((point) => !asked.has(withoutAnswer(point)));
 }
 
 /**
@@ -400,7 +408,7 @@ export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",
   acceptanceCriteria: "受け入れ条件",
   constraints: "守る条件",
-  outOfScope: "対象外",
+  outOfScope: DESIGN_OVERVIEW_TEXTS.notDoing,
   openQuestions: "決まっていない点",
 } as const;
 
@@ -637,7 +645,7 @@ export function gateWithheldText(
 /**
  * 要件を、名前を付けた1行にする。
  *
- * 言うのは、ファクトリーが数えた件数だけである。要約と受け入れ条件と守る条件と対象外は、エージェントが書いた文なので、ここに入れない。
+ * 言うのは、ファクトリーが数えた件数だけである。要約と受け入れ条件と守る条件とやらないことは、エージェントが書いた文なので、ここに入れない。
  * 決まっていない点がなければ、受け入れ条件の件数だけを言う。
  *
  * @param requirements 要件の、受け入れ条件と決まっていない点。

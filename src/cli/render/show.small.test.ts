@@ -512,19 +512,31 @@ describe("renderDetail", () => {
         "  1回目 · $0.50",
         "  │ Readers can search the posts by title",
         "",
-        "  受け入れ条件",
-        "    - Typing in the box narrows the list to matching titles",
-        "    - Clearing the box shows every post again",
-        "",
-        "  守る条件",
-        "    - Keep the list under one second",
-        "",
-        "  対象外",
+        "  やらないこと",
         "    - Searching the body of a post",
         "",
         "  決まっていない点",
         "    - Should the search ignore case?",
+        "",
+        "  受け入れ条件",
+        "    1. Typing in the box narrows the list to matching titles",
+        "    2. Clearing the box shows every post again",
+        "",
+        "  守る条件",
+        "    1. Keep the list under one second",
       ]);
+    });
+
+    test("lines up the numbers of ten or more criteria", () => {
+      const lines = requirementsOf({
+        ...REQUIREMENTS,
+        acceptanceCriteria: Array.from({ length: 10 }, () => "Same"),
+      });
+
+      expect([
+        lines.includes("     1. Same"),
+        lines.includes("    10. Same"),
+      ]).toEqual([true, true]);
     });
 
     test("prints the requirements of an old server that does not know the conditions to keep", () => {
@@ -535,7 +547,7 @@ describe("renderDetail", () => {
 
       expect([
         lines.includes("  守る条件"),
-        lines.includes("  対象外"),
+        lines.includes("  やらないこと"),
       ]).toEqual([false, true]);
     });
 
