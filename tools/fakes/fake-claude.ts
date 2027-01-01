@@ -609,6 +609,47 @@ const PR_BODY_ALONE_START =
 // 調査の報告を頼む文の一文(`run-work-item-investigation-prompts.ts` の `reportPrompt`)。
 const REPORT_ASKED = /次に、調査の報告を、決まった形の JSON で書いてください/;
 
+// 監査のタスクの題の始まり(`src/server/domain/merged-audit.ts` の `mergedAuditText`)。
+const AUDIT_TITLE_START = "マージ済みの PR の監査: ";
+
+/** 偽の claude の監査が見つける、プロダクトの不具合の題。ファクトリーが、この題で、直すタスクを足す。 */
+export const FAKE_DEFECT_TITLE = "在庫が0件のとき、注文できてしまう";
+
+/**
+ * 偽の claude が書く、調査の報告。形は `infrastructure/investigation-report.ts` に合わせる。
+ *
+ * 監査だけは、プロダクトの不具合を1件見つける。ほかの調査は、問題を見つけない。
+ *
+ * @param title タスクの題。分からなければ null。
+ */
+export function investigationReportFor(title: string | null) {
+  const report = {
+    overview: "偽の claude が調べました。",
+    confidence: "high",
+    confidenceReason: "偽の claude が、動かして確かめたため",
+    scope: ["`src/` を読んだ"],
+    unverified: [],
+    nextSteps: [],
+  } as const;
+  return title?.startsWith(AUDIT_TITLE_START) === true
+    ? {
+        ...report,
+        conclusion: "指摘あり。プロダクトの不具合を1件見つけました。",
+        findings: [
+          {
+            title: `【中】${FAKE_DEFECT_TITLE}`,
+            body: "防げた段: レビュー\n直す所: プロダクトのコード\n提案: なし\n観点: なし\n\n在庫のない商品を買った人に、品物が届きません。",
+            references: ["src/stock.ts:1"],
+          },
+        ],
+      }
+    : {
+        ...report,
+        conclusion: "問題なし。聞かれたとおりに動いていました。",
+        findings: [],
+      };
+}
+
 // コードを動かしてよいかの判断を頼む文の一文(`run-work-item-review-prompts.ts` の `triagePrompt`)。
 const TRIAGE_ASKED =
   /この Mac で動かして確かめてよいかを、決まった形の JSON で答えてください/;
@@ -816,7 +857,7 @@ function jsonBlock(value: unknown): string {
  * - 画面のモックアップ: `json` の囲みに、`FAKE_MOCKUP` を入れる
  * - PR 前のレビューのまとめ役の結果: `json` の囲みに、`FAKE_COORDINATION` を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
- * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
+ * - 調査の報告: `json` の囲みに、`investigationReportFor` の報告を入れる
  * - ほかは、PR の文: `prTextAnswer`
  *
  * @param prompt 渡されたプロンプト。
@@ -860,9 +901,8 @@ export function textAnswer(
   if (prompt.startsWith(PR_BODY_ALONE_START)) {
     return jsonBlock({ prBody: prText(session.title).body });
   }
-  // 調査の報告には、形を渡された呼び出しと同じく、答えない(2 で終わる)。
   if (REPORT_ASKED.test(prompt)) {
-    throw new Error("fake claude: unsupported answer in text");
+    return jsonBlock(investigationReportFor(session.title));
   }
   return prTextAnswer(session.title);
 }
@@ -1374,6 +1414,9 @@ function structuredAnswer(
   }
   if (isClaimJudgeSchema(schema)) {
     return { value: claimJudgeOutput(call.prompt), viaTool: false };
+  }
+  if (hasProperty(schema, "conclusion")) {
+    return { value: investigationReportFor(session.title), viaTool: false };
   }
   if (isPrTextSchema(schema)) {
     return { value: prText(session.title), viaTool: true };

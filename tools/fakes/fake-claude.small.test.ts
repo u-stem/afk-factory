@@ -33,6 +33,7 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
+import { readAuditDefects } from "@/server/domain/audit-attribution";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { parseJsonAnswer } from "@/server/domain/pr-text-answer";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
@@ -47,6 +48,7 @@ import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
@@ -62,6 +64,7 @@ import {
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
+  FAKE_DEFECT_TITLE,
   FAKE_MOCKUP,
   initEvent,
   isClaimJudgeSchema,
@@ -384,10 +387,24 @@ describe("textAnswer", () => {
     );
   });
 
-  test("does not answer the report of an investigation, as with a schema", () => {
-    expect(() => textAnswer(reportPrompt(false, "text"), SESSION)).toThrow(
-      "fake claude: unsupported answer in text",
-    );
+  test("answers the report of an investigation with nothing found", () => {
+    const text = textAnswer(reportPrompt(false, "text"), SESSION);
+
+    expect(
+      INVESTIGATION_REPORT_FORMAT.parse(parseJsonAnswer(text)),
+    ).toMatchObject({ findings: [] });
+  });
+
+  test("finds a defect of the product in the report of an audit", () => {
+    const text = textAnswer(reportPrompt(false, "text"), {
+      ...SESSION,
+      title: "マージ済みの PR の監査: acme/store-web#1",
+    });
+    const report = INVESTIGATION_REPORT_FORMAT.parse(parseJsonAnswer(text));
+
+    expect(
+      readAuditDefects(report?.findings ?? []).map(({ title }) => title),
+    ).toEqual([FAKE_DEFECT_TITLE]);
   });
 });
 

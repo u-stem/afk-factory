@@ -622,7 +622,6 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
 ## 偽の claude が答えないもの
 
 - 次の形の呼び出しには、答えを作らない
-  - 調査の報告
   - 初期設定の PR の文
   - PR 前のレビューの指摘への答え
   - 設計への反論の答え
