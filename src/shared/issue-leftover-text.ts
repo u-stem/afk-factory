@@ -31,7 +31,7 @@ export const LEFTOVER_STATE_LABELS = {
  * `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが確かめる。
  */
 export const OMISSION_DECIDER_TEXTS = {
-  human: "人が承認した要件で外した",
+  human: "承認した要件で外した",
   agent: "エージェントの判断で対応しなかった",
   human_request: "人の修正依頼で変えた",
   unreadable: "誰が外したかは読み取れません",

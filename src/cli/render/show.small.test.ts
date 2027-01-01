@@ -5158,7 +5158,7 @@ describe("the source Issue that is left after the merge", () => {
         "  │   - 理由: MARK-reason",
         "  │   - エージェントの判断で対応しなかった",
         "  │ - MARK-second",
-        "  │   - 人が承認した要件で外した",
+        "  │   - 承認した要件で外した",
         "  閉じるなら: afktory close-issue 16",
         "  開いたまま残し、今後知らせないなら: afktory keep-issue 16",
       ]
