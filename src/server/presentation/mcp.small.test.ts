@@ -35,12 +35,10 @@ import {
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
-import { WORK_ITEM_DETAIL } from "@/server/presentation/mcp.test-support";
 import {
-  gateOf,
-  requirementsRunOf,
-  unapprovedRequirementsOf,
-} from "@/shared/gate-review";
+  SCREEN_GATE_RULES,
+  WORK_ITEM_DETAIL,
+} from "@/server/presentation/mcp.test-support";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const OTHER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
@@ -589,7 +587,19 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["readDesignMockup", id, runId]);
       return undefined;
     },
-    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
+    gateRules: SCREEN_GATE_RULES,
+    approveGateDocument: async (document, id, runId, input) => {
+      calls.push(["approveGateDocument", document, id, runId, input]);
+      return { ok: true };
+    },
+    redoGateDocument: async (document, id, runId, input) => {
+      calls.push(["redoGateDocument", document, id, runId, input]);
+      return { ok: true };
+    },
+    redoMockup: async (id, runId, input) => {
+      calls.push(["redoMockup", id, runId, input]);
+      return { ok: true };
+    },
     findWorkItemIdByNumber: (number) => {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
@@ -759,6 +769,9 @@ const WRITE_TOOL_HINTS = {
   uncancel_work_item: { destructive: false, idempotent: true, openWorld: true },
   read_github_now: { destructive: false, idempotent: true, openWorld: true },
   stop_auto_run: { destructive: false, idempotent: true, openWorld: false },
+  approve_document: { destructive: false, idempotent: true, openWorld: true },
+  redo_document: { destructive: false, idempotent: false, openWorld: true },
+  redo_mockup: { destructive: false, idempotent: false, openWorld: true },
 };
 
 describe("the transport", () => {
@@ -1063,6 +1076,9 @@ describe("tools/list", () => {
       "stop_auto_run",
       "get_waiting_document",
       "get_design_mockup",
+      "approve_document",
+      "redo_document",
+      "redo_mockup",
     ]);
   });
 

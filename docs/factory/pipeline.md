@@ -2557,7 +2557,8 @@ PR の確認待ちのタスクは、ファクトリーが PR を進めるのを�
   - 要件は、設計の門で、設計と一緒に確かめる
 - 門の理由は `requirements_review` である
   - 履歴の理由は、`requirements_written`、`requirements_approved`、`requirements_redone` である
-  - 承認とやり直しの入口は、画面だけである
+  - 承認とやり直しの入口は、画面と、任せる設定の間の MCP の入口である
+    - MCP の入口の決まりは、[entries.md](../development/entries.md) の「出す基準」にある
     - `POST /api/work-items/<ID>/runs/<実行>/requirements-approval`
     - `POST /api/work-items/<ID>/runs/<実行>/requirements-redo`
   - やり直しで足す実行の、始まるのを待つ理由は `requirements_redo` である

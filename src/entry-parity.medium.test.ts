@@ -13,13 +13,9 @@ import { COMMANDS } from "@/cli/commands";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+import { SCREEN_GATE_RULES } from "@/server/presentation/mcp.test-support";
 import { createPhoneApi } from "@/server/presentation/phone-api";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
-import {
-  gateOf,
-  requirementsRunOf,
-  unapprovedRequirementsOf,
-} from "@/shared/gate-review";
 
 // 画面、CLI(CLI)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
 // CLI と MCP に出すかを決め忘れないよう、API のすべての操作を、ここで分類する。
@@ -48,7 +44,7 @@ const REASONS = {
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
-    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own document, and the user would never read it.",
+    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. The MCP entry has it while the user delegates it in the settings, and the switch closes it there. The CLI does not have it: a command only names itself, so no setting could close it.",
   dialog_hint:
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
@@ -144,6 +140,10 @@ function both(mcpTool: string): Row {
   return { cli: true, mcp: tool(mcpTool) };
 }
 
+function documentGate(mcpTool: string): Row {
+  return { cli: "document_gate", mcp: tool(mcpTool) };
+}
+
 function screenOnly(reason: Reason): Row {
   return { cli: reason, mcp: reason };
 }
@@ -193,14 +193,15 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
+  // 要件と設計の承認とやり直しは、任せる設定の間だけ、MCP の入口にも出す。CLI には出さない。
   "POST /work-items/:id/runs/:runId/requirements-approval":
-    screenOnly("document_gate"),
+    documentGate("approve_document"),
   "POST /work-items/:id/runs/:runId/requirements-redo":
-    screenOnly("document_gate"),
+    documentGate("redo_document"),
   "POST /work-items/:id/runs/:runId/design-approval":
-    screenOnly("document_gate"),
-  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("document_gate"),
-  "POST /work-items/:id/runs/:runId/mockup-redo": screenOnly("document_gate"),
+    documentGate("approve_document"),
+  "POST /work-items/:id/runs/:runId/design-redo": documentGate("redo_document"),
+  "POST /work-items/:id/runs/:runId/mockup-redo": documentGate("redo_mockup"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
@@ -541,7 +542,7 @@ const MCP_USE_CASES: McpUseCases = {
   isAlreadyDone: unused,
   // 任せる設定にして、確認のツールも、一覧に出して確かめる。
   documentApprovalDelegated: () => true,
-  gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
+  gateRules: SCREEN_GATE_RULES,
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";

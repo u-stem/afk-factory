@@ -996,3 +996,27 @@ export const designMockup = z.object({
   assumptions: texts,
   html: z.string(),
 });
+
+// 承認したもの。設計の確認で要件も一緒に承認すると、`requirements_and_design` である。
+const APPROVED_DOCUMENTS = [
+  "requirements",
+  "design",
+  "requirements_and_design",
+] as const;
+
+export const gateApproved = z.object({
+  ok: z.literal(true),
+  approved: z.enum(APPROVED_DOCUMENTS),
+  // 前の呼び出しか、ほかの入口で、読んだ版がもう承認されていた。何も送っていない。
+  alreadyApproved: z.boolean(),
+  splitChildren: count,
+  // 承認と一緒に送った答え。
+  answers: z.array(z.object({ question: count, answer: z.string() })),
+  // 答えずに承認した問いの番号。
+  unanswered: z.array(count),
+});
+
+export const gateSentBack = z.object({
+  ok: z.literal(true),
+  redone: z.enum(REDO_KINDS),
+});

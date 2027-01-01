@@ -14,6 +14,12 @@ import {
   requirementsRunOf,
   unapprovedRequirementsOf,
 } from "@/shared/gate-review";
+import {
+  answersToSend,
+  choiceBeyondDesign,
+  questionsInPlay,
+  startingChoice,
+} from "@/shared/question-answers";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
@@ -188,6 +194,17 @@ export function designGateRun(overrides: Partial<ListedRun> = {}): ListedRun {
   });
 }
 
+/** 本物の画面と同じ判断の関数。`main.ts` が渡すものと同じである。 */
+export const SCREEN_GATE_RULES: McpUseCases["gateRules"] = {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+  startingChoice,
+  questionsInPlay,
+  choiceBeyondDesign,
+  answersToSend,
+};
+
 // 呼ばれないはずのユースケース。呼ばれたら、テストが落ちる。
 const unused = (): never => {
   throw new Error("unused");
@@ -232,7 +249,10 @@ export function gateUseCases(
     findWorkItemIdByNumber: (number) => (number === 12 ? ID : undefined),
     documentApprovalDelegated: () => true,
     readDesignMockup: () => ({ html: "<p>mockup</p>" }),
-    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
+    gateRules: SCREEN_GATE_RULES,
+    approveGateDocument: async () => ({ ok: true }),
+    redoGateDocument: async () => ({ ok: true }),
+    redoMockup: async () => ({ ok: true }),
     ...overrides,
   };
 }

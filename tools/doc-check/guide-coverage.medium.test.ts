@@ -212,6 +212,9 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   get_repeated_failures: "reference",
   get_waiting_document: written("mcp", "確認を待つ要件か設計を読ませる"),
   get_design_mockup: written("mcp", "画面のモックアップ"),
+  approve_document: written("mcp", "承認か、"),
+  redo_document: written("mcp", "やり直しを依頼"),
+  redo_mockup: written("mcp", "やり直しを依頼"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

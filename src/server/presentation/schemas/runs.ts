@@ -32,8 +32,8 @@ export const ciFileQuery = z.object({
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 export const pushApprovalBody = z.strictObject({ head: commitSha });
 
-// 画面が見せた文書の指紋。SHA-256 の16進だけを受ける。
-const documentDigest = z.string().regex(/^[0-9a-f]{64}$/);
+// 画面が見せた文書の指紋。SHA-256 の16進だけを受ける。MCP の入口も、同じ形で受ける。
+export const documentDigest = z.string().regex(/^[0-9a-f]{64}$/);
 
 // 「この要件で進める」の本文。画面が見せた要件の指紋を送る。余計な項目を持つ本文は断る。
 export const gateApprovalBody = z.strictObject({ digest: documentDigest });
@@ -47,7 +47,7 @@ export const gateRedoBody = z.strictObject({
 const { places, placeText, placeHtml } = MOCKUP_REDO_LIMITS;
 
 // 長さの上限のある文。長さは、画面が切るときと同じく、コードポイントの数で数える。
-const textWithin = (max: number) =>
+export const textWithin = (max: number) =>
   z.string().refine((text) => Array.from(text).length <= max);
 
 // 「この設計で進める」の本文。画面が見せた設計の指紋を送る。

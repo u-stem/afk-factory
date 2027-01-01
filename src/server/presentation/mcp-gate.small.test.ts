@@ -17,7 +17,13 @@ import {
   WORK_ITEM_DETAIL,
 } from "@/server/presentation/mcp.test-support";
 
-const GATE_TOOLS = ["get_waiting_document", "get_design_mockup"];
+const GATE_TOOLS = [
+  "get_waiting_document",
+  "get_design_mockup",
+  "approve_document",
+  "redo_document",
+  "redo_mockup",
+];
 const HTML = "<p>mockup</p>";
 
 const rpcReply = z.object({
@@ -428,7 +434,11 @@ describe("with the delegation of approval turned off", () => {
   });
 
   test.each(GATE_TOOLS)("refuses a call of %s", async (name) => {
-    const reply = await call(off(), name);
+    const reply = await call(off(), name, {
+      id: 12,
+      digest: DESIGN_DIGEST,
+      note: "Smaller",
+    });
 
     expect(JSON.stringify(reply)).toContain(`${name} not found`);
   });
@@ -450,4 +460,79 @@ describe("with the delegation of approval turned off", () => {
 
     expect(JSON.stringify(result)).not.toContain(DESIGN_DIGEST);
   });
+});
+
+const initialized = z.object({
+  result: z.object({ instructions: z.string() }),
+});
+
+async function instructionsOf(useCases: McpUseCases): Promise<string> {
+  const response = await createMcp(useCases).request("/mcp", {
+    method: "POST",
+    headers: {
+      Host: "127.0.0.1:23500",
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test", version: "1" },
+      },
+    }),
+  });
+  return initialized.parse(await response.json()).result.instructions;
+}
+
+describe("what the entry tells a client", () => {
+  test.each([
+    [true, "can be read here with get_waiting_document"],
+    [false, "approved only by the user on the screen"],
+  ])("follows the delegation (%s)", async (delegated, said) => {
+    const useCases = gateUseCases({
+      documentApprovalDelegated: () => delegated,
+    });
+
+    expect(await instructionsOf(useCases)).toContain(said);
+  });
+
+  test.each([
+    [true, "approve_document or by the user"],
+    [false, "until it is approved by the user"],
+  ])(
+    "says how a gate is passed in resume_work_item (%s)",
+    async (delegated, said) => {
+      const useCases = gateUseCases({
+        documentApprovalDelegated: () => delegated,
+      });
+
+      const response = await createMcp(useCases).request("/mcp", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:23500",
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      const listed = z
+        .object({
+          result: z.object({
+            tools: z.array(
+              z.object({ name: z.string(), description: z.string() }),
+            ),
+          }),
+        })
+        .parse(await response.json());
+      const resume = listed.result.tools.find(
+        (tool) => tool.name === "resume_work_item",
+      );
+
+      expect(resume?.description).toContain(said);
+    },
+  );
 });

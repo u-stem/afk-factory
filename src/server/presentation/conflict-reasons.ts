@@ -67,6 +67,11 @@ export const CONFLICT_REASONS = [
   "previous_item_open",
   "not_waiting",
   "no_mockup",
+  "document_changed",
+  "requirements_unread",
+  "mockup_unread",
+  "answer_needs_redo",
+  "not_redoable",
   "conflict",
 ] as const;
 

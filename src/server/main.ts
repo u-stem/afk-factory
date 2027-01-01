@@ -568,6 +568,12 @@ import {
   enabledNotificationContent,
   phoneNotificationContent,
 } from "@/shared/notification-content";
+import {
+  answersToSend,
+  choiceBeyondDesign,
+  questionsInPlay,
+  startingChoice,
+} from "@/shared/question-answers";
 
 // ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
 // これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
@@ -3532,8 +3538,19 @@ const mcp = createMcp(
     documentApprovalDelegated: () =>
       settingsRepository.get().mcpDocumentApproval,
     readDesignMockup: apiUseCases.readDesignMockup,
-    // 確認を待っているかと、一緒に承認する要件は、画面と同じ判断にする。
-    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
+    approveGateDocument: apiUseCases.approveGateDocument,
+    redoGateDocument: apiUseCases.redoGateDocument,
+    redoMockup: apiUseCases.redoMockup,
+    // 確認を待っているか、一緒に承認する要件、問いの選びと送る答えは、画面と同じ判断にする。
+    gateRules: {
+      gateOf,
+      requirementsRunOf,
+      unapprovedRequirementsOf,
+      startingChoice,
+      questionsInPlay,
+      choiceBeyondDesign,
+      answersToSend,
+    },
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,

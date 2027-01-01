@@ -3,17 +3,28 @@
  *
  * 分類と理由は、`docs/development/entries.md` の「出す基準」にある。
  */
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
+import { GATE_DOCUMENT_NAMES } from "@/server/domain/gate-document";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import {
+  approvalInput,
+  judgeApproval,
+} from "@/server/presentation/mcp-gate-approval";
+import { redoDocument, redoMockup } from "@/server/presentation/mcp-gate-redo";
+import {
+  gateStateOf,
+  type McpGate,
   type McpGateRules,
+  type McpGateState,
   mockupSealOf,
   toWaitingDocument,
-  waitingOf,
 } from "@/server/presentation/mcp-gate-view";
 import {
   designMockup,
+  gateApproved,
+  gateSentBack,
   success,
   waitingDocument,
 } from "@/server/presentation/mcp-results";
@@ -22,13 +33,21 @@ import {
   idInput,
   NOT_FOUND,
   READ_ONLY,
+  STARTS_WORK,
+  STARTS_WORK_EACH_TIME,
   type ToolHost,
 } from "@/server/presentation/mcp-tool-parts";
+import { documentDigest } from "@/server/presentation/schemas/runs";
 
 /** 要件と設計の確認のツールが呼ぶユースケース。 */
 export type McpGateUseCases = Pick<
   ApiUseCases,
-  "getWorkItem" | "listRuns" | "readDesignMockup"
+  | "getWorkItem"
+  | "listRuns"
+  | "readDesignMockup"
+  | "approveGateDocument"
+  | "redoGateDocument"
+  | "redoMockup"
 > & {
   /** 要件と設計の確認を、この入口に任せるか(設定の `mcpDocumentApproval`)。要求ごとに読む。 */
   readonly documentApprovalDelegated: () => boolean;
@@ -50,8 +69,34 @@ const AGENT_WRITTEN =
 export function registerGateTools(
   server: McpServer,
   useCases: McpGateUseCases,
-  { respond, withItem, conflict }: ToolHost,
+  host: ToolHost,
 ): void {
+  registerReadTools(server, useCases, host);
+  registerAnswerTools(server, useCases, host);
+}
+
+// 確認を待つ文書を呼んで、`run` に渡す。タスクがないか、確認を待っていなければ、失敗にする。
+function withGate(
+  useCases: McpGateUseCases,
+  { conflict }: ToolHost,
+  id: string,
+  run: (
+    waiting: McpGateState & { readonly gate: McpGate },
+  ) => CallToolResult | Promise<CallToolResult>,
+): CallToolResult | Promise<CallToolResult> {
+  const state = gateStateOf(useCases, id);
+  if (state === undefined) return failure(NOT_FOUND);
+  const { runs, gate } = state;
+  return gate === undefined ? conflict(id, "not_waiting") : run({ runs, gate });
+}
+
+function registerReadTools(
+  server: McpServer,
+  useCases: McpGateUseCases,
+  host: ToolHost,
+): void {
+  const { respond, withItem, conflict } = host;
+
   server.registerTool(
     "get_waiting_document",
     {
@@ -63,15 +108,14 @@ export function registerGateTools(
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => {
-          const waiting = waitingOf(useCases, itemId);
-          if (waiting === "not_found") return failure(NOT_FOUND);
-          if (waiting === "not_waiting") return conflict(itemId, waiting);
-          return success(
-            waitingDocument,
-            toWaitingDocument(useCases.gateRules, waiting),
-          );
-        }),
+        withItem(id, (itemId) =>
+          withGate(useCases, host, itemId, (waiting) =>
+            success(
+              waitingDocument,
+              toWaitingDocument(useCases.gateRules, waiting),
+            ),
+          ),
+        ),
       ),
   );
 
@@ -86,30 +130,177 @@ export function registerGateTools(
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => {
-          const waiting = waitingOf(useCases, itemId);
-          if (waiting === "not_found") return failure(NOT_FOUND);
-          if (waiting === "not_waiting") return conflict(itemId, waiting);
-          const { gate } = waiting;
-          const drawn =
-            gate.document === "design" &&
-            gate.content.mockup?.outcome === "drawn"
-              ? gate.content.mockup
-              : undefined;
-          const read =
-            drawn === undefined
-              ? undefined
-              : useCases.readDesignMockup(itemId, gate.run.id);
-          if (drawn === undefined || read === undefined) {
-            return conflict(itemId, "no_mockup");
-          }
-          return success(designMockup, {
-            runId: gate.run.id,
-            mockup: mockupSealOf(read.html),
-            assumptions: drawn.assumptions,
-            html: read.html,
-          });
-        }),
+        withItem(id, (itemId) =>
+          withGate(useCases, host, itemId, ({ gate }) => {
+            const drawn =
+              gate.document === "design" &&
+              gate.content.mockup?.outcome === "drawn"
+                ? gate.content.mockup
+                : undefined;
+            const read =
+              drawn === undefined
+                ? undefined
+                : useCases.readDesignMockup(itemId, gate.run.id);
+            if (drawn === undefined || read === undefined) {
+              return conflict(itemId, "no_mockup");
+            }
+            return success(designMockup, {
+              runId: gate.run.id,
+              mockup: mockupSealOf(read.html),
+              assumptions: drawn.assumptions,
+              html: read.html,
+            });
+          }),
+        ),
+      ),
+  );
+}
+
+// 注文は、人の注文と同じ欄で、エージェントに渡る。
+const NOTE_RULE =
+  "note is handed to the agent that rewrites it as the user's instruction, so write only what the user would ask for.";
+
+const redoInput = z.object({
+  ...idInput.shape,
+  digest: documentDigest.describe(
+    "digest of get_waiting_document, for the version that you read.",
+  ),
+  note: z.string().describe("What to change."),
+});
+
+// 承認を送って、結果にする。断られたら、理由をもう一度決め直す。
+async function approve(
+  useCases: McpGateUseCases,
+  host: ToolHost,
+  id: string,
+  input: Omit<z.infer<typeof approvalInput>, "id">,
+): Promise<CallToolResult> {
+  const judge = () => {
+    const state = gateStateOf(useCases, id);
+    return state === undefined
+      ? undefined
+      : judgeApproval(useCases, id, state, input);
+  };
+  const first = judge();
+  if (first === undefined) return failure(NOT_FOUND);
+  switch (first.kind) {
+    case "refused":
+      return host.conflict(id, first.reason);
+    case "invalid":
+      return failure({ errors: first.errors });
+    case "already":
+      return success(gateApproved, {
+        ok: true,
+        approved: first.document,
+        alreadyApproved: true,
+        splitChildren: first.splitChildren,
+        answers: [],
+        unanswered: [],
+      });
+    case "approve":
+      break;
+  }
+  const { gate, requirementsDigest, answers, unanswered, splitChildren } =
+    first;
+  const result = await useCases.approveGateDocument(
+    gate.document,
+    id,
+    gate.run.id,
+    {
+      digest: input.digest,
+      entry: "mcp",
+      requirementsDigest,
+      ...(answers.length === 0 ? {} : { answers }),
+    },
+  );
+  if (result.ok) {
+    return success(gateApproved, {
+      ok: true,
+      approved:
+        requirementsDigest === undefined
+          ? gate.document
+          : "requirements_and_design",
+      alreadyApproved: false,
+      splitChildren,
+      answers: answers.map(({ question, answer }) => ({
+        question: question + 1,
+        answer,
+      })),
+      unanswered,
+    });
+  }
+  if (result.reason === "not_found") return failure(NOT_FOUND);
+  // 確かめてから書くまでに、版が変わったかもしれない。変わっていなければ、残る理由は、作業のフォルダがないことである。
+  const again = judge();
+  return host.conflict(
+    id,
+    again?.kind === "refused" ? again.reason : "worktree_missing",
+  );
+}
+
+function registerAnswerTools(
+  server: McpServer,
+  useCases: McpGateUseCases,
+  host: ToolHost,
+): void {
+  const { respond, withItem } = host;
+
+  server.registerTool(
+    "approve_document",
+    {
+      title: "Approve the requirements or the design",
+      description: `Approve the version that you read with get_waiting_document, so that the factory goes on to implement it. Nobody else reads it before the implementation starts, so approve only a document that you have read in full. A design with a split adds the subtasks instead. Pass digest, requirementsDigest when it is set, and mockup from get_design_mockup when a mockup was drawn. Calling it again for an approved version succeeds with alreadyApproved. Fails with reason not_waiting when nothing waits; document_changed, requirements_unread or mockup_unread when you have not read the current version (read it again and pass what it returns); answer_needs_redo when an answer is one that the current design cannot carry out (send the design back with redo_document, and say the answer in note); and worktree_missing when the work folder is gone (cancel the item and retry it).`,
+      inputSchema: approvalInput,
+      outputSchema: gateApproved,
+      annotations: STARTS_WORK,
+    },
+    ({ id, ...input }) =>
+      respond(() =>
+        withItem(id, (itemId) => approve(useCases, host, itemId, input)),
+      ),
+  );
+
+  server.registerTool(
+    "redo_document",
+    {
+      title: "Send the requirements or the design back",
+      description: `Have the requirements or the design written again, with a note that says what to change. It starts a new run and costs money each time. document is the waiting one unless you pass it; at the design check, requirements sends back the requirements under the design. ${NOTE_RULE} Fails with reason not_waiting when nothing waits, document_changed when digest is not of the current version, not_redoable when redoable of get_waiting_document does not list it, requirements_unaffordable or design_unaffordable when the limits are too low for another one, and worktree_missing when the work folder is gone.`,
+      inputSchema: z.object({
+        ...redoInput.shape,
+        document: z
+          .enum(GATE_DOCUMENT_NAMES)
+          .optional()
+          .describe("Which document to write again."),
+      }),
+      outputSchema: gateSentBack,
+      annotations: STARTS_WORK_EACH_TIME,
+    },
+    ({ id, ...input }) =>
+      respond(() =>
+        withItem(id, (itemId) =>
+          withGate(useCases, host, itemId, ({ gate }) =>
+            redoDocument(useCases, host, itemId, gate, input),
+          ),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "redo_mockup",
+    {
+      title: "Fix only the mockup of the design",
+      description: `Have the mockup of the screen fixed, with a note that says what to change, without rewriting the design. It costs money each time. ${NOTE_RULE} Fails with reason not_waiting when nothing waits, document_changed when digest is not of the current version, not_redoable when redoable of get_waiting_document does not list mockup, mockup_unaffordable when too little is left for it, and worktree_missing when the work folder is gone.`,
+      inputSchema: redoInput,
+      outputSchema: gateSentBack,
+      annotations: STARTS_WORK_EACH_TIME,
+    },
+    ({ id, ...input }) =>
+      respond(() =>
+        withItem(id, (itemId) =>
+          withGate(useCases, host, itemId, ({ gate }) =>
+            redoMockup(useCases, host, itemId, gate, input),
+          ),
+        ),
       ),
   );
 }

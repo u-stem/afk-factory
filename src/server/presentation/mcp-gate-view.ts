@@ -7,10 +7,10 @@
 import type { z } from "zod";
 
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
-import type {
-  DeepReadonly,
+import {
+  type DeepReadonly,
   REDO_KINDS,
-  waitingDocument,
+  type waitingDocument,
 } from "@/server/presentation/mcp-results";
 import { toRunResponse } from "@/server/presentation/responses/runs";
 
@@ -19,6 +19,17 @@ export type McpRun = ReturnType<typeof toRunResponse>;
 
 type McpRequirements = NonNullable<McpRun["requirements"]>;
 type McpDesign = NonNullable<McpRun["design"]>;
+
+/** 設計の確認の問い。 */
+export type McpQuestion = NonNullable<
+  McpDesign["overview"]
+>["questions"][number];
+
+/** 1つの問いへの選び。画面の選びと同じ形で、`choice` は、選択肢の位置(0から)である。 */
+export type McpAnswerChoice = {
+  readonly choice: number | "own" | null;
+  readonly own: string;
+};
 
 /** 確認を待つ実行と、その文書。 */
 export type McpGate = { readonly run: McpRun } & (
@@ -40,6 +51,23 @@ export type McpGateRules = {
     runs: readonly McpRun[],
     gate: McpGate | undefined,
   ) => { readonly content: { readonly digest: string } } | undefined;
+  /** 画面を開いたときの、問いの選び。 */
+  readonly startingChoice: (question: McpQuestion) => McpAnswerChoice;
+  /** 今の選びで、答える意味のある問い。 */
+  readonly questionsInPlay: (
+    questions: readonly McpQuestion[],
+    choices: readonly McpAnswerChoice[],
+  ) => readonly boolean[];
+  /** 選んだ答えのうち、今の設計ではできないもの。 */
+  readonly choiceBeyondDesign: (
+    questions: readonly McpQuestion[],
+    choices: readonly McpAnswerChoice[],
+  ) => string | undefined;
+  /** 画面が承認と一緒に送る答え。`question` は、問いの位置(0から)。 */
+  readonly answersToSend: (
+    questions: readonly McpQuestion[],
+    choices: readonly McpAnswerChoice[],
+  ) => readonly { readonly question: number; readonly answer: string }[];
 };
 
 /** 確認を待つ実行と、タスクの実行の並び。 */
@@ -48,28 +76,34 @@ export type McpWaiting = {
   readonly gate: McpGate;
 };
 
+/** タスクの実行と、確認を待っていればその文書。 */
+export type McpGateState = {
+  readonly runs: readonly McpRun[];
+  readonly gate: McpGate | undefined;
+};
+
 /**
- * タスクが、要件か設計の確認を待っているかを読む。
+ * タスクの実行を読み、要件か設計の確認を待っているかを決める。
  *
  * サーバーが承認を受け付ける条件に合わせて、画面の判断(`gateOf`)に、タスクが一時停止であることを足す。
  *
  * @param useCases タスクと実行を読むユースケースと、画面と同じ判断の関数。
  * @param id タスクの ID。
- * @returns 確認を待つ実行。タスクがなければ `not_found`、待っていなければ `not_waiting`。
+ * @returns タスクの実行と、待っている文書。タスクがなければ undefined。
  */
-export function waitingOf(
+export function gateStateOf(
   useCases: Pick<ApiUseCases, "getWorkItem" | "listRuns"> & {
     readonly gateRules: McpGateRules;
   },
   id: string,
-): McpWaiting | "not_found" | "not_waiting" {
+): McpGateState | undefined {
   const item = useCases.getWorkItem(id);
   const listed = useCases.listRuns(id);
-  if (item === undefined || listed === undefined) return "not_found";
+  if (item === undefined || listed === undefined) return undefined;
   const runs = listed.map(toRunResponse);
   const gate =
     item.status === "paused" ? useCases.gateRules.gateOf(runs) : undefined;
-  return gate === undefined ? "not_waiting" : { runs, gate };
+  return { runs, gate };
 }
 
 type WaitingDocument = DeepReadonly<z.input<typeof waitingDocument>>;
@@ -88,8 +122,6 @@ function toDesignDocument(design: McpDesign): WaitingDocument["design"] {
     refutation,
   };
 }
-
-type McpQuestion = NonNullable<McpDesign["overview"]>["questions"][number];
 
 // 場合(`when`)は、問いと選択肢の文で持つので、番号に直す。見つからなければ、いつも意味のある問いにする(`applicableQuestions` と同じ扱い)。
 function toQuestionCondition(
@@ -116,21 +148,34 @@ function toQuestions(
   }));
 }
 
+type RedoKind = (typeof REDO_KINDS)[number];
+
 /**
- * 確認を待つ文書に、頼めるやり直し。画面が操作を出す条件と同じである。
+ * 確認を待つ文書に頼めるやり直しと、そのときに送る指紋。画面が操作を出す条件と同じである。
+ *
+ * 設計の確認から要件をやり直すときは、設計ではなく、要件の指紋を送る。
  *
  * @param gate 確認を待つ実行と文書。
+ * @returns 種類ごとの指紋。頼めない種類は undefined。
  */
-export function redoKindsOf(gate: McpGate): (typeof REDO_KINDS)[number][] {
+export function redoDigestsOf(
+  gate: McpGate,
+): Readonly<Partial<Record<RedoKind, string | undefined>>> {
+  const { digest, redoable } = gate.content;
   if (gate.document === "requirements") {
-    return gate.content.redoable ? ["requirements"] : [];
+    return { requirements: redoable ? digest : undefined };
   }
-  const offered = [
-    ["requirements", gate.run.requirementsRedoDigestAtDesign !== null],
-    ["design", gate.content.redoable],
-    ["mockup", gate.content.mockupRedoable],
-  ] as const;
-  return offered.flatMap(([kind, asked]) => (asked ? [kind] : []));
+  return {
+    requirements: gate.run.requirementsRedoDigestAtDesign ?? undefined,
+    design: redoable ? digest : undefined,
+    mockup: gate.content.mockupRedoable ? digest : undefined,
+  };
+}
+
+// 頼めるやり直しの種類。
+function redoKindsOf(gate: McpGate): RedoKind[] {
+  const digests = redoDigestsOf(gate);
+  return REDO_KINDS.filter((kind) => digests[kind] !== undefined);
 }
 
 /**

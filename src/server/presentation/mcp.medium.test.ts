@@ -100,11 +100,7 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { repeatedFailures } from "@/server/presentation/mcp-results";
-import {
-  gateOf,
-  requirementsRunOf,
-  unapprovedRequirementsOf,
-} from "@/shared/gate-review";
+import { SCREEN_GATE_RULES } from "@/server/presentation/mcp.test-support";
 
 const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 
@@ -227,7 +223,10 @@ beforeEach(async () => {
     documentApprovalDelegated: () =>
       settingsRepository.get().mcpDocumentApproval,
     readDesignMockup: () => undefined,
-    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
+    approveGateDocument: async () => ({ ok: false, reason: "not_found" }),
+    redoGateDocument: async () => ({ ok: false, reason: "not_found" }),
+    redoMockup: async () => ({ ok: false, reason: "not_found" }),
+    gateRules: SCREEN_GATE_RULES,
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
@@ -552,7 +551,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(25);
+    expect(tools).toHaveLength(28);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
