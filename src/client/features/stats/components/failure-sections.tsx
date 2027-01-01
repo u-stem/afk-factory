@@ -1,3 +1,5 @@
+import type { ComponentType } from "react";
+
 import {
   BoxedEmpty,
   BoxedRows,
@@ -7,6 +9,7 @@ import {
   internalErrorBox,
   reworkBox,
   stopReasonBox,
+  type StopReasonRow,
   waitingTimeRows,
 } from "@/client/features/stats/lib/failure-breakdown";
 import type { Metrics } from "@/shared/api-types";
@@ -19,11 +22,28 @@ import { FAILURE_TEXT } from "@/shared/metrics-text";
  * 広い幅では、行の多い理由の箱を左に置き、残りの3つを右に積む。
  *
  * @param props.metrics 枠のルートが読んだ、期間の数字。
+ * @param props.now 今の時刻。タスクが止まった日に、年を書くかを決める。
+ * @param props.ReasonRows 止まった理由の行を並べる部品(`StopReasonRows`)。行の中にタスクへのリンクを持つので、ルートが渡す。
  */
-export function FailureSections({ metrics }: { metrics: Metrics }) {
+export function FailureSections({
+  metrics,
+  now,
+  ReasonRows,
+}: {
+  metrics: Metrics;
+  now: Date;
+  ReasonRows: ComponentType<{ rows: readonly StopReasonRow[] }>;
+}) {
+  const reasons = stopReasonBox(metrics, now);
   return (
     <div className="mt-9 grid gap-x-6 gap-y-9 @3xl:grid-cols-2">
-      <CountBox title="なぜ止まったか" box={stopReasonBox(metrics)} />
+      <BoxedSection title="なぜ止まったか">
+        {reasons.emptyText === undefined ? (
+          <ReasonRows rows={reasons.rows} />
+        ) : (
+          <BoxedEmpty text={reasons.emptyText} />
+        )}
+      </BoxedSection>
       <div className="grid min-w-0 content-start gap-y-9">
         <CountBox title="PR の後に何を直したか" box={reworkBox(metrics)} />
         <BoxedSection title="マージまでの時間（中央値）">
@@ -43,7 +63,7 @@ function CountBox({
   box,
 }: {
   title: string;
-  box: ReturnType<typeof stopReasonBox>;
+  box: ReturnType<typeof reworkBox>;
 }) {
   return (
     <BoxedSection title={title}>

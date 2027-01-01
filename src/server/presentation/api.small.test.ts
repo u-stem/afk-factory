@@ -394,6 +394,9 @@ const METRICS: Metrics = {
       pausedByFactory: false,
       failureKind: "checks_failed",
       awaitedInput: true,
+      changeUnneeded: false,
+      startedAt: new Date("2026-12-05T00:00:00.000Z"),
+      workItem: { id: "item-1", number: 1, title: "A title of a person" },
     },
   ]),
   internalErrorGroups: {

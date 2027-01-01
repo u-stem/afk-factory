@@ -8,6 +8,7 @@ import { createListedRunFixture } from "@/server/application/run-fixture.test-su
 import { COUNT_LIMIT_KEYS } from "@/server/domain/count-limits";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { Metrics } from "@/server/domain/metrics";
+import { computeStopReasons } from "@/server/domain/metrics-failures";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import { STAGE_LIMIT_KEYS } from "@/server/domain/stage-limits";
 import {
@@ -622,6 +623,15 @@ const CASES: readonly Case[] = [
     hidden: {
       byEffort:
         "The calls split by the actual effort, for the screen and the CLI; the MCP entry does not return the effort that was used, and the caller reads the calls by model in models (docs/reference/mcp.md).",
+    },
+  },
+  {
+    name: "the reasons of the runs that stopped",
+    api: computeStopReasons([]),
+    mcp: metrics.shape.stopReasons,
+    hidden: {
+      items:
+        "The titles of work items, for the list behind a reason on the screen; get_metrics promises numbers only, and the titles are text of a human or another session (docs/reference/mcp.md).",
     },
   },
   {

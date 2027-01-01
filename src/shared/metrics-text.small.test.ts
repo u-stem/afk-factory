@@ -7,6 +7,8 @@ import {
 import {
   INTERNAL_ERROR_SOURCES,
   OTHER_INTERNAL_ERROR,
+  RETURNED_FAILURES,
+  UNKNOWN_ERROR_KIND,
 } from "@/server/domain/internal-error";
 import { PRE_PR_RESULT_KEYS as SERVER_PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { AUDIT_ASPECT_KEYS } from "@/server/domain/metrics-aspects";
@@ -33,6 +35,7 @@ import {
   closeReasonRowLabel,
   failureEmptyText,
   INTERNAL_ERROR_SOURCE_LABELS,
+  internalErrorKindText,
   internalErrorRows,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
@@ -366,4 +369,33 @@ describe("the words of the failures", () => {
       { id: "others", label: "その他（4種類）", count: 6 },
     ]);
   });
+
+  test("names the kinds as the caller asks", () => {
+    expect(
+      internalErrorRows(
+        {
+          rows: [{ source: "github", kind: "gh_network", count: 5 }],
+          others: null,
+        },
+        internalErrorKindText,
+      ).map(({ label }) => label),
+    ).toEqual(["GitHub: 接続できませんでした"]);
+  });
+});
+
+describe("internalErrorKindText", () => {
+  // サーバーが、例外でなく値で返す失敗には、どれにも、画面の名前がある。
+  test.each([...RETURNED_FAILURES, UNKNOWN_ERROR_KIND])(
+    "says %s in words",
+    (kind) => {
+      expect(internalErrorKindText(kind)).not.toBe(kind);
+    },
+  );
+
+  test.each(["SQLiteError SQLITE_BUSY", "toString"])(
+    "keeps the name of an exception as it is (%s)",
+    (kind) => {
+      expect(internalErrorKindText(kind)).toBe(kind);
+    },
+  );
 });

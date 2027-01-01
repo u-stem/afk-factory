@@ -637,6 +637,7 @@ export type FailureRow = {
 /** 作業の失敗か停止の理由の表示名。失敗の理由は、一覧や詳細と同じ文を使う。並びは、同じ件数の理由を並べる順である。 */
 const STOP_REASON_LABELS = {
   ...FAILURE_LABELS,
+  change_unneeded: "変更は不要でした",
   paused_without_failure: "失敗せずに一時停止",
   unrecorded: "理由の記録なし",
 } as const satisfies Record<keyof Metrics["stopReasons"]["counts"], string>;
@@ -716,6 +717,42 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
 const OTHER_KIND = "other";
 const OTHER_KIND_LABEL = "その他の種類";
 
+// 例外でなく値で返る失敗の種類と、名前を読めなかったエラーの、画面に出す名前。一覧は、サーバーの `RETURNED_FAILURES` と `UNKNOWN_ERROR_KIND` である。
+// 場所の名前(「GitHub」など)の後に続けるので、相手の名前は書かない。
+const INTERNAL_ERROR_KIND_TEXTS: ReadonlyMap<string, string> = new Map([
+  ["gh_missing", "gh が見つかりません"],
+  ["gh_timeout", "時間内に応答がありませんでした"],
+  ["gh_network", "接続できませんでした"],
+  ["gh_rate_limited", "問い合わせの回数が上限に達しました"],
+  ["gh_unexpected", "応答を読み取れませんでした"],
+  ["gh_unauthenticated", "ログインしていませんでした"],
+  ["gh_token_rejected", "トークンが受け付けられませんでした"],
+  ["git_network", "接続できませんでした"],
+  ["git_failed", "git のコマンドが失敗しました"],
+  ["npm_network", "接続できませんでした"],
+  ["npm_timeout", "時間内に応答がありませんでした"],
+  ["npm_status", "エラーが返りました"],
+  ["npm_too_large", "応答が大きすぎて読めませんでした"],
+  ["npm_unreadable", "応答を読み取れませんでした"],
+  ["release_not_finished", "確認が終わりませんでした"],
+  ["release_exit", "確認のコマンドが失敗しました"],
+  ["release_unreadable", "結果を読み取れませんでした"],
+  ["unknown", "名前のないエラー"],
+]);
+
+/**
+ * 内部エラーの種類を、画面に出す名前にする。
+ *
+ * 例外の種類(`SQLiteError SQLITE_BUSY` など)は、ほかに呼び名がないので、記録の名前のまま返す。
+ * `afktory metrics` は、どの種類も記録の名前のまま出す。`--json` と MCP が返す名前と、照らせるようにするため。
+ *
+ * @param kind 記録の種類の名前。
+ * @returns 画面に出す名前。
+ */
+export function internalErrorKindText(kind: string): string {
+  return INTERNAL_ERROR_KIND_TEXTS.get(kind) ?? kind;
+}
+
 /** 上位の組に入らなかった内部エラーを、まとめた行の `id`。画面が、控えめに出す行を見分けるのに使う。 */
 export const INTERNAL_ERROR_OTHERS_ID = "others";
 
@@ -723,16 +760,17 @@ export const INTERNAL_ERROR_OTHERS_ID = "others";
  * 内部エラーの、場所と種類ごとの行を作る。名前は「場所: 種類」にする。
  *
  * @param groups 上位の組と、まとめた残り。
+ * @param kindText 種類の名前を、出す文字にする関数。省くと、記録の名前のまま出す。
  * @returns サーバーが返した順(多い順)の行。まとめた残りがあれば、最後に1行で足す。
  */
-export function internalErrorRows({
-  rows,
-  others,
-}: InternalErrorGroups): FailureRow[] {
+export function internalErrorRows(
+  { rows, others }: InternalErrorGroups,
+  kindText: (kind: string) => string = String,
+): FailureRow[] {
   return [
     ...rows.map(({ source, kind, count }) => ({
       id: `${source}.${kind}`,
-      label: `${INTERNAL_ERROR_SOURCE_LABELS[source]}: ${kind === OTHER_KIND ? OTHER_KIND_LABEL : kind}`,
+      label: `${INTERNAL_ERROR_SOURCE_LABELS[source]}: ${kind === OTHER_KIND ? OTHER_KIND_LABEL : kindText(kind)}`,
       count,
     })),
     ...(others === null

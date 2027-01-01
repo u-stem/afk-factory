@@ -2,6 +2,7 @@
  * 統計の「失敗」のタブで、数字を選ぶ操作と、狭い幅に収まることを確かめる。
  *
  * 内部エラーの急増の知らせから、このタブを開くことも確かめる。
+ * 止まった理由の行から、止まったタスクへ進み、戻ることも確かめる。
  *
  * 決まりの SSOT は docs/ui/stats.md の「失敗のタブ」と「大きな数字」にある。
  * 狭い幅では、4つのタブが1行に並ぶ。収まるかは、字の幅で決まるので、本物の画面でしか確かめられない。
@@ -46,6 +47,35 @@ test("the failures of the stats are reached and chosen with the keyboard on a ph
     return root === null ? Number.NaN : root.scrollWidth - root.clientWidth;
   });
   expect(overflow).toBe(0);
+});
+
+test("a reason leads to its tasks and stays open after coming back", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/failures", "統計");
+  const reason = page.getByRole("button", { name: /^変更は不要でした/ });
+  await expect(reason).toHaveAttribute("aria-expanded", "false");
+
+  await reason.press("Enter");
+  await expect(reason).toHaveAttribute("aria-expanded", "true");
+  const task = page
+    .getByRole("listitem")
+    .filter({ has: reason })
+    .getByRole("link")
+    .first();
+  const path = await task.getAttribute("href");
+
+  await task.press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(page.getByText(/^変更不要として完了にしました/)).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/stats\/failures$/);
+  await expect(reason).toHaveAttribute("aria-expanded", "true");
+  await expect(task).toBeFocused();
+
+  await reason.press("Enter");
+  await expect(task).toHaveCount(0);
 });
 
 test("a surge of internal errors leads to the failures of the stats", async ({

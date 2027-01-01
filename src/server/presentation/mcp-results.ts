@@ -620,7 +620,7 @@ const recordedCount = z.object({
   since: isoTime.nullable(),
 });
 
-// 作業の失敗か停止の、理由ごとの件数。鍵は domain の一覧から作る。失敗の詳細の文は持たない。
+// 作業の失敗か停止の、理由ごとの件数。鍵は domain の一覧から作る。失敗の詳細の文と、止まった実行を持つタスクの題は持たない。
 const stopReasonMetrics = z.object({
   counts: z.record(z.enum(STOP_REASON_KEYS), count),
   awaitedInputCount: count,

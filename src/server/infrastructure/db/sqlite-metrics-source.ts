@@ -512,12 +512,16 @@ const APPROVAL_WAIT_REASONS: StatusChangeReason[] = [
   "mockup_returned",
 ];
 
-// ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
-function readStartedRuns(
+// 人が、変更は要らないとして、入力待ちから完了にした理由。
+const CHANGE_UNNEEDED: StatusChangeReason = "no_change_needed";
+
+// 期間の中に始めた実行のうち、条件に合う状態の履歴を持つものの ID。
+function startedRunIdsWithChange(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
-): ByPeriod<StartedRun[]> {
-  const paused = new Set(
+  change: SQL | undefined,
+): ReadonlySet<string> {
+  return new Set(
     db
       .selectDistinct({ id: runs.id })
       .from(runs)
@@ -529,14 +533,35 @@ function readStartedRuns(
       .where(
         and(
           within(runs.startedAt, spanOf(periods)),
-          eq(workItemStatusChanges.toStatus, "paused"),
-          eq(workItemStatusChanges.actor, "factory"),
-          notInArray(workItemStatusChanges.reason, APPROVAL_WAIT_REASONS),
+          change,
           IMPLEMENTATION_ONLY,
         ),
       )
       .all()
       .map((row) => row.id),
+  );
+}
+
+// ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
+// タスクは、止まった実行の並びだけが使うので、区切りごとの数字(`items` が偽)では返さない。
+function readStartedRuns(
+  db: AppDatabase,
+  periods: readonly MetricsPeriod[],
+  options: { readonly items: boolean },
+): ByPeriod<StartedRun[]> {
+  const paused = startedRunIdsWithChange(
+    db,
+    periods,
+    and(
+      eq(workItemStatusChanges.toStatus, "paused"),
+      eq(workItemStatusChanges.actor, "factory"),
+      notInArray(workItemStatusChanges.reason, APPROVAL_WAIT_REASONS),
+    ),
+  );
+  const unneeded = startedRunIdsWithChange(
+    db,
+    periods,
+    eq(workItemStatusChanges.reason, CHANGE_UNNEEDED),
   );
   const inPeriod = rowsByPeriod(
     db
@@ -545,7 +570,14 @@ function readStartedRuns(
         id: runs.id,
         result: runs.result,
         failureKind: runs.failureKind,
+        startedAt: runs.startedAt,
         inputRequestId: inputRequests.id,
+        workItem: {
+          id: workItems.id,
+          number: workItems.number,
+          title: workItems.title,
+        },
+        deletedAt: workItems.deletedAt,
       })
       .from(runs)
       .innerJoin(workItems, eq(workItems.id, runs.workItemId))
@@ -575,6 +607,9 @@ function readStartedRuns(
             ? row.failureKind
             : null,
         awaitedInput: row.inputRequestId !== null,
+        changeUnneeded: unneeded.has(row.id),
+        startedAt: row.startedAt,
+        workItem: options.items && row.deletedAt === null ? row.workItem : null,
       };
     });
 }
@@ -1334,14 +1369,14 @@ function readDroppedAspects(
 
 // 期間の並びの、期間ごとに読むもの。期間の数字と、区切りごとの数字が、同じものを使う。
 // 期間が増えても、問い合わせの数は増えない。全部を1回ずつ読んでから、期間に分ける。
-// 変更の要約は、期間だけの欄が使うので、使うときだけ読む。
+// 変更の要約と、実行のタスクは、期間だけの欄が使うので、使うときだけ返す。
 function sharedReader(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
-  options: { readonly summaries: boolean },
+  options: { readonly summaries: boolean; readonly items: boolean },
 ): (period: MetricsPeriod, index: number) => SeriesMetricsInput {
   const pullRequests = readPullRequests(db, periods, options);
-  const startedRuns = readStartedRuns(db, periods);
+  const startedRuns = readStartedRuns(db, periods, options);
   const retryCount = countRetries(db, periods);
   const mergedItemRuns = readMergedItemRuns(db, periods);
   const reviews = readReviews(db, periods, options);
@@ -1370,7 +1405,10 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
   const errors = createSqliteInternalErrorStore(db);
   return {
     read(period) {
-      const shared = sharedReader(db, [period], { summaries: true })(period, 0);
+      const shared = sharedReader(db, [period], {
+        summaries: true,
+        items: true,
+      })(period, 0);
       return {
         ...shared,
         prePrReviews: {
@@ -1392,6 +1430,8 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
       // 空の並びは、端のない期間になり、すべてを読んでしまうので、読まずに返す。
       periods.length === 0
         ? []
-        : periods.map(sharedReader(db, periods, { summaries: false })),
+        : periods.map(
+            sharedReader(db, periods, { summaries: false, items: false }),
+          ),
   };
 }

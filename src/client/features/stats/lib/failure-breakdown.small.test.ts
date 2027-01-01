@@ -22,12 +22,15 @@ const FAILED = metrics({
   stopReasons: {
     counts: stopReasonCounts({ checks_failed: 1, no_commits: 3 }),
     awaitedInputCount: 2,
+    items: [],
   },
   internalErrorGroups: {
     rows: [{ source: "github", kind: "gh_network", count: 8 }],
     others: { kinds: 2, count: 2 },
   },
 });
+
+const NOW = new Date("2027-01-02T03:00:00.000Z");
 
 // 名前、値、棒の長さ。
 function shownOf(rows: readonly BoxedRow[]) {
@@ -36,17 +39,66 @@ function shownOf(rows: readonly BoxedRow[]) {
 
 describe("stopReasonBox", () => {
   test("lists the reasons, the most frequent first, as shares of the runs that stopped", () => {
-    expect(shownOf(stopReasonBox(FAILED).rows)).toEqual([
+    expect(shownOf(stopReasonBox(FAILED, NOW).rows)).toEqual([
       ["エージェントが何もコミットしませんでした", "3件", 75],
       ["検証が通りませんでした", "1件", 25],
     ]);
   });
 
   test("says that no run stopped", () => {
-    expect(stopReasonBox(emptyMetrics())).toEqual({
+    expect(stopReasonBox(emptyMetrics(), NOW)).toEqual({
       rows: [],
       emptyText: "この期間に止まった実行はありません。",
     });
+  });
+
+  const item = (
+    reason: "no_commits" | "checks_failed",
+    runs: number,
+    lastStartedAt = "2026-12-31T03:00:00.000Z",
+  ) => ({
+    reason,
+    id: "item-7",
+    number: 7,
+    title: "Fix the list",
+    runs,
+    lastStartedAt,
+  });
+  const rowsWith = (...items: ReturnType<typeof item>[]) =>
+    stopReasonBox(
+      {
+        ...FAILED,
+        stopReasons: { ...FAILED.stopReasons, items },
+      },
+      NOW,
+    ).rows;
+
+  test("puts the work items under their reason", () => {
+    expect(
+      rowsWith(item("no_commits", 3), item("checks_failed", 1)).map((row) =>
+        row.items.map(({ id, title }) => [id, title]),
+      ),
+    ).toEqual([[["item-7", "Fix the list"]], [["item-7", "Fix the list"]]]);
+  });
+
+  test.each([
+    ["one run", 1, undefined, "AFK-7 · 2026年12月31日"],
+    ["several runs", 3, undefined, "AFK-7 · 3件 · 2026年12月31日"],
+    ["a run of this year", 1, "2026-12-31T15:30:00.000Z", "AFK-7 · 1月1日"],
+  ])("tells when a work item stopped (%s)", (_case, runs, at, note) => {
+    expect(
+      rowsWith(item("no_commits", runs, at)).flatMap((row) =>
+        row.items.map((one) => one.note),
+      ),
+    ).toEqual([note]);
+  });
+
+  test("tells how many runs have no work item in the list", () => {
+    expect(
+      rowsWith(item("no_commits", 2), item("checks_failed", 1)).map(
+        (row) => row.restText,
+      ),
+    ).toEqual(["ほか1件", undefined]);
   });
 });
 
@@ -116,7 +168,7 @@ describe("waitingTimeRows", () => {
 describe("internalErrorBox", () => {
   test("lists the places and kinds as shares of the errors", () => {
     expect(shownOf(internalErrorBox(FAILED).rows)).toEqual([
-      ["GitHub: gh_network", "8件", 80],
+      ["GitHub: 接続できませんでした", "8件", 80],
       ["その他（2種類）", "2件", 20],
     ]);
   });

@@ -429,6 +429,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     stopReasons: {
       counts: stopReasonCounts({ checks_failed: 1 }),
       awaitedInputCount: 0,
+      items: [],
     },
     internalErrorGroups: { rows: [], others: null },
     ...overrides,
@@ -465,7 +466,11 @@ export function emptyMetrics(): Metrics {
       byWork: { implementation: 0, review: 0, investigation: 0, audit: 0 },
     },
     modelCalls: NO_MODEL_CALLS,
-    stopReasons: { counts: stopReasonCounts(), awaitedInputCount: 0 },
+    stopReasons: {
+      counts: stopReasonCounts(),
+      awaitedInputCount: 0,
+      items: [],
+    },
   });
 }
 

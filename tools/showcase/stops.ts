@@ -340,6 +340,7 @@ export async function seedStops(context: ShowcaseContext): Promise<void> {
       reason: "no_change_needed",
       actor: "human",
       agoMinutes,
+      runKey: `${key}-1`,
     });
   }
 }

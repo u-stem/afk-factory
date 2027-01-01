@@ -8,6 +8,7 @@ import {
   INTERNAL_ERROR_ROWS,
   isStoppedRun,
   type StartedRun,
+  STOPPED_ITEM_LIMIT,
 } from "@/server/domain/metrics-failures";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
@@ -17,6 +18,9 @@ function run(overrides: Partial<StartedRun> = {}): StartedRun {
     pausedByFactory: false,
     failureKind: null,
     awaitedInput: false,
+    changeUnneeded: false,
+    startedAt: new Date("2026-12-05T00:00:00.000Z"),
+    workItem: null,
     ...overrides,
   };
 }
@@ -36,6 +40,15 @@ describe("computeStopReasons", () => {
         pausedByFactory: true,
       }),
       { no_commits: 1 },
+    ],
+    [
+      "a run without commits that a human took as right apart",
+      run({
+        result: "failed",
+        failureKind: "no_commits",
+        changeUnneeded: true,
+      }),
+      { change_unneeded: 1 },
     ],
     [
       "a failure without a reason as unrecorded",
@@ -73,6 +86,67 @@ describe("computeStopReasons", () => {
     );
 
     expect(sum).toBe(runs.filter(isStoppedRun).length);
+  });
+
+  const ITEM = { id: "item-1", number: 1, title: "First" };
+  const OTHER = { id: "item-2", number: 2, title: "Second" };
+  const day = (date: number) => new Date(Date.UTC(2026, 11, date));
+  const failed = (
+    workItem: StartedRun["workItem"],
+    startedAt: Date,
+    failureKind: StartedRun["failureKind"] = "setup_failed",
+  ) => run({ result: "failed", failureKind, workItem, startedAt });
+
+  test("gathers the runs of a work item that stopped for the same reason, the latest item first", () => {
+    expect(
+      computeStopReasons([
+        failed(ITEM, day(1)),
+        failed(OTHER, day(3)),
+        failed(ITEM, day(2)),
+        failed(ITEM, day(4), "checks_failed"),
+      ]).items,
+    ).toEqual([
+      {
+        reason: "checks_failed",
+        ...ITEM,
+        runs: 1,
+        lastStartedAt: day(4).toISOString(),
+      },
+      {
+        reason: "setup_failed",
+        ...OTHER,
+        runs: 1,
+        lastStartedAt: day(3).toISOString(),
+      },
+      {
+        reason: "setup_failed",
+        ...ITEM,
+        runs: 2,
+        lastStartedAt: day(2).toISOString(),
+      },
+    ]);
+  });
+
+  test("leaves out the runs that went well and the ones without a work item to open", () => {
+    expect(
+      computeStopReasons([run({ workItem: ITEM }), failed(null, day(1))]).items,
+    ).toEqual([]);
+  });
+
+  test("keeps only the latest work items of each reason", () => {
+    const many = Array.from({ length: STOPPED_ITEM_LIMIT + 1 }, (_, index) =>
+      failed({ id: `item-${index}`, number: index, title: "T" }, day(index)),
+    );
+    expect(
+      computeStopReasons([...many, failed(ITEM, day(0), "checks_failed")])
+        .items.filter(({ reason }) => reason === "setup_failed")
+        .map(({ number }) => number),
+    ).toEqual(
+      Array.from(
+        { length: STOPPED_ITEM_LIMIT },
+        (_, index) => STOPPED_ITEM_LIMIT - index,
+      ),
+    );
   });
 
   test("counts the runs that waited for input among the stopped ones only", () => {

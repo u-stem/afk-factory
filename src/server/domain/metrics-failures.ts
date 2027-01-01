@@ -14,21 +14,44 @@ export type StartedRun = {
   readonly failureKind: FailureKind | null;
   /** 入力待ちになったか。補足を渡して続けた後も真である。 */
   readonly awaitedInput: boolean;
+  /** 人が、変更は要らないとして、入力待ちから完了にしたか。 */
+  readonly changeUnneeded: boolean;
+  readonly startedAt: Date;
+  /** 実行のタスク。ごみ箱のタスクは、詳細を開けないので null。区切りごとの数字のために読んだときも null。 */
+  readonly workItem: {
+    readonly id: string;
+    readonly number: number;
+    readonly title: string;
+  } | null;
 };
 
 /**
  * 作業の失敗か停止の理由の鍵。並びは、同じ件数の理由を並べる順である。
  *
+ * - `change_unneeded`: 何もコミットせずに終わり、人が、変更は要らないとして完了にしたもの。エージェントの結論が正しかったので、`no_commits` と分ける
  * - `paused_without_failure`: 失敗はせず、ファクトリーが一時停止にしただけのもの
  * - `unrecorded`: 失敗したが、理由の記録がないか、読めないもの
  */
 export const STOP_REASON_KEYS = [
   ...FAILURE_KINDS,
+  "change_unneeded",
   "paused_without_failure",
   "unrecorded",
 ] as const;
 
 type StopReasonKey = (typeof STOP_REASON_KEYS)[number];
+
+/** 止まった実行を持つタスク。同じタスクが、違う理由で止まれば、理由ごとに1つずつある。 */
+type StoppedItem = NonNullable<StartedRun["workItem"]> & {
+  readonly reason: StopReasonKey;
+  /** この理由で止まった実行の数。 */
+  readonly runs: number;
+  /** この理由で止まった実行のうち、いちばん新しいものを始めた時刻(ISO 8601)。 */
+  readonly lastStartedAt: string;
+};
+
+/** 理由ごとに返す、止まった実行を持つタスクの数の上限。件数のほうは、これを超えても、すべてを数える。 */
+export const STOPPED_ITEM_LIMIT = 20;
 
 /** 作業の失敗か停止の、理由ごとの件数。 */
 export type StopReasonMetrics = {
@@ -36,6 +59,12 @@ export type StopReasonMetrics = {
   readonly counts: Readonly<Record<StopReasonKey, number>>;
   /** 失敗か停止のうち、入力待ちになった実行の数。理由の件数とは別の数え方で、足し合わせない。 */
   readonly awaitedInputCount: number;
+  /**
+   * 止まった実行を持つタスク。新しく始めた実行を持つものから並べ、理由ごとに `STOPPED_ITEM_LIMIT` 件まで。
+   *
+   * ごみ箱のタスクは入れないので、`runs` の合計は、件数より少ないことがある。
+   */
+  readonly items: readonly StoppedItem[];
 };
 
 /**
@@ -101,14 +130,47 @@ export function isStoppedRun(run: StartedRun): boolean {
 
 function stopReasonOf(run: StartedRun): StopReasonKey {
   if (run.result !== "failed") return "paused_without_failure";
+  if (run.failureKind === "no_commits" && run.changeUnneeded) {
+    return "change_unneeded";
+  }
   return run.failureKind ?? "unrecorded";
+}
+
+// 止まった実行を、理由とタスクの組にまとめる。
+function stoppedItemsOf(stopped: readonly StartedRun[]): StoppedItem[] {
+  const items = new Map<string, StoppedItem>();
+  const ofReason = new Map<StopReasonKey, number>();
+  // 新しい順に見る。初めに出た実行が、組のいちばん新しい実行になる。
+  const latestFirst = stopped.toSorted(
+    (a, b) => b.startedAt.getTime() - a.startedAt.getTime(),
+  );
+  for (const run of latestFirst) {
+    if (run.workItem === null) continue;
+    const reason = stopReasonOf(run);
+    const key = `${reason} ${run.workItem.id}`;
+    const found = items.get(key);
+    if (found !== undefined) {
+      items.set(key, { ...found, runs: found.runs + 1 });
+      continue;
+    }
+    const count = ofReason.get(reason) ?? 0;
+    if (count === STOPPED_ITEM_LIMIT) continue;
+    ofReason.set(reason, count + 1);
+    items.set(key, {
+      ...run.workItem,
+      reason,
+      runs: 1,
+      lastStartedAt: run.startedAt.toISOString(),
+    });
+  }
+  return [...items.values()];
 }
 
 /**
  * 作業の失敗か停止を、理由ごとに数える。1つの実行は、1つの理由だけに入れる。
  *
  * @param startedRuns 期間の中に始めた実行。
- * @returns 理由ごとの件数と、入力待ちになった実行の数。
+ * @returns 理由ごとの件数と、入力待ちになった実行の数と、止まった実行を持つタスク。
  */
 export function computeStopReasons(
   startedRuns: readonly StartedRun[],
@@ -138,6 +200,7 @@ export function computeStopReasons(
     review_state_unsafe: 0,
     sandbox_failed: 0,
     services_failed: 0,
+    change_unneeded: 0,
     paused_without_failure: 0,
     unrecorded: 0,
   };
@@ -145,6 +208,7 @@ export function computeStopReasons(
   return {
     counts,
     awaitedInputCount: stopped.filter((run) => run.awaitedInput).length,
+    items: stoppedItemsOf(stopped),
   };
 }
 
