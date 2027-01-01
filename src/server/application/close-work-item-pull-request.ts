@@ -1,6 +1,7 @@
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { CountedFailure } from "@/server/application/loggable-error";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
@@ -8,6 +9,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { someEntryAnswers } from "@/server/domain/change-request";
 import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { CloseReason } from "@/server/domain/run";
 
@@ -18,6 +20,7 @@ import type { CloseReason } from "@/server/domain/run";
  * - `close_unconfirmed`: gh が終わりを返さなかった。GitHub が閉じた後かもしれない。タスクは変えていない
  * - `closed_not_finished`: PR は閉じたが、タスクを中止にできなかった。タスクは、次の PR の取り込みが追いつく
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も変えず、PR も閉じない
+ * - `change_request_waiting`: MCP の入口からの操作で、人か GitHub の依頼が並んでいる。閉じると取り下げるので、何も変えず、PR も閉じない
  */
 export type CloseRefusal =
   | "not_found"
@@ -27,7 +30,8 @@ export type CloseRefusal =
   | "close_failed"
   | "close_unconfirmed"
   | "closed_not_finished"
-  | "factory_held";
+  | "factory_held"
+  | "change_request_waiting";
 
 type CloseWorkItemPullRequestResult =
   | {
@@ -67,6 +71,26 @@ const CLOSED_NOT_FINISHED = {
   reason: "closed_not_finished",
 } as const;
 const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
+const REQUEST_WAITING = {
+  ok: false,
+  reason: "change_request_waiting",
+} as const;
+
+type CloseDeps = {
+  readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
+  >;
+  readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
+  readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
+  /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない。 */
+  readonly hold: Pick<FactoryHold, "active">;
+  /** タスクを中止にした直後に、閉じた PR のレビューのタスクを終わらせる。 */
+  readonly finishReviews: FinishReviewItemsOfPullRequest;
+  readonly clock: Clock;
+  readonly onError: (error: unknown) => void;
+};
 
 /**
  * 確認待ちのタスクの PR を閉じ、タスクを中止にするユースケースを作る。
@@ -83,6 +107,8 @@ const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
  * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、タスクは確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
  * タスクを中止にしたら、閉じた PR のレビューのタスクも、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 「やり直す」でも同じである。閉じた PR のレビューのタスクは終わり、やり直しで作る新しい PR とは結ばない。
+ * MCP の入口(`entry` が `mcp`)からは、人か GitHub の依頼が並んでいる間は、閉じずに `change_request_waiting` を返す(`keepsPullRequestOpen`)。
+ * 閉じると、並んでいる依頼を取り下げるためである。確かめは、始めるときと、閉じる直前の2回行う。閉じている間に来た依頼は、取り下げる。
  * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も変えず、PR も閉じずに `factory_held` を返す。
  * PR を閉じるのは、GitHub への書き込みだからである。更新の前の確かめが、書き込みの途中を見落とさないよう、閉じる直前にも確かめる。
  * タスクの種別は問わない。
@@ -97,38 +123,22 @@ const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
  * 負けた側は、作業のフォルダも、ブランチも消さない。
  * 作業のフォルダの片付けは、呼んだ側が行う。ただし、取り込みが先に中止にしたとき(`finishedByThis` が偽)は、取り込みが片付けるので、行わない。
  *
- * @param deps タスクと実行の保存先、PR の ports、時刻の ports、失敗を記録する関数。
+ * @param deps タスクと実行と修正依頼の保存先、PR の ports、時刻の ports、失敗を記録する関数。
  *   `onError` は、PR を閉じられなかった理由を記録する。
- * @returns 新しい作業の開始を止めていれば `factory_held` を、タスクがなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前にタスクが動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後にタスクを終えられなければ `closed_not_finished` を返す関数。
+ * @returns 新しい作業の開始を止めていれば `factory_held` を、タスクがなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、MCP からで、落としてはいけない依頼が並んでいれば `change_request_waiting` を、PR が開いていないか閉じる前にタスクが動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後にタスクを終えられなければ `closed_not_finished` を返す関数。
  *   タスクが中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
  */
-export function createCloseWorkItemPullRequest(deps: {
-  readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
-  readonly runs: Pick<
-    RunRepository,
-    "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
-  >;
-  readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
-  /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない。 */
-  readonly hold: Pick<FactoryHold, "active">;
-  /** タスクを中止にした直後に、閉じた PR のレビューのタスクを終わらせる。 */
-  readonly finishReviews: FinishReviewItemsOfPullRequest;
-  readonly clock: Clock;
-  readonly onError: (error: unknown) => void;
-}): CloseWorkItemPullRequest {
+export function createCloseWorkItemPullRequest(
+  deps: CloseDeps,
+): CloseWorkItemPullRequest {
   // 新しい順に並ぶので、タスクごとに最初の実行が、PR を作った実行である(修正依頼と同じ)。
   const originOf = (id: string) =>
     deps.runs.listInReview().find((run) => run.workItemId === id);
 
   return async (id, input) => {
-    if (deps.hold.active()) return FACTORY_HELD;
-    const item = deps.workItems.findById(id);
-    if (item === undefined) return NOT_FOUND;
-    if (item.status !== "in_review") return NOT_CLOSABLE;
-    const origin = originOf(id);
-    if (origin === undefined || origin.prNumber === null) return NOT_CLOSABLE;
-    const { prNumber } = origin;
-    if (prNumber !== input.prNumber) return PR_CHANGED;
+    const judged = judgeTarget(deps, originOf(id), id, input);
+    if (!judged.ok) return judged;
+    const { origin, prNumber } = judged;
 
     const state = (await deps.pullRequests.state(origin.repository, prNumber))
       ?.state;
@@ -140,6 +150,9 @@ export function createCloseWorkItemPullRequest(deps: {
     if (originOf(id)?.id !== origin.id) return CONFLICT;
     // 状態を読む間に、止める頼みが来たかもしれない。書き込みの直前にも確かめる。
     if (deps.hold.active()) return FACTORY_HELD;
+    // 状態を読む間に、依頼が来たかもしれない。
+    const dropped = droppedRequestRefusal(deps, id, input.entry);
+    if (dropped !== undefined) return dropped;
     const closed = await deps.pullRequests.close({
       fullName: origin.repository,
       number: prNumber,
@@ -149,30 +162,93 @@ export function createCloseWorkItemPullRequest(deps: {
     }
 
     // ここから書き終えるまで、await を挟まない。閉じている間に、取り込みが先に終えたか、タスクが動いたときは、中止にしない。
-    if (originOf(id)?.id === origin.id) {
-      const finished = deps.workItems.finish(id, "in_review", "canceled", {
-        at: deps.clock.now(),
-        actor: "human",
-        reason: "pr_closed",
-        runId: origin.id,
-        run: { closeReason: input.closeReason, closeEntry: input.entry },
-        withdrawRequests: true,
-      });
-      if (finished) {
-        // 閉じた PR のレビューのタスクも、見張りの回を待たずに終わらせる。取り込みが先に中止にしたときは、取り込みが終わらせる。
-        deps.finishReviews(origin, "closed");
-        return { ok: true, origin, finishedByThis: true };
-      }
-    }
-    // 取り込みが、閉じている間に、この PR の終わりとしてタスクを中止にしていれば、人が選んだ理由を足して、成功とする。
-    if (!canceledByPullRequestOf(deps, id, origin.id)) {
-      // タスクは終えられなくても、PR を閉じたのはこの操作なので、入口は残す。
-      deps.runs.update(origin.id, { closeEntry: input.entry });
-      return CLOSED_NOT_FINISHED;
-    }
-    recordCloseOf(deps.runs, origin.id, input);
-    return { ok: true, origin, finishedByThis: false };
+    const finished =
+      originOf(id)?.id === origin.id && finishAsClosed(deps, origin, input);
+    return finished
+      ? { ok: true, origin, finishedByThis: true }
+      : leaveToSync(deps, origin, input);
   };
+}
+
+// 閉じる前の、記録だけで決める確かめ。閉じてよければ、PR を作った実行と、その PR の番号を返す。
+function judgeTarget(
+  deps: Pick<CloseDeps, "workItems" | "changeRequests" | "hold">,
+  origin: InReviewRun | undefined,
+  id: string,
+  input: ClosePullRequestInput,
+):
+  | {
+      readonly ok: true;
+      readonly origin: InReviewRun;
+      readonly prNumber: number;
+    }
+  | { readonly ok: false; readonly reason: CloseRefusal } {
+  if (deps.hold.active()) return FACTORY_HELD;
+  const item = deps.workItems.findById(id);
+  if (item === undefined) return NOT_FOUND;
+  if (item.status !== "in_review") return NOT_CLOSABLE;
+  if (origin === undefined || origin.prNumber === null) return NOT_CLOSABLE;
+  if (origin.prNumber !== input.prNumber) return PR_CHANGED;
+  return (
+    droppedRequestRefusal(deps, id, input.entry) ?? {
+      ok: true,
+      origin,
+      prNumber: origin.prNumber,
+    }
+  );
+}
+
+// PR を閉じると、並んでいる依頼は取り下げる。任せたエージェントには、人か GitHub が頼んだものを落とさせない。
+// 画面と端末とデバイスからは、人が選ぶので、断らない。
+function droppedRequestRefusal(
+  deps: Pick<CloseDeps, "changeRequests">,
+  id: string,
+  entry: DecisionEntry,
+): typeof REQUEST_WAITING | undefined {
+  if (entry !== "mcp") return undefined;
+  const queued = deps.changeRequests.findQueued(id);
+  return someEntryAnswers("keepsPullRequestOpen", queued?.entries ?? [])
+    ? REQUEST_WAITING
+    : undefined;
+}
+
+// 閉じたタスクを中止にして、閉じた理由と入口を残す。確認待ちを離れていれば、何も書かず偽を返す。
+function finishAsClosed(
+  deps: Pick<CloseDeps, "workItems" | "clock" | "finishReviews">,
+  origin: InReviewRun,
+  input: ClosePullRequestInput,
+): boolean {
+  const finished = deps.workItems.finish(
+    origin.workItemId,
+    "in_review",
+    "canceled",
+    {
+      at: deps.clock.now(),
+      actor: "human",
+      reason: "pr_closed",
+      runId: origin.id,
+      run: { closeReason: input.closeReason, closeEntry: input.entry },
+      withdrawRequests: true,
+    },
+  );
+  // 閉じた PR のレビューのタスクも、見張りの回を待たずに終わらせる。取り込みが先に中止にしたときは、取り込みが終わらせる。
+  if (finished) deps.finishReviews(origin, "closed");
+  return finished;
+}
+
+// このユースケースが中止にできなかったときの扱い。取り込みが、閉じている間に、この PR の終わりとしてタスクを中止にしていれば、理由と入口を足して、成功とする。
+function leaveToSync(
+  deps: Pick<CloseDeps, "workItems" | "runs">,
+  origin: InReviewRun,
+  input: ClosePullRequestInput,
+): CloseWorkItemPullRequestResult {
+  if (!canceledByPullRequestOf(deps, origin.workItemId, origin.id)) {
+    // タスクは終えられなくても、PR を閉じたのはこの操作なので、入口は残す。
+    deps.runs.update(origin.id, { closeEntry: input.entry });
+    return CLOSED_NOT_FINISHED;
+  }
+  recordCloseOf(deps.runs, origin.id, input);
+  return { ok: true, origin, finishedByThis: false };
 }
 
 // 取り込みが先に中止にした実行に、閉じた理由と入口を残す。理由が既にあれば、上書きしない。入口は、PR を閉じたのがこの操作なので、いつも書く。

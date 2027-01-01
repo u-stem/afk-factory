@@ -150,6 +150,7 @@ function build(setup: Setup = {}) {
     clock: { now: () => CLOSED_AT },
   });
   const closeAndRetry: CloseAndRetryWorkItem = createCloseAndRetryWorkItem({
+    changeRequests: createSqliteChangeRequestRepository(db),
     hold: { active: () => false },
     finishReviews: () => undefined,
     workItems: items,

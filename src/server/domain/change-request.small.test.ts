@@ -383,6 +383,18 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       delegated: false,
       delegated_conflict: false,
     },
+    keepsPullRequestOpen: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      auto_ci: false,
+      review_comment: true,
+      review: true,
+      issue_comment: true,
+      review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
+    },
   };
 
   const QUESTIONS: readonly EntryQuestion[] = [
@@ -398,6 +410,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
     "isHandedToReview",
     "isAskedByPerson",
     "yieldsToFindings",
+    "keepsPullRequestOpen",
   ];
 
   const CASES = QUESTIONS.flatMap((question) =>

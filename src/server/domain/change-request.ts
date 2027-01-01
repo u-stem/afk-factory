@@ -303,6 +303,7 @@ export function findingPlacementOf(
  * | `isHandedToReview` PR のレビューに、元の依頼の一部として渡すか | `origin-request.ts` の `humanRequestsOf` | `screen` ははい、`conflict` はいいえ(決まった文なので) | はい | いいえ | いいえ | いいえ | `delegated` ははい、`delegated_conflict` はいいえ |
  * | `isAskedByPerson` 衝突した PR でも、人はもう頼み終えているとして、始まるのを待つ間は人の出番から外すか | `pull-request-waits.ts` の `factoryWaitOf`(一覧の区切りと「あなたの番」) | はい | はい | いいえ | いいえ | いいえ | はい |
  * | `yieldsToFindings` レビューの指摘の扱いが決まるまで始まらず、指摘に差し替えてよいか | `findingPlacementOf`、`review-resolution-hold.ts`、`conflict-review-wait.ts`(`yieldsToReview`) | いいえ | いいえ | はい | はい | いいえ | いいえ |
+ * | `keepsPullRequestOpen` 並んでいる間は、任せたエージェントに PR を閉じさせないか(閉じると依頼が取り下げられる) | `close-work-item-pull-request.ts` の `droppedRequestRefusal` | はい | はい | いいえ | いいえ | いいえ | いいえ |
  *
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
@@ -466,6 +467,18 @@ const ENTRY_QUESTIONS = {
     review_comment: false,
     review: false,
     issue_comment: false,
+    review_finding: false,
+    delegated: false,
+    delegated_conflict: false,
+  },
+  keepsPullRequestOpen: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    auto_ci: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
     review_finding: false,
     delegated: false,
     delegated_conflict: false,

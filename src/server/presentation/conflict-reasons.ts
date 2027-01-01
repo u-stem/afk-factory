@@ -13,6 +13,7 @@ export const CONFLICT_REASONS = [
   "split_not_deletable",
   "not_closable",
   "pr_changed",
+  "change_request_waiting",
   "closed_not_finished",
   "not_pausable",
   "not_holdable",

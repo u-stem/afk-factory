@@ -3192,6 +3192,7 @@ const apiUseCases: ApiUseCases = {
   closeAndRetryWorkItem: createCloseAndRetryWorkItem({
     workItems: repository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     pullRequests,
     hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,
@@ -3203,6 +3204,7 @@ const apiUseCases: ApiUseCases = {
   closeAndCancelWorkItem: createCloseAndCancelWorkItem({
     workItems: repository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     pullRequests,
     hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,

@@ -171,6 +171,7 @@ function setUp(options: Options = {}) {
       },
     },
     hold: { active: () => options.hold?.active === true },
+    changeRequests: { findQueued: () => undefined },
     pullRequests: {
       state: async () => {
         steps.push("state");

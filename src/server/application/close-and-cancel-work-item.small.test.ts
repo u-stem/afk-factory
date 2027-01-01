@@ -11,6 +11,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import type { CloseReason } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -104,6 +105,8 @@ type Options = {
   /** 状態の履歴が、PR を閉じたと残している実行の ID。 */
   readonly closedRunIds?: readonly string[];
   readonly removeError?: Error;
+  /** 並んでいる依頼の中身の種別。テストが書き換えると、途中で依頼が来たことになる。 */
+  readonly queued?: ChangeRequestEntryKind[];
   /** 閉じる前から実行にある、閉じた理由。 */
   readonly storedReason?: CloseReason;
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
@@ -158,6 +161,28 @@ function setUp(options: Options = {}) {
       },
     },
     hold: { active: () => options.hold?.active === true },
+    changeRequests: {
+      findQueued: (workItemId) => {
+        const kinds = options.queued ?? [];
+        return kinds.length === 0
+          ? undefined
+          : {
+              id: "request-1",
+              workItemId,
+              originRunId: "run-1",
+              entries: kinds.map((kind, index) => ({
+                id: `entry-${index}`,
+                kind,
+                github: null,
+                body: "Rename it.",
+                reply: null,
+              })),
+              requestedAt: NOW,
+              runId: null,
+              withdrawnAt: null,
+            };
+      },
+    },
     pullRequests: {
       state: async () => {
         steps.push("state");
@@ -612,5 +637,66 @@ describe("createCloseAndCancelWorkItem", () => {
 
       expect(errors).toEqual([failing.removeError]);
     });
+  });
+});
+
+describe("createCloseAndCancelWorkItem while a change request waits", () => {
+  const OVER_MCP = { ...INPUT, entry: "mcp" } as const;
+
+  test.each<ChangeRequestEntryKind>([
+    "screen",
+    "conflict",
+    "review_comment",
+    "review",
+    "issue_comment",
+  ])("does not let MCP drop a request with %s", async (kind) => {
+    const { closeAndCancel, steps } = setUp({ queued: ["delegated", kind] });
+
+    const result = await closeAndCancel("item-1", OVER_MCP);
+
+    expect([result, steps]).toEqual([
+      { ok: false, reason: "change_request_waiting" },
+      [],
+    ]);
+  });
+
+  test.each<ChangeRequestEntryKind>([
+    "delegated",
+    "delegated_conflict",
+    "auto_conflict",
+    "auto_ci",
+    "review_finding",
+  ])("lets MCP drop a request made of %s", async (kind) => {
+    const { closeAndCancel } = setUp({ queued: [kind] });
+
+    expect(await closeAndCancel("item-1", OVER_MCP)).toEqual({ ok: true });
+  });
+
+  test.each(["screen", "phone"] as const)(
+    "closes for a person on the %s whatever waits",
+    async (entry) => {
+      const { closeAndCancel } = setUp({ queued: ["screen"] });
+
+      expect(await closeAndCancel("item-1", { ...INPUT, entry })).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("does not close when a request of a person comes while it reads the state", async () => {
+    const queued: ChangeRequestEntryKind[] = [];
+    const { closeAndCancel, steps } = setUp({
+      queued,
+      onState: () => {
+        queued.push("screen");
+      },
+    });
+
+    const result = await closeAndCancel("item-1", OVER_MCP);
+
+    expect([result, steps]).toEqual([
+      { ok: false, reason: "change_request_waiting" },
+      ["state"],
+    ]);
   });
 });

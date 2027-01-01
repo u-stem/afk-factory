@@ -950,6 +950,7 @@ beforeEach(() => {
     }),
     retryWorkItem,
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
@@ -960,6 +961,7 @@ beforeEach(() => {
       onError: () => {},
     }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
