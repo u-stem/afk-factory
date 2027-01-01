@@ -536,3 +536,43 @@ describe("what the entry tells a client", () => {
     },
   );
 });
+
+describe("what the tools say about a proposal of the factory", () => {
+  const described = async (delegated: boolean, name: string) => {
+    const reply = await createMcp(
+      gateUseCases({ documentApprovalDelegated: () => delegated }),
+    ).request("/mcp", {
+      method: "POST",
+      headers: {
+        Host: "127.0.0.1:23500",
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    const listed = z
+      .object({
+        result: z.object({
+          tools: z.array(
+            z.object({ name: z.string(), description: z.string() }),
+          ),
+        }),
+      })
+      .parse(await reply.json());
+    return listed.result.tools.find((tool) => tool.name === name)?.description;
+  };
+
+  test.each([
+    [true, "release_work_item", "which the user lets you do"],
+    [false, "release_work_item", "only the user decides that"],
+    [false, "retry_work_item", "only the user can redo those"],
+  ])("follows the delegation (%s) in %s", async (delegated, name, said) => {
+    expect(await described(delegated, name)).toContain(said);
+  });
+
+  test("does not refuse a retry in words while it is delegated", async () => {
+    expect(await described(true, "retry_work_item")).not.toContain(
+      "only the user can redo those",
+    );
+  });
+});

@@ -107,6 +107,8 @@ const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 let db: AppDatabase;
 let client: Client;
 let app: ReturnType<typeof createMcp>;
+// 承認を任せる設定を切る。画面で切るのと同じで、MCP の入口は次の要求から読む。
+let turnDelegationOff: () => void;
 
 // 確かめの偽のエージェントの動き。既定は、足りない点を1つ挙げて終わる。テストが、止められるまで待つ動きに替える。
 const AGENT_ANSWER: AgentOutcome = {
@@ -198,6 +200,8 @@ beforeEach(async () => {
     onMergedAuditEnabled: () => {},
     onCanceledWorkShortened: () => {},
   });
+  turnDelegationOff = () =>
+    updateFactorySettings({ mcpDocumentApproval: false });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -339,6 +343,8 @@ beforeEach(async () => {
     }),
     restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     retryWorkItem: createRetryWorkItem({
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
       workItems: repository,
       splits: createSqliteWorkItemSplitRepository(db),
       runs: runRepository,
@@ -354,6 +360,8 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     releaseWorkItem: createReleaseMcpWorkItem({
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
       release: createReleaseWorkItem({
         workItems: repository,
         clock: systemClock,
@@ -1011,7 +1019,7 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  // 再発防止は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
+  // 再発防止は、ファクトリーが保留で足す。保留を解くことが承認なので、MCP の入口からは、承認を任せる間だけ解ける。
   describe("a proposal that the factory added for a repeated failure", () => {
     function addProposal() {
       const now = new Date();
@@ -1038,7 +1046,16 @@ describe("the MCP entry with a real database", () => {
       return id;
     }
 
-    test("is not released from the MCP entry", async () => {
+    test("is released from the MCP entry while the approval is delegated", async () => {
+      const id = addProposal();
+
+      await call("release_work_item", { id });
+
+      expect(statusOf(id)).toBe("todo");
+    });
+
+    test("is not released from the MCP entry once the delegation is off", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       expect(await failureOf("release_work_item", { id })).toEqual({
@@ -1052,6 +1069,7 @@ describe("the MCP entry with a real database", () => {
     });
 
     test("stays on hold when the MCP entry tries to release it", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       await call("release_work_item", { id });
@@ -1080,7 +1098,8 @@ describe("the MCP entry with a real database", () => {
       );
     });
 
-    test("is not retried from the MCP entry", async () => {
+    test("is not retried from the MCP entry once the delegation is off", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
@@ -1094,6 +1113,7 @@ describe("the MCP entry with a real database", () => {
     });
 
     test("stays on hold when the MCP entry tries to retry it", async () => {
+      turnDelegationOff();
       const id = addProposal();
 
       await call("retry_work_item", { id });

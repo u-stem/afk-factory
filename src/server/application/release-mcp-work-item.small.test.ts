@@ -28,6 +28,7 @@ function item(source: WorkItemSource): WorkItem {
 function setUp(
   source: WorkItemSource | null,
   released: ReturnType<ReleaseWorkItem> = { ok: true },
+  delegated = false,
 ) {
   const calls: string[] = [];
   const releaseMcpWorkItem = createReleaseMcpWorkItem({
@@ -38,6 +39,7 @@ function setUp(
     workItems: {
       findById: () => (source === null ? undefined : item(source)),
     },
+    documentApprovalDelegated: () => delegated,
   });
   return { releaseMcpWorkItem, calls };
 }
@@ -62,6 +64,18 @@ describe("createReleaseMcpWorkItem", () => {
       ok: false,
       reason: "not_releasable",
     });
+  });
+
+  test("releases a proposal of the factory while the approval is delegated", () => {
+    const { releaseMcpWorkItem, calls } = setUp(
+      "improvement",
+      { ok: true },
+      true,
+    );
+
+    releaseMcpWorkItem("item-a");
+
+    expect(calls).toEqual(["item-a"]);
   });
 
   test("releases nothing when it refuses", () => {

@@ -2320,6 +2320,7 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
+  documentApprovalDelegated: () => settingsRepository.get().mcpDocumentApproval,
   // やり直して着手待ちに戻ったタスクは、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
@@ -3508,10 +3509,12 @@ const mcp = createMcp(
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,
-    // 再発防止は、保留を解けない。解くことが再発防止のタスクの承認で、人が決めるため。
+    // 再発防止の保留は、承認を任せる間だけ解ける。解くことが、再発防止のタスクの承認のため。
     releaseWorkItem: createReleaseMcpWorkItem({
       release: apiUseCases.releaseWorkItem,
       workItems: repository,
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
     }),
     pauseWorkItem: apiUseCases.pauseWorkItem,
     resumeWorkItem: apiUseCases.resumeWorkItem,

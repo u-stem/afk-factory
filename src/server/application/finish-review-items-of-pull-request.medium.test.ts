@@ -739,6 +739,7 @@ describe("the paths that learn the end of the pull request", () => {
       pullRequests: pullRequests(),
       finishReviews,
       retry: createRetryWorkItem({
+        documentApprovalDelegated: () => false,
         workItems: items,
         splits: createSqliteWorkItemSplitRepository(db),
         runs,
