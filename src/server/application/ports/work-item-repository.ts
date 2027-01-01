@@ -6,9 +6,9 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { MockupPlace } from "@/server/domain/mockup-revision";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
@@ -107,7 +107,7 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly answers?: readonly GivenAnswer[];
     readonly requirements?: {
       readonly runId: string;
@@ -422,7 +422,7 @@ export interface WorkItemRepository {
     readonly pauseReason: PauseReason;
     readonly run: NewGateRedoRun;
     readonly note: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly change: StatusChange;
   }): boolean;
 
@@ -443,7 +443,7 @@ export interface WorkItemRepository {
     readonly workItemId: string;
     readonly runId: string;
     readonly note: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly places: readonly MockupPlace[];
     readonly change: Pick<StatusChange, "at" | "actor" | "reason">;
   }): boolean;

@@ -1,5 +1,5 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { DESIGN_LIMITS } from "@/server/domain/design";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
 import {
@@ -273,7 +273,7 @@ export type GateRedo = {
   /** 添えた注文。前後の空白を除いてある。 */
   readonly note: string;
   /** 注文を送った入口。入口を残す前のやり直しは null。 */
-  readonly entry: GateEntry | null;
+  readonly entry: DecisionEntry | null;
   /** 頼んだ時刻。 */
   readonly createdAt: Date;
 };

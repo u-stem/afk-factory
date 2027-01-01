@@ -13,9 +13,9 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import { workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { mockupSkipReason } from "@/server/domain/design-mockup";
 import { validateRedoNote } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import {
   type MockupPlace,
   tidyMockupPlace,
@@ -31,7 +31,7 @@ export type RedoMockup = (
     readonly digest: string;
     readonly note: string;
     /** 注文を送った入口。注文と一緒に残す。 */
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly places: readonly MockupPlace[];
   },
 ) => Promise<

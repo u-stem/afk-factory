@@ -2,8 +2,8 @@ import { and, asc, eq, getTableColumns, isNull, max, sum } from "drizzle-orm";
 import { z } from "zod";
 
 import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import { isMockupSkipReason } from "@/server/domain/design-mockup";
-import { storedGateEntry } from "@/server/domain/gate-entry";
 import {
   isMockupRevisionFailureReason,
   type MockupPlace,
@@ -112,7 +112,7 @@ function toRevision(db: Pick<AppDatabase, "select">, row: Row): MockupRevision {
     runId: row.runId,
     number: row.number,
     note: row.note,
-    entry: storedGateEntry(row.entry),
+    entry: storedDecisionEntry(row.entry),
     places: parseStored(placesSchema, row.places) ?? null,
     result: readResult(row),
     costUsd,

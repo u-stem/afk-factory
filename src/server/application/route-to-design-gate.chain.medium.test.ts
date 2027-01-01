@@ -13,6 +13,7 @@ import { TRAILER } from "@/server/application/run-work-item-context.test-support
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { DesignDraft } from "@/server/domain/design";
 import type { OverviewDraft } from "@/server/domain/design-overview";
 import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
@@ -23,7 +24,6 @@ import type {
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import type { PatternFindings } from "@/server/domain/pattern-routing";
 import type { Requirements } from "@/server/domain/requirements";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
@@ -587,7 +587,7 @@ function world(setup: Setup = {}) {
   const shown = (): {
     readonly digest: string;
     readonly requirementsDigest: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
   } => {
     const design = designs.findLatestOfFlow("run-1");
     const written = requirements.findLatestOfFlow("run-1");

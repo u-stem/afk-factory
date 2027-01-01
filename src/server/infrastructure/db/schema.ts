@@ -761,7 +761,7 @@ export const runRequirements = sqliteTable("run_requirements", {
   approvedDigest: text("approved_digest"),
   // 人が承認と一緒に答えた、この要件の決まっていない点の JSON 文字列。点の文と答えの並び。承認と一緒に1回だけ書く。NULL なら、答えていない。
   approvedAnswers: text("approved_answers"),
-  // 承認した入口(domain の `GATE_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
+  // 承認した入口(domain の `DECISION_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
   approvedEntry: text("approved_entry"),
 });
 
@@ -782,7 +782,7 @@ export const requirementsRedos = sqliteTable("requirements_redos", {
     .references(() => runs.id),
   // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
-  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `DECISION_ENTRIES` で、CHECK を付けない(同上)。
   // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
   entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。
@@ -963,7 +963,7 @@ export const designRedos = sqliteTable("design_redos", {
     .references(() => runs.id),
   // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
-  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `DECISION_ENTRIES` で、CHECK を付けない(同上)。
   // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
   entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。

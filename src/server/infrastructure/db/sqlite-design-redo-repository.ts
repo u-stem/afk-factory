@@ -1,14 +1,14 @@
 import { asc, count, eq } from "drizzle-orm";
 
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
-import { storedGateEntry } from "@/server/domain/gate-entry";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { designRedos, runs } from "@/server/infrastructure/db/schema";
 
 // 保存した入口の値を、確かめて読む。
 const toRedo = (row: typeof designRedos.$inferSelect) => ({
   ...row,
-  entry: storedGateEntry(row.entry),
+  entry: storedDecisionEntry(row.entry),
 });
 
 /**
