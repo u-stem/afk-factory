@@ -45,6 +45,7 @@ import {
   isFindingEntryKind,
   type NoCommitEnding,
 } from "@/server/domain/change-request";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { RunDesign } from "@/server/domain/design";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import type {
@@ -174,6 +175,8 @@ export type ListedRun = Run & {
   readonly continuesInputRequest: {
     readonly id: string;
     readonly note: string | null;
+    /** 「続ける」を送った入口。入口の分からない前の記録は null。 */
+    readonly entry: DecisionEntry | null;
   } | null;
   readonly reviewPost:
     | (ReviewPostView & {
@@ -638,7 +641,11 @@ export function createListRuns(deps: {
         continuesInputRequest:
           continued === undefined
             ? null
-            : { id: continued.id, note: continued.note },
+            : {
+                id: continued.id,
+                note: continued.note,
+                entry: continued.answeredEntry,
+              },
         changeRequest:
           request === undefined
             ? null

@@ -339,6 +339,7 @@ export type WorkItemDetail = WorkItem & {
   /**
    * 完了のタスクが、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にしたタスクは `no_change_needed`(状態の履歴の最後の理由で決める)。
+   * 同じ操作か、結果の確認を、MCP の入口から行ったタスクは `no_change_needed_over_mcp` か `confirmed_over_mcp`。MCP のほかの入口で確認したタスクは null。
    * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューのタスクは `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
    * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたレビューのタスクは `review_clean`(同じく、履歴の最後の理由)。
    * 直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたレビューのタスクは `review_nits_fixed`(同じく、履歴の最後の理由)。
@@ -349,6 +350,8 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly doneReason:
     | "no_change_needed"
+    | "no_change_needed_over_mcp"
+    | "confirmed_over_mcp"
     | "pr_merged"
     | "pr_closed"
     | "review_clean"
@@ -495,6 +498,21 @@ function cancelReasonOf(
     : null;
 }
 
+// 人の判断で完了にしたタスクの、出す理由。MCP の入口からの判断は、言い分ける。出す理由がなければ undefined。
+function decidedDoneReasonOf(
+  last: ReturnType<WorkItemRepository["lastStatusChange"]>,
+): WorkItemDetail["doneReason"] | undefined {
+  const overMcp = last?.entry === "mcp";
+  switch (last?.reason) {
+    case "no_change_needed":
+      return overMcp ? "no_change_needed_over_mcp" : "no_change_needed";
+    case "confirmed":
+      return overMcp ? "confirmed_over_mcp" : null;
+    default:
+      return undefined;
+  }
+}
+
 // 完了のタスクの、人の選びかファクトリーが決めた理由。履歴の最後の1行で決める。
 // PR のマージで完了にした理由と、指摘がなくて完了にした理由は、PR から足したレビューのタスクだけが持つ。ファクトリーが作った PR のマージは、含めない。
 // 「問題なし」と、ファクトリー側の指摘を記録して完了にした理由は、追加元が `audit` のタスクだけが持つ。人が完了にした監査(`confirmed`)は、含めない。
@@ -503,8 +521,10 @@ function doneReasonOf(
   deps: { readonly repository: Pick<WorkItemRepository, "lastStatusChange"> },
 ): WorkItemDetail["doneReason"] {
   if (item.status !== "done") return null;
-  const reason = deps.repository.lastStatusChange(item.id)?.reason;
-  if (reason === "no_change_needed") return reason;
+  const last = deps.repository.lastStatusChange(item.id);
+  const decided = decidedDoneReasonOf(last);
+  if (decided !== undefined) return decided;
+  const reason = last?.reason;
   if (item.source === "audit") {
     return reason === "audit_clean" || reason === "audit_recorded"
       ? reason
@@ -970,7 +990,9 @@ function issueCloseOf(
   issue: WorkItemDetail["issue"],
   closures: Deps["closures"],
 ): WorkItemDetail["issueClose"] {
-  return doneReason === "no_change_needed" && issue !== null
+  return (doneReason === "no_change_needed" ||
+    doneReason === "no_change_needed_over_mcp") &&
+    issue !== null
     ? issueCloseStateOf(closures.findByWorkItem(item.id))
     : null;
 }

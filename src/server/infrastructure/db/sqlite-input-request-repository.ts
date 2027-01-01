@@ -229,15 +229,14 @@ export function createSqliteInputRequestRepository(
       );
     },
 
-    countContinuedOn(ownerRunId) {
-      return countOf(
-        db
-          .select({ n: count() })
-          .from(inputRequests)
-          .innerJoin(runs, eq(runs.id, inputRequests.continuationRunId))
-          .where(eq(runs.continuesRunId, ownerRunId))
-          .all(),
-      );
+    continuedEntriesOn(ownerRunId) {
+      return db
+        .select({ entry: inputRequests.answeredEntry })
+        .from(inputRequests)
+        .innerJoin(runs, eq(runs.id, inputRequests.continuationRunId))
+        .where(eq(runs.continuesRunId, ownerRunId))
+        .all()
+        .map(({ entry }) => storedDecisionEntry(entry));
     },
 
     recordBrief(id, brief) {

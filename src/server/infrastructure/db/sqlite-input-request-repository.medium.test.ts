@@ -520,8 +520,8 @@ describe("createSqliteInputRequestRepository", () => {
     });
   });
 
-  describe("countContinuedOn", () => {
-    test("counts the stops whose continuation runs use the worktree of the run", () => {
+  describe("continuedEntriesOn", () => {
+    test("returns one entry for each stop whose continuation run uses the worktree of the run", () => {
       insert("input-1", { continuationRunId: "run-2-of-item-a" });
       insert("input-2", {
         runId: "run-2-of-item-a",
@@ -532,7 +532,23 @@ describe("createSqliteInputRequestRepository", () => {
       runs.update("run-3-of-item-a", { continuesRunId: "run-1-of-item-a" });
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-a")).toBe(2);
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    test("returns the entry that sent each stop on", () => {
+      insert("input-1", {
+        continuationRunId: "run-2-of-item-a",
+        answeredEntry: "mcp",
+      });
+      createSqliteRunRepository(db).update("run-2-of-item-a", {
+        continuesRunId: "run-1-of-item-a",
+      });
+      const repository = createSqliteInputRequestRepository(db);
+
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual(["mcp"]);
     });
 
     test("does not count the stops of another worktree", () => {
@@ -542,14 +558,14 @@ describe("createSqliteInputRequestRepository", () => {
       });
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-b")).toBe(0);
+      expect(repository.continuedEntriesOn("run-1-of-item-b")).toEqual([]);
     });
 
     test("does not count a stop that no continuation run started", () => {
       insert("input-1");
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-a")).toBe(0);
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual([]);
     });
   });
 

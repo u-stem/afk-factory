@@ -182,7 +182,8 @@ describe("implementPrompt with a design", () => {
 describe("continuationPrompt with a design", () => {
   const STOP = {
     failureKind: "checks_failed",
-    note: null,
+    notes: [],
+    askedBy: "screen",
     failedCheck: null,
     facts: null,
   } as const;
@@ -570,7 +571,8 @@ describe("the notes of the flow in the prompt of the implementation", () => {
         ITEM,
         {
           failureKind: "checks_failed",
-          note: null,
+          notes: [],
+          askedBy: "screen",
           failedCheck: null,
           facts: null,
         },

@@ -49,11 +49,11 @@ export interface InputRequestRepository {
   countAnswered(): number;
 
   /**
-   * 作業のフォルダを持つ実行の上で、続きの実行を始めた止まりの数を返す。
+   * 作業のフォルダを持つ実行の上で、続きの実行を始めた止まりごとの、「続ける」を送った入口を返す。長さが、続けた回数である。
    *
-   * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。この実行を `continuesRunId` に持つ続きの実行を、始めた止まりを数える。
+   * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。この実行を `continuesRunId` に持つ続きの実行を、始めた止まりを読む。
    */
-  countContinuedOn(ownerRunId: string): number;
+  continuedEntriesOn(ownerRunId: string): readonly (DecisionEntry | null)[];
 
   /**
    * 止まりに、最後の文の要点を書く。すでにあれば、書き換えない。人が読んでいる問いを、替えないためである。

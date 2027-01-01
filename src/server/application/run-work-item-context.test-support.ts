@@ -973,7 +973,7 @@ export function fakeContext(
       },
       inputRequests: {
         findByContinuationRunId: () => undefined,
-        countContinuedOn: () => 0,
+        continuedEntriesOn: () => [],
       },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       findingHolds: { labelOf: () => "present" },

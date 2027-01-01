@@ -155,7 +155,9 @@ test.each<[string, readonly Seed[]]>([
           ? { note: "Smaller", entry: "screen" as const }
           : null,
       continuesInputRequest:
-        kind === "continuation" ? { id: "stop-1", note: "Go on" } : null,
+        kind === "continuation"
+          ? { id: "stop-1", note: "Go on", entry: null }
+          : null,
     };
   });
   const newest = seeds.at(-1)?.id ?? "";

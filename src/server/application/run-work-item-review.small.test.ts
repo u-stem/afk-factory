@@ -720,7 +720,7 @@ function setUp(options: Options = {}) {
     mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
-      countContinuedOn: () => 0,
+      continuedEntriesOn: () => [],
     },
     workItems: {
       parkForInput: () => false,

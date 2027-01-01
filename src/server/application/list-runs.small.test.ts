@@ -1099,7 +1099,7 @@ describe("createListRuns", () => {
         [],
         [continued],
       )("item-1")?.map((run) => run.continuesInputRequest),
-    ).toEqual([{ id: "input-1", note: "Use the second option." }]);
+    ).toEqual([{ id: "input-1", note: "Use the second option.", entry: null }]);
   });
 
   test("gives no note to a run that no stop started", () => {

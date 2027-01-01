@@ -4303,6 +4303,22 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("tells that the note was sent over MCP", () => {
+      const lines = show(
+        waiting({
+          state: "queued",
+          note: "2つ目にする",
+          answeredAt: "2026-12-04T00:50:00.000Z",
+          answeredEntry: "mcp",
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain("  補足（MCP から）");
+    });
+
     test("says why the factory does not go on yet, in the text of the band", () => {
       const item = {
         ...waiting({ state: "queued", answeredAt: "2026-12-04T00:50:00.000Z" }),

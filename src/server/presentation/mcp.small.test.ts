@@ -3197,7 +3197,11 @@ describe("tools/call: results", () => {
         listRuns: () => [
           {
             ...FAILED_RUN,
-            continuesInputRequest: { id: "input-1", note: "marker-note" },
+            continuesInputRequest: {
+              id: "input-1",
+              note: "marker-note",
+              entry: "mcp",
+            },
           },
         ],
       });

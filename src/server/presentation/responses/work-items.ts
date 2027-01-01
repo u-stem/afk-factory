@@ -224,6 +224,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             askedAt: item.inputRequest.askedAt.toISOString(),
             note: item.inputRequest.note,
             answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+            // 「続ける」を送った入口。画面と CLI が、MCP から渡された補足の見出しを言い分ける。
+            answeredEntry: item.inputRequest.answeredEntry,
             // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
             completable: item.inputRequest.completable,
             // 止まりの種類。一覧の行と同じ決めである。画面が、終えるための操作を先に出すかを決める。

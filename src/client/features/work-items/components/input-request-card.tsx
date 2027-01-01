@@ -46,6 +46,7 @@ import {
   INPUT_REQUEST_TEXTS,
   type InputFactRow,
   inputFactRows,
+  inputNoteLabel,
 } from "@/shared/input-request-text";
 import { unansweredOf } from "@/shared/question-answers";
 
@@ -612,7 +613,7 @@ function Answered({ stop }: { stop: InputRequest }) {
       {hasNote && (
         <div className="mt-2 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
           <p className="text-xs text-muted-foreground">
-            {INPUT_REQUEST_TEXTS.noteHeading}
+            {inputNoteLabel(stop.answeredEntry)}
           </p>
           <p className="mt-0.5 text-note leading-relaxed text-pretty whitespace-pre-wrap">
             <WrappedText text={stop.note ?? ""} />

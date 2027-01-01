@@ -266,3 +266,18 @@ export function inputFactRows(
     flagsRow(facts),
   ];
 }
+
+/**
+ * 入力待ちの補足の見出し。MCP から渡した補足は、利用者が判断を任せたエージェントの文なので、そのことも言う。画面と `afktory show` が、同じ文を使う。
+ *
+ * @param entry 「続ける」を送った入口。欄を持たない古いサーバーの応答では undefined である。
+ * @returns 見出し。
+ */
+export function inputNoteLabel(
+  entry:
+    NonNullable<WorkItemDetail["inputRequest"]>["answeredEntry"] | undefined,
+): string {
+  return entry === "mcp"
+    ? `${INPUT_REQUEST_TEXTS.noteHeading}（MCP から）`
+    : INPUT_REQUEST_TEXTS.noteHeading;
+}

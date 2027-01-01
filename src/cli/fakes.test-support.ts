@@ -470,6 +470,7 @@ export function inputRequest(
     askedAt: "2026-12-04T00:40:00.000Z",
     note: null,
     answeredAt: null,
+    answeredEntry: null,
     completable: false,
     stopKind: null,
     ...overrides,

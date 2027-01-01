@@ -446,6 +446,18 @@ const scriptsOf = (word: string) =>
     [word, word],
   ] as const;
 
+// 続きの頼みに渡す補足の組。補足なし、人の補足、任せたエージェントの補足、両方が混ざる組を測る。
+const continuationNotesOf = (body: string) =>
+  [
+    [],
+    [{ note: body, entry: "screen" }],
+    [{ note: body, entry: "mcp" }],
+    [
+      { note: body, entry: "screen" },
+      { note: body, entry: "mcp" },
+    ],
+  ] as const;
+
 function* continuations(sample: Sample): Iterable<string> {
   const { word, body, number } = sample;
   const item = itemOf(sample);
@@ -490,14 +502,20 @@ function* continuations(sample: Sample): Iterable<string> {
     ),
   ];
   for (const failureKind of FAILURE_KINDS) {
-    for (const note of [null, body]) {
+    for (const notes of continuationNotesOf(body)) {
       for (const failedCheck of [null, { name: word, output: body }]) {
         for (const fact of facts) {
           for (const documents of [[], plans]) {
             for (const [script, screenshots] of scriptsOf(word)) {
               yield continuationPrompt(
                 item,
-                { failureKind, note, failedCheck, facts: fact },
+                {
+                  failureKind,
+                  notes,
+                  askedBy: notes[0]?.entry ?? "mcp",
+                  failedCheck,
+                  facts: fact,
+                },
                 sampleNonce,
                 documents,
                 script,

@@ -1083,13 +1083,16 @@ async function continuationTask(context: RunContext): Promise<string> {
       "the stop that the run continues is gone",
     );
   }
-  const notes = [stop, ...later].flatMap(({ note }) => note ?? []);
+  const notes = [stop, ...later].flatMap(({ note, answeredEntry }) =>
+    note === null ? [] : [{ note, entry: answeredEntry }],
+  );
   const failedCheck = stop.facts?.failedCheck ?? null;
   return continuationPrompt(
     item,
     {
       failureKind: stop.failureKind,
-      note: notes.length === 0 ? null : notes.join("\n\n"),
+      notes,
+      askedBy: (later.at(-1) ?? stop).answeredEntry,
       failedCheck:
         failedCheck === null
           ? null

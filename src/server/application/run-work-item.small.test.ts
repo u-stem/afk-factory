@@ -614,6 +614,8 @@ type Options = {
   earlierStop?: InputRequest;
   /** 作業のフォルダの上で、続きを始めた止まりの数。省くと 0。 */
   humanInputs?: number;
+  /** `humanInputs` のうち、MCP の入口から続けた数。省くと 0。 */
+  inputsOverMcp?: number;
   /** 開いている PR を探したときの答え。省くと、ない。 */
   openPullRequest?: { ok: true; number: number; url: string };
   /** 開いている PR の今の本文。省くと、前の流れの記録を持つ本文。 */
@@ -888,9 +890,11 @@ function setUp(options: Options = {}) {
         [options.stop, options.earlierStop].find(
           (stop) => stop?.continuationRunId === id,
         ),
-      countContinuedOn: (ownerRunId) => {
+      continuedEntriesOn: (ownerRunId) => {
         humanInputQueries.push(ownerRunId);
-        return options.humanInputs ?? 0;
+        return Array.from({ length: options.humanInputs ?? 0 }, (_, index) =>
+          index < (options.inputsOverMcp ?? 0) ? "mcp" : "screen",
+        );
       },
     },
     workItems: {
@@ -8088,7 +8092,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "checks_failed",
-              note: null,
+              notes: [],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -9127,7 +9132,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "checks_failed",
-              note: null,
+              notes: [],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -9153,7 +9159,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "no_commits",
-              note: "Use option B.",
+              notes: [{ note: "Use option B.", entry: "screen" }],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -9193,7 +9200,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "checks_failed",
-              note: null,
+              notes: [],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -9231,7 +9239,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "checks_failed",
-              note: null,
+              notes: [],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -10586,7 +10595,8 @@ describe("createRunWorkItem", () => {
           ITEM,
           {
             failureKind: "checks_failed",
-            note: "Use the second option.",
+            notes: [{ note: "Use the second option.", entry: "screen" }],
+            askedBy: "screen",
             failedCheck: null,
             facts: null,
           },
@@ -10639,7 +10649,8 @@ describe("createRunWorkItem", () => {
           ITEM,
           {
             failureKind: "checks_failed",
-            note,
+            notes: note === null ? [] : [{ note, entry: "screen" }],
+            askedBy: "screen",
             failedCheck: null,
             facts: null,
           },
@@ -10669,7 +10680,8 @@ describe("createRunWorkItem", () => {
             ITEM,
             {
               failureKind: "sandbox_failed",
-              note: "Docker is back.",
+              notes: [{ note: "Docker is back.", entry: "screen" }],
+              askedBy: "screen",
               failedCheck: null,
               facts: null,
             },
@@ -10864,6 +10876,16 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.humanInputQueries).toEqual(["run-0"]);
+    });
+
+    test("writes how many of the inputs came over MCP into the record", async () => {
+      const world = setUp({ ...WITH_STOP, humanInputs: 2, inputsOverMcp: 1 });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- 人の入力: 2回（うち MCP から1回）",
+      );
     });
 
     test("writes the number of the times a person gave input into the record", async () => {

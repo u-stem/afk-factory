@@ -2065,6 +2065,22 @@ describe("doneReasonText", () => {
     },
   );
 
+  test("tells that the item was completed without a change over MCP", () => {
+    expect(
+      doneReasonText({
+        status: "done",
+        doneReason: "no_change_needed_over_mcp",
+        issueClose: "closed",
+      }),
+    ).toBe("MCP から、変更不要で完了にしました。元の Issue も閉じました。");
+  });
+
+  test("tells that the result was confirmed over MCP", () => {
+    expect(
+      doneReasonText({ status: "done", doneReason: "confirmed_over_mcp" }),
+    ).toBe("MCP から、結果を確認して完了にしました。");
+  });
+
   test.each([
     ["pr_merged", "PR がマージされたので完了にしました。"],
     ["pr_closed", "PR が閉じられたので完了にしました。"],

@@ -76,6 +76,7 @@ import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
+  inputNoteLabel,
 } from "@/shared/input-request-text";
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
@@ -769,7 +770,7 @@ function inputRequestTail(
     request.note === null
       ? sentence("補足なしで続けます。", env)
       : [
-          `  ${style.bold(INPUT_REQUEST_TEXTS.noteHeading)}`,
+          `  ${style.bold(inputNoteLabel(request.answeredEntry))}`,
           ...bordered(request.note, "", env),
           "",
         ];

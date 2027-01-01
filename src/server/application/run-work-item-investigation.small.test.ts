@@ -409,7 +409,7 @@ function setUp(options: Options = {}) {
     mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
-      countContinuedOn: () => 0,
+      continuedEntriesOn: () => [],
     },
     workItems: {
       finish: (_id, from, to, change) => {

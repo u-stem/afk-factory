@@ -240,7 +240,8 @@ describe("continuationPrompt with requirements", () => {
         ITEM,
         {
           failureKind: "checks_failed",
-          note: null,
+          notes: [],
+          askedBy: "screen",
           failedCheck: null,
           facts: null,
         },

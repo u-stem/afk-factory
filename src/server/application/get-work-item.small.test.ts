@@ -31,6 +31,7 @@ import {
 } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputBrief } from "@/server/domain/input-brief";
@@ -301,6 +302,8 @@ function setUp(
     leftover?: IssueLeftoverTarget;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
+    /** 状態の履歴の最後の1行の入口。省くと、残っていない。 */
+    lastEntry?: DecisionEntry;
     /** ID で引ける、ほかのタスク。原因のタスクを引くのに使う。 */
     others?: readonly WorkItem[];
     /** タスクを原因として結んだ、不具合のタスクへのリンク。省くと、ない。 */
@@ -360,7 +363,7 @@ function setUp(
         : {
             from: "awaiting_input",
             to: "done",
-            entry: null,
+            entry: intake.lastEntry ?? null,
             reason: intake.lastReason,
             runId: "run-1",
           },
@@ -642,6 +645,27 @@ describe("createGetWorkItem", () => {
         {
           lastReason,
         },
+      );
+
+      expect(getWorkItem("id-1")?.doneReason).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["no_change_needed", "mcp", "no_change_needed_over_mcp"],
+    ["no_change_needed", "phone", "no_change_needed"],
+    ["confirmed", "mcp", "confirmed_over_mcp"],
+    ["confirmed", "screen", null],
+  ] as const)(
+    "gives the reason of an item that was done with %s from %s",
+    (lastReason, lastEntry, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason, lastEntry },
       );
 
       expect(getWorkItem("id-1")?.doneReason).toBe(expected);
