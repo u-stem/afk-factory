@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { editInEditor, QUICK_RETURN_MS } from "@/cli/editor";
+import { editInEditor, keepText, QUICK_RETURN_MS } from "@/cli/editor";
 
 // 本物のエディタは動かさない。偽のエディタ(シェルのスクリプト)が、渡された引数と、ファイルの中身と、許可を記録し、決めた中身を書く。
 let root = "";
@@ -43,6 +43,35 @@ afterAll(async () => {
 });
 
 const recordBody = () => RECORD.replace("__RECORD__", record);
+
+describe("keepText", () => {
+  // `editInEditor` のテストが、置き場にフォルダが残らないことを見るので、別のフォルダに書く。
+  const parent = () => mkdtemp(join(root, "kept-"));
+
+  test("writes the text into a file ending in .md", async () => {
+    const path = (await keepText("書いた文", await parent())) ?? "";
+
+    expect([path.endsWith(".md"), await readFile(path, "utf8")]).toEqual([
+      true,
+      "書いた文",
+    ]);
+  });
+
+  test("makes the file and its folder readable by the user alone", async () => {
+    const path = (await keepText("x", await parent())) ?? "";
+
+    const modes = await Promise.all(
+      [path, dirname(path)].map(
+        async (each) => (await stat(each)).mode & 0o777,
+      ),
+    );
+    expect(modes).toEqual([0o600, 0o700]);
+  });
+
+  test("returns undefined when it cannot write", async () => {
+    expect(await keepText("x", join(root, "missing"))).toBeUndefined();
+  });
+});
 
 describe("editInEditor", () => {
   test("returns what the editor saved", async () => {

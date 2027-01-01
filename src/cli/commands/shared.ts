@@ -6,10 +6,11 @@ import {
   type ParsedArgs,
   stringOption,
 } from "@/cli/command";
-import { type Context, printDetail } from "@/cli/context";
+import { advise, type Context, printDetail } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import { parseLocalDateTime } from "@/cli/lib/local-date-time";
 import { type Safe, toSafe } from "@/cli/lib/safe";
+import { shellWord } from "@/cli/lib/shell";
 import { excerpt } from "@/cli/lib/text";
 import {
   createItemResolver,
@@ -670,6 +671,37 @@ export async function editDescription(
         "エディタで書いたファイルを読めませんでした。",
         "エディタがファイルを消したか、移したかもしれません。何も送っていません。",
       );
+  }
+}
+
+/**
+ * エディタで書いた説明を送る。送れなければ、書いた説明をファイルに残し、送り直し方を伝えてから、失敗を投げ直す。
+ *
+ * エディタの一時ファイルは、閉じたときに消してあるので、残さないと、書いた文が失われる。
+ *
+ * @param context 呼び出しの文脈。
+ * @param written エディタで書いた説明。エディタを使っていないか、変えていなければ undefined。
+ * @param send 説明を送る処理。
+ * @returns `send` の結果。
+ */
+export async function keepingWritten<T>(
+  context: Context,
+  written: string | undefined,
+  send: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    if (written !== undefined && written !== "") {
+      const path = await context.io.keepText(written);
+      advise(
+        context,
+        path === undefined
+          ? "書いた説明を、ファイルに残せませんでした。"
+          : `書いた説明を、ファイルに残しました。送り直すには、--edit の代わりに --description-file ${shellWord(path)} を付けてください。`,
+      );
+    }
+    throw error;
   }
 }
 

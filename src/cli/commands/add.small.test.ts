@@ -6,6 +6,7 @@ import {
   cli,
   detail,
   fakeIo,
+  fakeKeeper,
   json,
   jsonWithoutRecording,
   jsonWithoutStartAfter,
@@ -631,6 +632,73 @@ describe("afktory add --edit", () => {
       "afktory: エディタ vi が終了コード 1 で終わりました。",
       false,
     ]);
+  });
+
+  test("keeps what was written when the server refuses it", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "書いた説明\n" });
+    const keeper = fakeKeeper("/tmp/a b/description.md");
+
+    await cli(
+      ["add", "t", "--edit"],
+      {
+        ...routes(),
+        "POST /api/work-items": json(
+          { errors: [{ field: "description", code: "too_long", max: 10000 }] },
+          400,
+        ),
+      },
+      { ...overrides, keepText: keeper.keepText },
+    );
+
+    expect(keeper.kept).toEqual(["書いた説明"]);
+  });
+
+  test.each([
+    [
+      "where it is and how to send it again",
+      "/tmp/a b/description.md",
+      "書いた説明を、ファイルに残しました。送り直すには、--edit の代わりに --description-file '/tmp/a b/description.md' を付けてください。",
+    ],
+    [
+      "that it could not be kept",
+      undefined,
+      "書いた説明を、ファイルに残せませんでした。",
+    ],
+  ])("tells %s", async (_case, path, line) => {
+    const { overrides } = withEditor({ kind: "ok", text: "書いた説明\n" });
+
+    const result = await cli(
+      ["add", "t", "--edit"],
+      { ...routes(), "POST /api/work-items": json({}, 500) },
+      { ...overrides, keepText: fakeKeeper(path).keepText },
+    );
+
+    expect(result.stderr.split("\n")[0]).toBe(line);
+  });
+
+  test("keeps nothing when nothing was written", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "\n" });
+    const keeper = fakeKeeper("/tmp/a b/description.md");
+
+    await cli(
+      ["add", "t", "--edit"],
+      { ...routes(), "POST /api/work-items": json({}, 500) },
+      { ...overrides, keepText: keeper.keepText },
+    );
+
+    expect(keeper.kept).toEqual([]);
+  });
+
+  test("keeps nothing when the item was added", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "書いた説明\n" });
+    const keeper = fakeKeeper("/tmp/a b/description.md");
+
+    await cli(["add", "t", "--edit"], routes(), {
+      ...overrides,
+      keepText: keeper.keepText,
+    });
+
+    expect(keeper.kept).toEqual([]);
   });
 
   test("refuses to open the editor when the input or the output is not a terminal", async () => {

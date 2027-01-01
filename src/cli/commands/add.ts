@@ -16,6 +16,7 @@ import {
   fieldErrorsFailure,
   ITEM_FIELD_OPTIONS,
   JSON_OPTION,
+  keepingWritten,
   kindOption,
   parsePattern,
   printStartAfter,
@@ -201,10 +202,17 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...switchesToSend(requested),
   };
 
-  const result = await context.api.addWorkItem(input, hold);
-  if (result.kind === "invalid") {
-    throw fieldErrorsFailure(toSafe(result.errors));
-  }
+  const result = await keepingWritten(
+    context,
+    edit ? written : undefined,
+    async () => {
+      const sent = await context.api.addWorkItem(input, hold);
+      if (sent.kind === "invalid") {
+        throw fieldErrorsFailure(toSafe(sent.errors));
+      }
+      return sent;
+    },
+  );
 
   // 足すのは済んでいる。番号と、実際の状態は、読み戻して知る。読めなくても、足したことは伝え、やり直しで二重に足さないようにする。
   const added = await readBack(context, result.id);

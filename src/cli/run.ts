@@ -185,6 +185,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         readLine: io.readLine,
         readFile: io.readFile,
         edit: io.edit,
+        keepText: io.keepText,
         openUrl: io.openUrl,
         version: io.version,
         service: io.service,
