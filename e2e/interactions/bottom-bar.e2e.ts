@@ -12,6 +12,7 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 
+import { barGround, misreportBar, watchGround } from "./bar-ground";
 import { openScreen } from "./screen";
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -36,32 +37,33 @@ test("the bar moves between the screens and marks the shown one", async ({
   await expect(items).not.toHaveAttribute("aria-current");
 });
 
-test("the mark of the shown screen slides inside the bar, also from a scrolled screen", async ({
+test("the mark of the shown screen slides sideways only, also from a scrolled screen", async ({
   page,
 }) => {
   await openScreen(page, "/", "タスク");
   await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(500);
-  // 選ばれた地の上端を、動き終わるまで1フレームずつ記録する。
-  const tops = bar(page).evaluate(
-    (element) =>
-      new Promise<number[]>((resolve) => {
-        const seen: number[] = [];
-        const start = performance.now();
-        const step = () => {
-          const mark = element.querySelector("a[aria-current] > span");
-          if (mark !== null) seen.push(mark.getBoundingClientRect().top);
-          if (performance.now() - start < 900) requestAnimationFrame(step);
-          else resolve(seen);
-        };
-        step();
-      }),
-  );
+  await misreportBar(page);
+  const menu = bar(page).getByRole("link", { name: "メニュー" });
 
-  await bar(page).getByRole("link", { name: "統計" }).click();
+  const seen = await watchGround(page, async () => {
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-current", "page");
+  });
 
-  const seen = await tops;
-  expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(8);
+  const [first] = seen;
+  const last = seen.at(-1);
+  expect(seen.filter(({ y }) => y !== first?.y)).toEqual([]);
+  // 一度に飛ばず、間を通る。
+  expect(
+    seen.filter(({ x }) => x > (first?.x ?? 0) && x < (last?.x ?? 0)).length,
+  ).toBeGreaterThan(0);
+  const [mark, chosen] = await Promise.all([
+    barGround(page).boundingBox(),
+    menu.boundingBox(),
+  ]);
+  expect(mark?.x).toBeCloseTo(chosen?.x ?? 0, 0);
+  expect(mark?.width).toBeCloseTo(chosen?.width ?? 0, 0);
 });
 
 test("pressing the shown screen goes back to its top", async ({ page }) => {
@@ -280,7 +282,10 @@ test("the end of a screen comes out above the bar", async ({ page }) => {
   await expect(last).toBeInViewport({ ratio: 1 });
 
   const lastBox = await last.boundingBox();
-  const barBox = await bar(page).getByRole("list").boundingBox();
+  // 帯の面と、隣のボタンは、上端がそろっている。
+  const barBox = await bar(page)
+    .getByRole("button", { name: "アシスタントに聞く" })
+    .boundingBox();
   expect((lastBox?.y ?? 0) + (lastBox?.height ?? 0)).toBeLessThan(
     barBox?.y ?? 0,
   );

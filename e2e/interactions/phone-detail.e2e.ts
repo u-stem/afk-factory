@@ -36,7 +36,8 @@ test("the main action floats above the bar, and the others are in the menu", asy
   await expect(bar.getByRole("link", { name: "タスク" })).toBeVisible();
   const [actionsBox, barBox] = await Promise.all([
     actions(page).boundingBox(),
-    bar.getByRole("list").boundingBox(),
+    // 帯の面と、隣のボタンは、上端がそろっている。
+    bar.getByRole("button", { name: "アシスタントに聞く" }).boundingBox(),
   ]);
   expect((actionsBox?.y ?? 0) + (actionsBox?.height ?? 0)).toBeLessThan(
     barBox?.y ?? 0,

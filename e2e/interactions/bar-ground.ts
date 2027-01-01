@@ -1,0 +1,77 @@
+/** スマホの下の帯の、選ばれた地の動きを見る道具。 */
+
+import { expect } from "@e2e/fixtures";
+import type { Page } from "@playwright/test";
+
+// 帯の中の、選ばれた地。アイコンも読み上げから外れるが、`svg` である。
+const GROUND = '[data-bottom-bar] span[aria-hidden="true"]';
+
+// 滑り終わるまで(400ms)より長く見るための、コマの数。
+const FRAMES_AFTER = 40;
+
+/** 選ばれた地。 */
+export const barGround = (page: Page) => page.locator(GROUND);
+
+/**
+ * iPhone の Safari が、画面に固定した要素の位置を、ずれた値で答えるのをまねる。
+ *
+ * Safari は、スクロールの位置が変わる間に、ずれた値を答えることがある。Chromium では起きない。
+ * 帯の中の要素の `getBoundingClientRect` が、答えるたびに違う値になる。
+ */
+export async function misreportBar(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- 下の関数が、呼ばれた要素を `this` に渡して呼ぶため
+    const original = Element.prototype.getBoundingClientRect;
+    let asked = 0;
+    Element.prototype.getBoundingClientRect = function () {
+      const box = original.call(this);
+      if (this.closest("[data-bottom-bar]") === null) return box;
+      asked += 1;
+      return new DOMRect(box.x, box.y + asked * 40, box.width, box.height);
+    };
+  });
+}
+
+/**
+ * `move` で画面を移り、着いて滑り終わるまでの、地の位置を1コマごとに記録する。
+ *
+ * @param page 開いているページ。
+ * @param move 画面を移り、着くまで待つ操作。
+ * @returns 帯の左上からの位置(px)。1つ以上ある。
+ */
+export async function watchGround(
+  page: Page,
+  move: () => Promise<void>,
+): Promise<readonly { readonly x: number; readonly y: number }[]> {
+  const watched = await page.evaluateHandle((ground) => {
+    const seen: { x: number; y: number }[] = [];
+    let on = true;
+    const step = () => {
+      if (!on) return;
+      // `misreportBar` が変えない読み方で、本当の位置を読む。
+      const box = document.querySelector(ground)?.getClientRects()[0];
+      const bar = document
+        .querySelector("[data-bottom-bar]")
+        ?.getClientRects()[0];
+      if (box !== undefined && bar !== undefined) {
+        seen.push({ x: box.x - bar.x, y: box.y - bar.y });
+      }
+      requestAnimationFrame(step);
+    };
+    step();
+    return {
+      seen,
+      stop: () => {
+        on = false;
+      },
+    };
+  }, GROUND);
+  await move();
+  const count = () => watched.evaluate(({ seen }) => seen.length);
+  const arrived = await count();
+  await expect.poll(count).toBeGreaterThan(arrived + FRAMES_AFTER);
+  return await watched.evaluate(({ seen, stop }) => {
+    stop();
+    return seen;
+  });
+}

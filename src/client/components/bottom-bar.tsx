@@ -25,24 +25,31 @@ const ITEM_CLASS =
 const scrollToTop = (reduceMotion: boolean) =>
   window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
 
-// 帯の項目の並び。選ばれた地の位置(`SelectedGround`)が、この順で決まる。
-const ITEMS = ["workItems", "stats", "menu"] as const;
-
 /**
- * 選ばれた項目の地。選んだ項目へ滑って移る。
+ * 選ばれた項目の地。選んだ項目へ滑って移り、選ばれた項目を押している間は、項目と一緒に縮む。
  *
  * 位置は、項目の並びの何番目かで決め、画面では測らない。そのため、`layoutId` は使わない。
  * iPhone の Safari は、スクロールの位置が変わる間、画面に固定した帯の位置を、ずれた値で答えることがある。
  * 測る作りでは、そのずれを地の動きとみなし、地が上から降ってくる。
  */
-function SelectedGround({ index }: { index: number }) {
+function SelectedGround({
+  index,
+  reduceMotion,
+}: {
+  index: number;
+  reduceMotion: boolean;
+}) {
   return (
     <span
       aria-hidden="true"
       // 項目は同じ幅で、間は 0.125rem(ul の gap-0.5)、両端は 0.25rem(帯の p-1)である。
-      // 長さと曲線は、ほかの選択の地(`SELECTION_SLIDE`)と同じにする。
-      className="absolute inset-y-1 left-1 -z-10 w-[calc((100%-0.75rem)/3)] rounded-full bg-sidebar-selected transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      style={{ transform: `translateX(calc(${index} * (100% + 0.125rem)))` }}
+      // 滑る長さと曲線は、ほかの選択の地(`SELECTION_SLIDE`)と、縮む大きさは、項目(`tapMotion`)と同じにする。
+      // 位置は `transform` ではなく `translate` に書く。`scale` が、置いた後の場所で縮めるようにするため。
+      className={cn(
+        "absolute inset-y-1 left-1 -z-10 w-[calc((100%-0.75rem)/3)] rounded-full bg-sidebar-selected [transition:translate_400ms_cubic-bezier(0.22,1,0.36,1),scale_200ms_cubic-bezier(0.22,1,0.36,1)]",
+        !reduceMotion && "group-has-[a[aria-current]:active]/bar:scale-96",
+      )}
+      style={{ translate: `calc(${index} * (100% + 0.125rem))` }}
     />
   );
 }
@@ -104,7 +111,7 @@ export function BottomBar({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const shown = useRouterState({
-    select: (state): (typeof ITEMS)[number] | undefined => {
+    select: (state) => {
       const { pathname } = drawnLocation(state);
       if (isWorkItemsPath(pathname)) return "workItems";
       if (belongsToStats(pathname)) return "stats";
@@ -120,6 +127,19 @@ export function BottomBar({
     (resolved, target) => target === MENU_SCREEN.href && resolved === target,
     toTop,
   );
+  // 選ばれた地の位置も、この並びの何番目かで決まる。
+  const items = [
+    { screen: "workItems", ...NAV_SCREENS.workItems, onClick: stayOnList },
+    { screen: "stats", ...NAV_SCREENS.stats, onClick: stayOnStats },
+    {
+      screen: "menu",
+      to: "/menu",
+      icon: MenuIcon,
+      label: MENU_SCREEN.title,
+      onClick: stayOnMenu,
+    },
+  ] as const;
+  const index = items.findIndex(({ screen }) => screen === shown);
 
   return (
     <nav
@@ -135,36 +155,18 @@ export function BottomBar({
         <div
           className={cn(
             FLOATING_SURFACE,
-            "relative isolate h-(--bottom-bar-height) min-w-0 flex-1 p-1",
+            "group/bar relative isolate h-(--bottom-bar-height) min-w-0 flex-1 p-1",
           )}
         >
-          {shown !== undefined && (
-            <SelectedGround index={ITEMS.indexOf(shown)} />
+          {index >= 0 && (
+            <SelectedGround index={index} reduceMotion={reduceMotion} />
           )}
           <ul className="flex h-full items-center gap-0.5 *:min-w-0 *:flex-1">
-            <li>
-              <BarLink
-                {...NAV_SCREENS.workItems}
-                isActive={shown === "workItems"}
-                onClick={stayOnList}
-              />
-            </li>
-            <li>
-              <BarLink
-                {...NAV_SCREENS.stats}
-                isActive={shown === "stats"}
-                onClick={stayOnStats}
-              />
-            </li>
-            <li>
-              <BarLink
-                to="/menu"
-                icon={MenuIcon}
-                label={MENU_SCREEN.title}
-                isActive={shown === "menu"}
-                onClick={stayOnMenu}
-              />
-            </li>
+            {items.map(({ screen, ...item }) => (
+              <li key={screen}>
+                <BarLink {...item} isActive={shown === screen} />
+              </li>
+            ))}
           </ul>
         </div>
         {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}
