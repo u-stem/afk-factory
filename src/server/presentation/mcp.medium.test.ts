@@ -2097,6 +2097,20 @@ describe("the delegated answers with a real database", () => {
     ).toMatchObject({ body: { reason: "not_continuable" } });
   });
 
+  test("does not keep a note sent over MCP after the item is canceled and brought back", async () => {
+    const id = await addWaiting();
+    const { input } = await waiting(id);
+    await call("continue_work_item", { id, ...input, note: "Use B." });
+
+    await call("cancel_work_item", { id });
+    await call("uncancel_work_item", { id });
+
+    expect(createSqliteInputRequestRepository(db).findOpen(id)).toMatchObject({
+      note: null,
+      answeredAt: null,
+    });
+  });
+
   test("completes a stop without a change", async () => {
     const id = await addWaiting();
     const { input } = await waiting(id);

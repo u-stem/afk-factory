@@ -4150,6 +4150,18 @@ describe("the stops that wait for input", () => {
       ]).toEqual([null, "Use the second."]);
     });
 
+    test("drops a note that came over MCP with unanswer", () => {
+      const { repository, inputs } = parked();
+      inputs.answer("input-1", "Use the second.", CHANGED_AT, "mcp");
+
+      repository.finish("item-a", "awaiting_input", "canceled", {
+        ...change(),
+        inputRequests: "unanswer",
+      });
+
+      expect(inputs.findOpen("item-a")?.note).toBeNull();
+    });
+
     test("forgets who answered with unanswer", () => {
       const { repository, inputs } = answered();
 

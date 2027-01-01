@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  sql,
 } from "drizzle-orm";
 import { z } from "zod";
 
@@ -138,6 +139,18 @@ const WAITING = and(
 function countOf(rows: readonly { readonly n: number }[]): number {
   return rows.reduce((total, row) => total + row.n, 0);
 }
+
+/**
+ * 答えを外すときに書く値。MCP の入口から渡した補足は、一緒に消す。
+ *
+ * 補足を残すのは、戻した後の欄に、初めの値として出すためである。
+ * エージェントの補足が残ると、人がそのまま「続ける」を押したときに、人の補足として届くので、残すのは、画面とデバイスと CLI の補足だけにする。
+ */
+export const UNANSWERED = {
+  answeredAt: null,
+  answeredEntry: null,
+  note: sql`CASE WHEN ${eq(inputRequests.answeredEntry, "mcp")} THEN NULL ELSE ${inputRequests.note} END`,
+};
 
 /**
  * SQLite に保存する `InputRequestRepository` を作る。
@@ -280,9 +293,9 @@ export function createSqliteInputRequestRepository(
             .where(closedOf("awaiting_input"))
             .run();
           // 閉じている間に中止されていれば、答えを外す。中止は、止まりが閉じていて、答えを外せなかったため。
-          // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。補足は残す。
+          // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。人の補足は残す(`UNANSWERED`)。
           tx.update(inputRequests)
-            .set({ closedAt: null, answeredAt: null, answeredEntry: null })
+            .set({ closedAt: null, ...UNANSWERED })
             .where(closedOf("canceled"))
             .run();
         },

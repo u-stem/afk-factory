@@ -113,7 +113,10 @@ import {
   recordAuditSightings,
   settleProposalsOfItems,
 } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
-import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import {
+  stringifyFacts,
+  UNANSWERED,
+} from "@/server/infrastructure/db/sqlite-input-request-repository";
 import {
   hasOpenRevision,
   insertMockupRevision,
@@ -400,7 +403,7 @@ export function recordStatusChange(
     tx.update(inputRequests)
       .set(
         change.inputRequests === "unanswer"
-          ? { answeredAt: null, answeredEntry: null }
+          ? UNANSWERED
           : { closedAt: change.at },
       )
       .where(

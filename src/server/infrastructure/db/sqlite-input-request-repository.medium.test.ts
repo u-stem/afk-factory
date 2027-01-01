@@ -668,6 +668,22 @@ describe("createSqliteInputRequestRepository", () => {
       expect(repository.findOpen("item-a")?.note).toBe("Use the second.");
     });
 
+    test("drops a note that came over MCP when the item was canceled while it was closed", () => {
+      insert("input-1", {
+        answeredAt: ANSWERED_AT,
+        answeredEntry: "mcp",
+        note: "Use the second.",
+      });
+      setStatus("item-a", "awaiting_input");
+      const repository = createSqliteInputRequestRepository(db);
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "canceled");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")?.note).toBeNull();
+    });
+
     test("does not open the stop when the item left both waiting and canceled", () => {
       const repository = waiting();
       repository.close("input-1", DELETED_AT);
