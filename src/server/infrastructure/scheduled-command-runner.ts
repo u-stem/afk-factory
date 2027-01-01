@@ -6,7 +6,10 @@ import type { ConfinedCommands } from "@/server/infrastructure/confinement/confi
 import type { GhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import {
+  COMMAND_OUTPUT_SIDE_BYTES,
+  runCommandResult,
+} from "@/server/infrastructure/process/spawn-command";
 
 /**
  * `sh -c` でコマンドを流す `ScheduledCommandRunner` を作る。
@@ -42,6 +45,7 @@ export function createScheduledCommandRunner(options: {
           cwd,
           env,
           timeoutMs,
+          keptSideBytes: COMMAND_OUTPUT_SIDE_BYTES,
           registry: options.registry,
           signal,
         });

@@ -6,6 +6,7 @@ import type { ConfinedCommands } from "@/server/infrastructure/confinement/confi
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
+  COMMAND_OUTPUT_SIDE_BYTES,
   type CommandResult,
   runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
@@ -48,7 +49,14 @@ export function createShellCommandRunner(options: {
     limits: Limits & { readonly stdin?: string },
   ): Promise<CommandResult> {
     const { registry } = options;
-    return runCommandResult(argv, { cwd, env, registry, ...limits });
+    const keptSideBytes = COMMAND_OUTPUT_SIDE_BYTES;
+    return runCommandResult(argv, {
+      cwd,
+      env,
+      registry,
+      keptSideBytes,
+      ...limits,
+    });
   }
 
   async function runInSandbox(

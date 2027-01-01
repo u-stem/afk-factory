@@ -435,3 +435,59 @@ describe("runCommandResult with a cap on the standard output", () => {
     ]);
   });
 });
+
+describe("runCommandResult that keeps only the ends of the outputs", () => {
+  function runKeeping(command: string, keptSideBytes: number) {
+    return runCommandResult(["/bin/sh", "-c", command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      keptSideBytes,
+    });
+  }
+
+  test("returns the whole output that fits in the two sides", async () => {
+    expect(await runKeeping("printf abcdef", 3)).toEqual({
+      exitCode: 0,
+      stdout: "abcdef",
+      stderr: "",
+    });
+  });
+
+  test("drops the middle of a longer standard output", async () => {
+    expect(await runKeeping("printf abcdefg", 3)).toEqual({
+      exitCode: 0,
+      stdout: "abc\nefg",
+      stderr: "",
+    });
+  });
+
+  test("drops the middle of a longer standard error", async () => {
+    expect(await runKeeping("printf abcdefg >&2", 3)).toEqual({
+      exitCode: 0,
+      stdout: "",
+      stderr: "abc\nefg",
+    });
+  });
+
+  test("does not hold the part that it drops in memory", async () => {
+    const before = process.memoryUsage().rss;
+
+    await runKeeping("yes 0123456789 | head -c 400000000", 1024);
+
+    // 全部を持つと、出力の大きさ(400 MB)より多く増える。
+    const grownMb = (process.memoryUsage().rss - before) / 1_000_000;
+    expect(grownMb).toBeLessThan(200);
+  });
+
+  test("keeps the ends of an output that comes in many pieces", async () => {
+    const command =
+      "printf start; for i in 1 2 3 4 5; do printf '....'; sleep 0.01; done; printf end";
+
+    expect(await runKeeping(command, 5)).toEqual({
+      exitCode: 0,
+      stdout: "start\n..end",
+      stderr: "",
+    });
+  });
+});
