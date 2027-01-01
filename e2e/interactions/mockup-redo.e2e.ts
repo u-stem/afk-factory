@@ -496,7 +496,7 @@ test("a failed revision keeps the mockup and the approval, and tells the note an
 
   await expect(
     page.getByText(
-      /^モックアップを直せませんでした（.+）。前のモックアップのまま承認できます。$/,
+      /^モックアップを直せませんでした（.+）。前のモックアップのままです。$/,
     ),
   ).toBeVisible();
   await expect(
@@ -504,9 +504,10 @@ test("a failed revision keeps the mockup and the approval, and tells the note an
       .frameLocator('iframe[title="画面のモックアップ"]')
       .getByRole("heading", { name: "変更の後（広い幅）" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "この設計で進める" }),
-  ).toBeVisible();
+  const approve = page.getByRole("button", { name: "この設計で進める" });
+  await expect(approve).toBeVisible();
+  // 承認を止めている間も、ボタンは見えている。
+  await expect(approve).not.toHaveAttribute("aria-disabled");
   const revisions = page.getByRole("list", { name: "モックアップの直し" });
   await expect(revisions).toContainText("名前の欄に、消すボタンを付ける。");
   await expect(revisions).toContainText("理由: ");

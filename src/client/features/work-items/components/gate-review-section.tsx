@@ -2,6 +2,7 @@ import { m, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
+import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   DecisionActions,
@@ -15,7 +16,10 @@ import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-app
 import { useQuestionAnswers } from "@/client/features/work-items/hooks/use-question-answers";
 import {
   approvalEffectOf,
+  type MockupDisplay,
   mockupRedoTargetOf,
+  type MockupState,
+  mockupStateOf,
 } from "@/client/features/work-items/lib/gate-review";
 import {
   answersOutsideDesign,
@@ -28,6 +32,7 @@ import {
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { MOCKUP_HOLD_TEXTS } from "@/shared/design-mockup-text";
 import {
   approveLabelOf,
   COMBINED_GATE_TEXTS,
@@ -165,20 +170,41 @@ function RedoActions({
   );
 }
 
+// 見本が枠に出ていないので、承認できない理由。出た後も、行の場所と読み上げの領域を残す。
+// 場所を残すのは、承認のボタンの位置を動かさないため。領域を残すのは、途中で入った文が読み上げられるようにするため。
+function MockupHold({ id, state }: { id: string; state: MockupState }) {
+  return (
+    <div className="mb-3 grid text-sm text-pretty text-muted-foreground *:[grid-area:1/1]">
+      <p aria-hidden="true" className="invisible">
+        <Phrases text={MOCKUP_HOLD_TEXTS.loading} />
+      </p>
+      <p role="status" id={id}>
+        {state !== "shown" && <Phrases text={MOCKUP_HOLD_TEXTS[state]} />}
+      </p>
+    </div>
+  );
+}
+
 // 節の最後の、押す前に読む文と、承認と、文書とモックアップを直させる操作。
 // 今の設計ではできない答え(`beyond`)を選んだら、人が次にすることは、やり直しになるので、塗りのボタンを替える。
+// 見本を待つ確認(`mockupState` がある)では、見本が枠に出るまで、承認だけを止める。押したことは覚えない。
+// 見ていない見本を承認させないため。フォーカスを失わないよう、`disabled` は使わない。
 function GateDecision({
   gate,
   approval,
   beyond,
   effect,
+  mockupState,
   ...redo
 }: Omit<Parameters<typeof RedoActions>[0], "approving" | "leads"> & {
   approval: ReturnType<typeof useGateApproval>;
   beyond: string | undefined;
   effect: string | undefined;
+  mockupState: MockupState | undefined;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const holdId = useId();
+  const held = mockupState !== undefined && mockupState !== "shown";
   const redoLeads = beyond !== undefined && gate.content.redoable;
   return (
     <DecisionBar>
@@ -192,17 +218,28 @@ function GateDecision({
           {effect}
         </p>
       )}
+      {mockupState !== undefined && (
+        <MockupHold id={holdId} state={mockupState} />
+      )}
       <DecisionActions>
         <Button
           asChild
           variant={redoLeads ? "outline" : "default"}
-          className={cn("relative", MOTION_BUTTON_TRANSITION)}
+          className={cn(
+            "relative aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+            redoLeads
+              ? "aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
+              : "aria-disabled:hover:bg-primary",
+            MOTION_BUTTON_TRANSITION,
+          )}
         >
           <m.button
             type="button"
-            onClick={approval.approve}
+            onClick={held ? undefined : approval.approve}
+            aria-disabled={held || undefined}
+            aria-describedby={held ? holdId : undefined}
             aria-busy={approval.approving || undefined}
-            {...tapMotion(reduceMotion)}
+            {...tapMotion(reduceMotion || held)}
           >
             <PendingLabel pending={approval.pending} pendingText="承認中">
               {approveLabelOf(gate)}
@@ -235,6 +272,7 @@ function GateDecision({
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。上の、今の設計ではできない答えを選んだときだけ、逆にする。
  * 画面のモックアップがある設計の確認には、設計の文を変えずに見本だけを直させる「モックアップを直す」を添える(`MockupRedoDialog`)。
  * このボタンは、頼めないとき(`mockupRedoTargetOf` が undefined)は、出さない。
+ * 描けた見本がある設計の確認では、今の版の見本が枠に出るまで承認できない(`mockupStateOf`)。やり直しの操作は、その間も使える。
  * 直しを終えて戻ったときに、見本が替わっていなければ、見本の枠の下に、その理由を出す(`mockupRevisionNoticeOf`)。
  * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
@@ -278,6 +316,7 @@ export function GateReviewSection({
     questions,
   });
   const disclosure = useDesignDisclosure();
+  const [display, setDisplay] = useState<MockupDisplay>();
   const overviewed = isOverviewed(gate);
   const titled = requirements === undefined && !overviewed;
   const headed = requirements !== undefined && !overviewed;
@@ -346,6 +385,7 @@ export function GateReviewSection({
                 gate.run.mockupRevisions,
                 gate.content.redoable,
               )}
+              onDisplay={setDisplay}
             />
           }
           acceptanceCriteria={acceptanceCriteria}
@@ -355,6 +395,7 @@ export function GateReviewSection({
       <GateDecision
         gate={gate}
         approval={approval}
+        mockupState={mockupStateOf(gate, display)}
         beyond={choiceBeyondDesign(questions, choices)}
         effect={approvalEffectOf(gate, requirements, judgedHardToUndo, {
           questions,

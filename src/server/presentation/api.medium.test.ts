@@ -6699,7 +6699,7 @@ describe("assembled mockup redo API", () => {
       expect(shown.notice).toMatch(
         revision.outcome === "declined"
           ? /^設計の文と食い違うため、直しませんでした。/
-          : /^モックアップを直せませんでした（.+）。前のモックアップのまま承認できます。$/,
+          : /^モックアップを直せませんでした（.+）。前のモックアップのままです。$/,
       );
       expect(await read()).toEqual({ html: "<p>Hi</p>" });
     },

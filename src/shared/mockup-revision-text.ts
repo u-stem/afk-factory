@@ -230,6 +230,7 @@ export type MockupRevisionNotice = {
 /**
  * 直しが見本を替えずに門へ戻ったときに、見本の枠の下に出す知らせ。
  *
+ * 承認できるかは言わない。見本が枠に出るまで承認できず、承認のボタンのそばの文(`MOCKUP_HOLD_TEXTS`)と食い違うため。
  * 知らせるのは、最後の直しだけである。前の直しの失敗は、その後に直せていれば、今の見本に関わらない。
  *
  * @param revisions 設計の確認を待つ実行の直し。古い順。
@@ -256,7 +257,7 @@ export function mockupRevisionNoticeOf(
     };
   }
   return {
-    text: `モックアップを直せませんでした（${reason}）。前のモックアップのまま承認できます。`,
+    text: `モックアップを直せませんでした（${reason}）。前のモックアップのままです。`,
     detail: undefined,
     limitPlace: mockupRevisionLimitPlaceText(last),
   };
