@@ -460,7 +460,9 @@ describe("criteriaOfDesign", () => {
     expect(
       criteriaOfDesign(
         [
-          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-3", {
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           written("run-2", {
             continuesInputRequest: { id: "stop-1", note: "Go on" },
           }),
@@ -476,7 +478,9 @@ describe("criteriaOfDesign", () => {
       criteriaOfDesign(
         [
           written("run-1", { requirements: requirements("first") }),
-          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-3", {
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           written("run-2", { requirements: requirements("second") }),
         ],
         "run-3",
@@ -497,7 +501,9 @@ describe("criteriaOfDesign", () => {
   });
 
   test("finds nothing when no run is left to go back to, or the run is unknown", () => {
-    const runs = [written("run-1", { designRedo: { note: "Smaller" } })];
+    const runs = [
+      written("run-1", { designRedo: { note: "Smaller", entry: "screen" } }),
+    ];
 
     expect([
       criteriaOfDesign(runs, "run-1"),

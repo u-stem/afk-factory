@@ -388,20 +388,27 @@ describe("continuationNoteOf", () => {
 describe("redoNoteOf", () => {
   test("gives the note the person added to redo the requirements", () => {
     expect(
-      redoNoteOf({ requirementsRedo: { note: "Include the empty state" } }),
+      redoNoteOf({
+        requirementsRedo: { note: "Include the empty state", entry: "screen" },
+      }),
     ).toBe("Include the empty state");
   });
 
   test("gives the note the person added to redo the design", () => {
-    expect(redoNoteOf({ designRedo: { note: "Keep the API as it is" } })).toBe(
-      "Keep the API as it is",
-    );
+    expect(
+      redoNoteOf({
+        designRedo: { note: "Keep the API as it is", entry: "screen" },
+      }),
+    ).toBe("Keep the API as it is");
   });
 
   test.each([
     ["a run that does not redo a design", { designRedo: null }],
     ["a run without that field", {}],
-    ["a redo with a blank note", { designRedo: { note: " \n" } }],
+    [
+      "a redo with a blank note",
+      { designRedo: { note: " \n", entry: "screen" as const } },
+    ],
   ])("gives nothing for %s", (_case, run) => {
     expect(redoNoteOf(run)).toBeUndefined();
   });
@@ -417,7 +424,7 @@ describe("isAttemptExpandable for a redo of a design", () => {
           prePrReviews: [],
           requirements: null,
           design: null,
-          designRedo: { note: "Keep the API as it is" },
+          designRedo: { note: "Keep the API as it is", entry: "screen" },
         },
         "feature",
       ),
@@ -1052,7 +1059,10 @@ describe("isAttemptExpandable for requirements", () => {
           prePrReviews: [],
           requirements: null,
           design: null,
-          requirementsRedo: { note: "Include the empty state" },
+          requirementsRedo: {
+            note: "Include the empty state",
+            entry: "screen",
+          },
         },
         "feature",
       ),

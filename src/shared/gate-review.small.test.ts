@@ -146,7 +146,11 @@ describe("unapprovedRequirementsOf", () => {
 
   test("gives the requirements of an earlier run to a redo of the design", () => {
     const runs = [
-      waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+      waiting({
+        id: "run-2",
+        attempt: 2,
+        designRedo: { note: "Smaller", entry: "screen" },
+      }),
       waiting({ requirements: REQUIREMENTS, result: "canceled" }),
     ];
 

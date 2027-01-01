@@ -48,6 +48,19 @@ export const MOCKUP_REDO_TEXTS = {
     "実行の残りの金額か時間が足りず、モックアップを直せません。この設計で進めるか、1回の実行の上限（プロダクトが上書きしていれば、プロダクトの設定の上限）を上げてください。",
 } as const;
 
+/**
+ * 直しの番号の文。MCP から頼んだ直しは、利用者が判断を任せたエージェントの注文なので、そのことも言う。画面と `afktory show` が、同じ文を使う。
+ *
+ * @param revision 直しの番号と、頼んだ入口。
+ * @returns 番号の文(`1件目`、MCP からなら `1件目（MCP から）`)。
+ */
+export function mockupRevisionNumberText({
+  number,
+  entry,
+}: Pick<MockupRevisionView, "number" | "entry">): string {
+  return entry === "mcp" ? `${number}件目（MCP から）` : `${number}件目`;
+}
+
 const RESULT_TEXTS = {
   drawn: "直しました",
   declined: "直しませんでした",

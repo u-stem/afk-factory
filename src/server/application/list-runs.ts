@@ -205,7 +205,7 @@ export type ListedRun = Run & {
   /** 要件の段階の要件。要件の段階を通らない実行と、要件を記録していない実行は null。 */
   readonly requirements: RunRequirements | null;
   /** 要件のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
-  readonly requirementsRedo: { readonly note: string } | null;
+  readonly requirementsRedo: Pick<GateRedo, "note" | "entry"> | null;
   /** 人が要件のやり直しを頼んで、終えた実行か。 */
   readonly requirementsRedone: boolean;
   /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(設定の `gateRedoLimit`)に達していれば false。 */
@@ -221,7 +221,7 @@ export type ListedRun = Run & {
   /** 設計の反証の記録。設計を記録していない実行と、反証より前に設計を書いた実行は null。 */
   readonly designRefutation: FinishedDesignRefutation | null;
   /** 設計のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
-  readonly designRedo: { readonly note: string } | null;
+  readonly designRedo: Pick<GateRedo, "note" | "entry"> | null;
   /** 人が設計のやり直しを頼んで、終えた実行か。 */
   readonly designRedone: boolean;
   /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(設定の `gateRedoLimit`)に達していれば false。 */
@@ -365,7 +365,7 @@ function gateViewOf<D>(
   const redo = redos.get(run.id);
   return {
     document: valueOf(documents, run.id),
-    redo: redo === undefined ? null : { note: redo.note },
+    redo: redo === undefined ? null : { note: redo.note, entry: redo.entry },
     redone: redoneRunIds.has(run.id),
   };
 }

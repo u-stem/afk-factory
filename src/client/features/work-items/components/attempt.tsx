@@ -64,8 +64,8 @@ import {
 } from "@/client/features/work-items/lib/run-stages";
 import {
   GATE_DOCUMENT_TEXTS,
-  GATE_REDO_NOTE_LABEL,
   type GateDocument,
+  redoNoteLabel,
 } from "@/shared/gate-document-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import { resolvesConflictLines } from "@/shared/pull-request-conflict-text";
@@ -111,7 +111,7 @@ function restartsFromBeginning(run: Run): boolean {
   );
 }
 
-// 人が、この回に渡したもの。修正の依頼の内容、入力を受けて続けた回の補足、要件か設計をやり直した回の注文。
+// この回に渡したもの。修正の依頼の内容、入力を受けて続けた回の補足、要件か設計をやり直した回の注文。注文は、判断を任せたエージェントが MCP から送ったものもある。
 function AttemptInput({ run }: { run: Run }) {
   const continuationNote = continuationNoteOf(run);
   const redoNote = redoNoteOf(run);
@@ -135,7 +135,12 @@ function AttemptInput({ run }: { run: Run }) {
       )}
       {redoNote !== undefined && (
         <div className="pt-3">
-          <HumanNote heading={GATE_REDO_NOTE_LABEL} note={redoNote} />
+          <HumanNote
+            heading={redoNoteLabel(
+              (run.requirementsRedo ?? run.designRedo)?.entry,
+            )}
+            note={redoNote}
+          />
         </div>
       )}
     </>

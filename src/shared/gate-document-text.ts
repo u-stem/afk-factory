@@ -169,6 +169,20 @@ export const GATE_WARNING_TEXTS = {
  */
 export const GATE_REDO_NOTE_LABEL = "直してほしい点";
 
+/**
+ * やり直しの注文の見出し。MCP から送った注文は、利用者が判断を任せたエージェントの文なので、そのことも言う。画面と `afktory show` が、同じ文を使う。
+ *
+ * @param entry 注文を送った入口。欄を持たない古いサーバーの応答では undefined である。
+ * @returns 見出し。
+ */
+export function redoNoteLabel(
+  entry: DesignView["approvedEntry"] | undefined,
+): string {
+  return entry === "mcp"
+    ? `${GATE_REDO_NOTE_LABEL}（MCP から）`
+    : GATE_REDO_NOTE_LABEL;
+}
+
 /** 画面で選んだ答えを一緒に伝えるときの、答えの並びの見出しと、書かなくてもよくなる注文の欄の名前。 */
 export const GATE_REDO_ANSWERS_LABEL = "一緒に伝える答え";
 export const GATE_REDO_OPTIONAL_NOTE_LABEL = `${GATE_REDO_NOTE_LABEL}（任意）`;

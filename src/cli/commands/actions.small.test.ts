@@ -255,7 +255,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
               result: "paused",
               pauseReason: "design_review",
               design: DESIGN_SAMPLE,
-              designRedo: { note: "Smaller" },
+              designRedo: { note: "Smaller", entry: "screen" },
               resumeRequested: false,
             }),
             run({

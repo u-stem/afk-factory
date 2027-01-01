@@ -150,7 +150,10 @@ test.each<[string, readonly Seed[]]>([
               approvedEntry: null,
               redoable: false,
             },
-      designRedo: kind === "design_redo" ? { note: "Smaller" } : null,
+      designRedo:
+        kind === "design_redo"
+          ? { note: "Smaller", entry: "screen" as const }
+          : null,
       continuesInputRequest:
         kind === "continuation" ? { id: "stop-1", note: "Go on" } : null,
     };

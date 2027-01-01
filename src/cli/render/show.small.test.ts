@@ -571,7 +571,7 @@ describe("renderDetail", () => {
 
     test("prints the note of a redo before the requirements, outside a terminal too", () => {
       const lines = requirementsOf(REQUIREMENTS, false, {
-        requirementsRedo: { note: "Include the empty state." },
+        requirementsRedo: { note: "Include the empty state.", entry: "screen" },
       });
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
@@ -584,9 +584,17 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("says that a note of a redo came over MCP", () => {
+      const lines = requirementsOf(null, true, {
+        requirementsRedo: { note: "Include the empty state.", entry: "mcp" },
+      });
+
+      expect(lines).toContain("  直してほしい点（MCP から）");
+    });
+
     test("prints the note of a redo whose requirements are not written yet", () => {
       const lines = requirementsOf(null, true, {
-        requirementsRedo: { note: "Include the empty state." },
+        requirementsRedo: { note: "Include the empty state.", entry: "screen" },
       });
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
@@ -788,7 +796,11 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-04T00:45:00.000Z",
         finishedAt: "2026-12-04T00:50:00.000Z",
       } as const;
-      const linesOf = (showReview: boolean, result: Run["result"] = "paused") =>
+      const linesOf = (
+        showReview: boolean,
+        result: Run["result"] = "paused",
+        entry: "mcp" | null = null,
+      ) =>
         renderDetail(
           toSafe(detail({ kind: "feature", number: 12 })),
           toSafe([
@@ -799,7 +811,7 @@ describe("renderDetail", () => {
                 mockup: { outcome: "drawn", reason: null, assumptions: [] },
               },
               mockupRevisions: [
-                { ...REVISION, places: [...REVISION.places] },
+                { ...REVISION, entry, places: [...REVISION.places] },
                 {
                   ...REVISION,
                   number: 2,
@@ -844,6 +856,12 @@ describe("renderDetail", () => {
           "",
           expect.any(String),
         ]);
+      });
+
+      test("say that a request came over MCP", () => {
+        expect(linesOf(true, "paused", "mcp")).toContain(
+          "  1件目（MCP から） · 直しませんでした · $0.82 · 1分48秒",
+        );
       });
 
       test.each<[Run["result"], string]>([
@@ -1171,7 +1189,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: { ...DESIGN, files: [], openQuestions: [] },
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1196,7 +1214,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: DESIGN,
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1224,7 +1242,7 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             design: null,
-            designRedo: { note: "Keep the API as it is." },
+            designRedo: { note: "Keep the API as it is.", entry: "screen" },
           }),
         ]),
         toSafe([]),
@@ -1248,7 +1266,10 @@ describe("renderDetail", () => {
           run({
             attempt: 2,
             requirements: null,
-            requirementsRedo: { note: "Keep the API as it is." },
+            requirementsRedo: {
+              note: "Keep the API as it is.",
+              entry: "screen",
+            },
           }),
         ]),
         toSafe([]),
@@ -2955,7 +2976,11 @@ describe("renderDetail", () => {
     test("tells it for a redo of the design, whose requirements are in the earlier run", () => {
       expect(
         hintOf([
-          waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+          waiting({
+            id: "run-2",
+            attempt: 2,
+            designRedo: { note: "Smaller", entry: "screen" },
+          }),
           run({
             id: "run-1",
             attempt: 1,

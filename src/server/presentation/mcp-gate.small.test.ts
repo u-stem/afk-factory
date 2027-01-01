@@ -215,7 +215,7 @@ describe("get_waiting_document", () => {
       id: "run-2",
       attempt: 2,
       requirements: null,
-      designRedo: { note: "Smaller" },
+      designRedo: { note: "Smaller", entry: "screen" },
     });
 
     const result = await resultOf(
@@ -229,7 +229,7 @@ describe("get_waiting_document", () => {
   test("gives no requirements for a design that has none in its flow", async () => {
     const orphan = designGateRun({
       requirements: null,
-      designRedo: { note: "Smaller" },
+      designRedo: { note: "Smaller", entry: "screen" },
     });
 
     const result = await resultOf(waitingAt(orphan), "get_waiting_document");

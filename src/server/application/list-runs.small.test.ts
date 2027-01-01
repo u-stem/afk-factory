@@ -492,7 +492,7 @@ describe("createListRuns and the requirements", () => {
 
   test("adds the note of the person to the run that redoes the requirements", () => {
     expect(listed()?.map((run) => run.requirementsRedo)).toEqual([
-      { note: "Include the empty state" },
+      { note: "Include the empty state", entry: null },
       null,
     ]);
   });
@@ -2071,7 +2071,7 @@ describe("createListRuns and the redo of the design", () => {
 
   test("adds the note of the person to the run that redoes the design", () => {
     expect(listed()?.map((run) => run.designRedo)).toEqual([
-      { note: "Keep the API" },
+      { note: "Keep the API", entry: null },
       null,
     ]);
   });

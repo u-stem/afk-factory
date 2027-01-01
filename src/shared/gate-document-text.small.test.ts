@@ -24,6 +24,7 @@ import {
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
+  redoNoteLabel,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   splitBlockedByText,
@@ -445,6 +446,19 @@ describe("notApplicableSectionsText", () => {
       DESIGN_SECTION_KINDS.map((kind) => [kind, DESIGN_SECTIONS[kind].title]),
     );
   });
+});
+
+describe("redoNoteLabel", () => {
+  test("says that a note came over MCP", () => {
+    expect(redoNoteLabel("mcp")).toBe("直してほしい点（MCP から）");
+  });
+
+  test.each([["screen"], ["phone"], [null], [undefined]] as const)(
+    "says only what the note is for the entry %p",
+    (entry) => {
+      expect(redoNoteLabel(entry)).toBe("直してほしい点");
+    },
+  );
 });
 
 describe("approvedTextOf", () => {
