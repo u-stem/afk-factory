@@ -37,6 +37,7 @@ const INVISIBLE =
 const ASCII_RUN = /[\x21-\x7E]+/g;
 
 // 並びの両端から外して、そのまま(バックスラッシュで消して)置く、文の区切りの記号。
+// 括弧と引用符は、対ごと外れるときか、対がないときだけ外す(`asciiPiece`)。`c.json(undefined)` の `)` だけを外すと、対がコードの範囲の端で割れるため。
 // 外した残りが英数字だけの語なら、語は通す。始めには、閉じていない括弧と引用符だけを外す。`.gitignore` の `.` は、語の一部だからである。
 // 終わりには `:` も外すが、始めには外さない。`:smile:` を、絵文字として読ませないため。
 const LEADING_PUNCTUATION = new Set(["(", '"', "'"]);
@@ -72,24 +73,111 @@ function escapeText(text: string): string {
   return text.replaceAll(ASCII_PUNCTUATION, "\\$&");
 }
 
-// ASCII の並び1つを、置く文にする。線形である(両端から数えるだけで、正規表現を重ねない)。
+// 対にする記号。引用符は、開きと閉じが同じ文字である。
+const PAIRED_MARK = /["'()]/g;
+const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
+
+// 並びの中の、括弧と引用符の対を求める。位置から、相手の位置を引く。対は、交わらない。
+// 英数字に挟まれた `'` は、`don't` のような語の一部とみて、数えない。
+// 開きの記号の数を持って、対のない閉じで積み重ねを探さないので、線形である。
+function pairedMarks(run: string): ReadonlyMap<number, number> {
+  const partners = new Map<number, number>();
+  const opened: { readonly mark: string; readonly at: number }[] = [];
+  const counts = new Map<string, number>();
+  const count = (mark: string, by: number): void => {
+    counts.set(mark, (counts.get(mark) ?? 0) + by);
+  };
+  for (const { 0: mark, index: at } of run.matchAll(PAIRED_MARK)) {
+    if (isApostrophe(run, at)) continue;
+    const opener = mark === ")" ? "(" : mark;
+    if (mark === "(" || (counts.get(opener) ?? 0) === 0) {
+      if (mark === ")") continue;
+      opened.push({ mark, at });
+      count(mark, 1);
+      continue;
+    }
+    // 間にある、閉じていない記号は、対のないものとして捨てる。
+    let last = opened.pop();
+    while (last !== undefined) {
+      count(last.mark, -1);
+      if (last.mark === opener) {
+        partners.set(last.at, at).set(at, last.at);
+        break;
+      }
+      last = opened.pop();
+    }
+  }
+  return partners;
+}
+
+function isApostrophe(run: string, at: number): boolean {
+  return (
+    run.charAt(at) === "'" &&
+    LETTER_OR_DIGIT.test(run.charAt(at - 1)) &&
+    LETTER_OR_DIGIT.test(run.charAt(at + 1))
+  );
+}
+
+// ASCII の並び1つを、置く文にする。線形である。
+// 対のない括弧と引用符で並びを分け、その記号は、コードの範囲の外に置く。
+// `path(3.0 から 4.1)` のように、対が並びをまたぐとき、片方だけがコードの範囲に入らないようにするため。
+// 対の中にある、対のない記号では、分けない。分けると、外側の対が割れる。
 function asciiRun(run: string): string {
-  let start = 0;
-  let end = run.length;
-  while (start < end && LEADING_PUNCTUATION.has(run.charAt(start))) start += 1;
-  while (end > start && TRAILING_PUNCTUATION.has(run.charAt(end - 1))) end -= 1;
+  const partners = pairedMarks(run);
+  const parts: string[] = [];
+  let from = 0;
+  let pairEnd = -1;
+  for (const { 0: mark, index: at } of run.matchAll(PAIRED_MARK)) {
+    const partner = partners.get(at);
+    if (partner !== undefined) {
+      pairEnd = Math.max(pairEnd, partner);
+    } else if (at > pairEnd && !isApostrophe(run, at)) {
+      parts.push(asciiPiece(run, from, at, partners), escapeText(mark));
+      from = at + 1;
+    }
+  }
+  parts.push(asciiPiece(run, from, run.length, partners));
+  return parts.join("");
+}
+
+// 並びの `from` から `to` の前までを、置く文にする。両端から数えるだけで、正規表現を重ねない。
+function asciiPiece(
+  run: string,
+  from: number,
+  to: number,
+  partners: ReadonlyMap<number, number>,
+): string {
+  let tail = to;
+  while (tail > from && TRAILING_PUNCTUATION.has(run.charAt(tail - 1))) {
+    tail -= 1;
+  }
+  let start = from;
+  // 始めの記号は、相手も終わりの記号として外れるときだけ外す。
+  while (
+    start < to &&
+    LEADING_PUNCTUATION.has(run.charAt(start)) &&
+    (partners.get(start) ?? to) >= tail
+  ) {
+    start += 1;
+  }
+  let end = to;
+  // 終わりの記号は、相手が残る所にあれば、外さない。
+  while (end > Math.max(start, tail) && (partners.get(end - 1) ?? -1) < start) {
+    end -= 1;
+  }
   const core = run.slice(start, end);
-  if (!/[A-Za-z0-9]/.test(core)) {
+  if (!LETTER_OR_DIGIT.test(core)) {
     // 記号だけの並び。バックスラッシュで消して置く。
     // ただし、`[` と `]` は、項目の頭の `[ ]` が、`\[ \]` と書いてもタスクの箱になる。
     // `$` は、コードの範囲を挟んだ `$`x`$` が、`\$` と書いても数式になる。この2つは、コードの範囲に入れる。
-    return /[[\]$]/.test(core) ? codeSpan(run) : escapeText(run);
+    const whole = run.slice(from, to);
+    return /[[\]$]/.test(core) ? codeSpan(whole) : escapeText(whole);
   }
   const plain =
     PLAIN_WORD.test(core) &&
     !HEX_LIKE.test(core) &&
     !SPECIAL_WORDS.has(core.toLowerCase());
-  return `${escapeText(run.slice(0, start))}${plain ? core : codeSpan(core)}${escapeText(run.slice(end))}`;
+  return `${escapeText(run.slice(from, start))}${plain ? core : codeSpan(core)}${escapeText(run.slice(end, to))}`;
 }
 
 type Piece = { readonly kind: "code" | "text"; readonly text: string };
@@ -159,7 +247,9 @@ function plainText(text: string): string[] {
  *
  * 通すのは、ASCII の英数字だけの語と、ASCII 以外の文字と、エージェント自身のバッククォートのコードの範囲だけである。
  * それ以外の ASCII の並び(ファイル名、パス、URL、通知、参照、記号を含む語)は、並びごとコードの範囲に入れる。
- * 文の区切りの記号(語の終わりの `.` `,` `)` など)は、バックスラッシュで消して置く。描画では、バックスラッシュは見えない。
+ * 文の区切りの記号(語の終わりの `.` `,` など)は、バックスラッシュで消して置く。描画では、バックスラッシュは見えない。
+ * 並びの中で対になる丸括弧は、両方をコードの範囲に入れるか、両方を外に置く。並びの中で対にならない丸括弧は、外に置く。引用符も、同じに対にする。
+ * 引用符と丸括弧が交わるときだけは、丸括弧の片方がコードの範囲に残ることがある。
  * 制御文字と、見えない文字(`INVISIBLE`)は取り除き、空白と改行は1つの空白にする。
  * 閉じた1行を返すので、どの位置に置いても、前後の行を巻き込まない。入力の長さに比例する時間で終わる。
  *
