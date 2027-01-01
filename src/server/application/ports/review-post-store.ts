@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type { ReviewPostTarget } from "@/server/domain/post-transition";
 import type {
@@ -64,7 +65,7 @@ export type PostableReview = {
  * `replyStreak` は、この実行までに続いている、返信を受けて自動で始めた再レビューの数(`replyStreak`)。この実行が `reply` でなければ 0。
  * `lineComments` は、投稿が GitHub に書いた行のコメントの数。返信が再レビューを始めるのは、行のコメントの下だけなので、画面が、自動の再レビューの回数を言うかを決めるのに使う。
  * 行のコメントの ID を読み戻し終えるまで(`commentsRead` が偽の間)と、投稿がない間は、数えられないので null である。
- * `requested` は、人が「GitHub に投稿する」を頼んだ印があるか。
+ * `requested` は、人か、任せたエージェントが、投稿を頼んだ印があるか。`requestedEntry` は、頼んだ入口で、頼んでいないか、記録がないか、知らない値なら null。
  * `unreadFiles` は、PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないもの(`PostableReview.unreadFiles`)。数えられなければ null。
  */
 export type ReviewPostView = {
@@ -77,6 +78,7 @@ export type ReviewPostView = {
   readonly replyStreak: number;
   readonly lineComments: number | null;
   readonly requested: boolean;
+  readonly requestedEntry: DecisionEntry | null;
 };
 
 /** `begin` に渡す、書く対象。 */
@@ -221,7 +223,7 @@ export interface ReviewPostStore {
   findRequestable(workItemId: string): PostableReview | undefined;
 
   /**
-   * 人が「GitHub に投稿する」を頼んだことを書く。見張りが、次の回に書く。
+   * 人か、任せたエージェントが、投稿を頼んだことを書く。見張りが、次の回に書く。
    *
    * 確かめと書き込みは、1つのトランザクションで行う。
    * - 投稿の記録がなければ、頼んだ時刻を書く。すでに頼んであれば、何も書かない(`already`)
@@ -230,10 +232,12 @@ export interface ReviewPostStore {
    *
    * @param reviewId レビューの記録の ID。
    * @param at 今の時刻。
+   * @param entry 頼んだ入口。時刻と一緒に書く。すでに頼んであれば、書き換えない。
    */
   requestPost(
     reviewId: string,
     at: Date,
+    entry: DecisionEntry,
   ): "requested" | "already" | "not_requestable";
 
   /**

@@ -1,6 +1,8 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 import type {
   IssueLeftoverRecord,
+  LeftoverIssueAction,
   LeftoverObservation,
 } from "@/server/domain/issue-leftover";
 
@@ -35,6 +37,12 @@ export type IssueLeftoverTarget = {
   readonly closure: IssueClosureRecord | undefined;
 };
 
+/** マージの後に残った元の Issue について、選んだことと、その入口。 */
+export type LeftoverDecision = {
+  readonly action: LeftoverIssueAction;
+  readonly entry: DecisionEntry | null;
+};
+
 /**
  * マージで完了したタスクの、元の Issue が開いたまま残っていないかの記録の保存先。
  *
@@ -66,10 +74,22 @@ export interface IssueLeftoverStore {
   ): void;
 
   /**
-   * 人が、開いたまま残すと決めたと記録する。以後は、対象に含めない。
+   * 人か、任せたエージェントが、開いたまま残すと決めたと記録する。以後は、対象に含めない。
    *
    * @param issueId Issue の ID。見張りが一度は読んだ Issue だけを渡す。
    * @param at 決めた時刻。
+   * @param entry 決めた入口。
    */
-  keep(issueId: string, at: Date): void;
+  keep(issueId: string, at: Date, entry: DecisionEntry): void;
+
+  /**
+   * タスクの元の Issue について、マージの後に選んだことを返す。
+   *
+   * 残すと決めたときは `keep` である。閉じると選んだ予定(理由が `left_open_after_merge`)が、あきらめられていなければ `close` である。
+   * 残すと決めた記録が、先に立つ。
+   *
+   * @param workItemId タスクの ID。
+   * @returns 選んだことと、その入口。入口を記録していないか、知らない値なら null。何も選んでいなければ undefined。
+   */
+  decisionOf(workItemId: string): LeftoverDecision | undefined;
 }

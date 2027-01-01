@@ -17,6 +17,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import {
   attemptsAfterBegin,
@@ -345,7 +346,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       )[0];
     },
 
-    requestPost(reviewId, at) {
+    requestPost(reviewId, at, entry) {
       return db.transaction(
         (tx) => {
           const asked = tx
@@ -370,7 +371,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .run();
           }
           tx.update(pullRequestReviews)
-            .set({ postRequestedAt: at })
+            .set({ postRequestedAt: at, postRequestedEntry: entry })
             .where(eq(pullRequestReviews.id, reviewId))
             .run();
           return "requested" as const;
@@ -930,6 +931,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           changes: pullRequestReviews.changes,
           diffReadFiles: pullRequestReviews.diffReadFiles,
           requestedAt: pullRequestReviews.postRequestedAt,
+          requestedEntry: pullRequestReviews.postRequestedEntry,
           post: pullRequestReviewPosts,
         })
         .from(pullRequestReviews)
@@ -994,6 +996,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                   .all().length,
           post: row.post === null ? null : toPost(row.post),
           requested: row.requestedAt !== null,
+          requestedEntry: storedDecisionEntry(row.requestedEntry),
           mode,
           reads: {
             started: row.readsStarted,

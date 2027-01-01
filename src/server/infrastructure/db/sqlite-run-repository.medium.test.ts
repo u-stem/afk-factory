@@ -6,6 +6,7 @@ import type {
   NewRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { RUN_PLACE_KINDS } from "@/server/domain/run-place";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -177,6 +178,7 @@ describe("createSqliteRunRepository", () => {
       pushAllowedSha: null,
       pushAllowedAt: null,
       closeReason: null,
+      closeEntry: null,
       humanCommitCount: null,
       originRunId: null,
       pattern: null,
@@ -537,6 +539,7 @@ describe("createSqliteRunRepository", () => {
       pushAllowedSha: null,
       pushAllowedAt: null,
       closeReason: null,
+      closeEntry: null,
       humanCommitCount: null,
       originRunId: null,
       pattern: null,
@@ -632,6 +635,19 @@ describe("createSqliteRunRepository", () => {
       closeReason: run?.closeReason,
       humanCommitCount: run?.humanCommitCount,
     }).toEqual({ closeReason: "too_big", humanCommitCount: 2 });
+  });
+
+  test.each<[string, string, DecisionEntry | null]>([
+    ["the entry that closed the pull request", "mcp", "mcp"],
+    ["an unknown entry as none", "carrier_pigeon", null],
+  ])("reads back %s", (_case, stored, read) => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    db.run(sql`UPDATE runs SET close_entry = ${stored} WHERE id = 'run-1'`);
+
+    expect(repository.findById("run-1")?.closeEntry ?? null).toBe(read);
   });
 
   test("reports that an update changed a run", () => {

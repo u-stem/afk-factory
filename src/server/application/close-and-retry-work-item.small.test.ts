@@ -76,6 +76,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,
@@ -217,7 +218,11 @@ const CLOSE_UNCONFIRMED = {
   unconfirmed: true,
 } as const;
 
-const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+const INPUT = {
+  closeReason: "approach",
+  prNumber: 7,
+  entry: "screen",
+} as const;
 
 describe("createCloseAndRetryWorkItem while the factory holds new work", () => {
   test("refuses with factory_held", async () => {
@@ -335,7 +340,7 @@ describe("createCloseAndRetryWorkItem", () => {
           actor: "human",
           reason: "pr_closed",
           runId: "run-1",
-          run: { closeReason: "approach" },
+          run: { closeReason: "approach", closeEntry: "screen" },
           withdrawRequests: true,
         },
       },
@@ -579,7 +584,10 @@ describe("createCloseAndRetryWorkItem", () => {
       await closeAndRetry("item-1", INPUT);
 
       expect(updates).toEqual([
-        { id: "run-1", changes: { closeReason: "approach" } },
+        {
+          id: "run-1",
+          changes: { closeReason: "approach", closeEntry: "screen" },
+        },
       ]);
     });
 
@@ -610,7 +618,9 @@ describe("createCloseAndRetryWorkItem", () => {
 
       await closeAndRetry("item-1", INPUT);
 
-      expect(updates).toEqual([]);
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "screen" } },
+      ]);
     });
 
     test("still retries when a reason was already chosen", async () => {
@@ -714,12 +724,12 @@ describe("createCloseAndRetryWorkItem", () => {
       },
     );
 
-    test("neither records a reason nor retries", async () => {
+    test("records only the entry and does not retry", async () => {
       const { closeAndRetry, steps } = setUp(revising);
 
       await closeAndRetry("item-1", INPUT);
 
-      expect(steps).toEqual(["state", "close acme/web#7"]);
+      expect(steps).toEqual(["state", "close acme/web#7", "update run"]);
     });
 
     test("does not finish the item after a pull request of another run", async () => {

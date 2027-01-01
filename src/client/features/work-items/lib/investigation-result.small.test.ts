@@ -489,6 +489,7 @@ describe("attemptReportNote", () => {
       rereviewLimit: 3,
       lineComments: null,
       requested: false,
+      requestedEntry: null,
       requestable: false,
       reviewOn: true,
       threadResolves: [],

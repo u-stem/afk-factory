@@ -44,12 +44,12 @@ export function createSqliteIssueClosureStore(
         .get();
     },
 
-    request(issueId, reason, at) {
+    request(issueId, reason, at, entry) {
       db.insert(githubIssueClosures)
-        .values({ githubNodeId: issueId, requestedAt: at, reason })
+        .values({ githubNodeId: issueId, requestedAt: at, reason, entry })
         .onConflictDoUpdate({
           target: githubIssueClosures.githubNodeId,
-          set: { requestedAt: at, reason, gaveUpAt: null },
+          set: { requestedAt: at, reason, entry, gaveUpAt: null },
           // あきらめた予定だけを入れ直す。閉じた後のコメントをあきらめた予定は、閉じているので、入れ直さない。
           setWhere: sql`${githubIssueClosures.gaveUpAt} is not null and ${githubIssueClosures.closedAt} is null`,
         })

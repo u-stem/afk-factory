@@ -1,4 +1,5 @@
 import {
+  type ClosePullRequestInput,
   type CloseRefusal,
   createCloseWorkItemPullRequest,
 } from "@/server/application/close-work-item-pull-request";
@@ -11,14 +12,14 @@ import type { RunCleanupRepository } from "@/server/application/ports/run-cleanu
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
-import { type CloseReason, workTreeOwnerId } from "@/server/domain/run";
+import { workTreeOwnerId } from "@/server/domain/run";
 
 type CloseAndCancelWorkItemResult =
   { readonly ok: true } | { readonly ok: false; readonly reason: CloseRefusal };
 
 export type CloseAndCancelWorkItem = (
   id: string,
-  input: { readonly closeReason: CloseReason; readonly prNumber: number },
+  input: ClosePullRequestInput,
 ) => Promise<CloseAndCancelWorkItemResult>;
 
 /**

@@ -5,6 +5,7 @@ import {
   isLeftoverClosable,
   type LeftoverClosableDeps,
 } from "@/server/application/read-issue-leftover";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import {
   issueLeftoverStateOf,
   type LeftoverIssueAction,
@@ -20,11 +21,15 @@ type DecideLeftoverIssueResult =
 
 export type DecideLeftoverIssue = (
   id: string,
-  action: LeftoverIssueAction,
+  input: {
+    readonly action: LeftoverIssueAction;
+    /** 選んだ入口。閉じる予定か、残すと決めた記録に残す。 */
+    readonly entry: DecisionEntry;
+  },
 ) => DecideLeftoverIssueResult;
 
 /**
- * マージの後に残った元の Issue を、人が閉じるか残すかを選ぶユースケースを作る。
+ * マージの後に残った元の Issue を、人か、任せたエージェントが、閉じるか残すかを選ぶユースケースを作る。
  *
  * 選べるのは、残っていることの知らせが出ていて、閉じる予定が進んでいないときだけである(`issueLeftoverStateOf`)。
  * - 閉じる(`close`): 閉じる予定を足すか、あきらめた予定を入れ直し、見張りの回をすぐ流すよう頼む(`onMayClose`)。GitHub に書くのは `close-issues.ts` だけなので、ここでは閉じない
@@ -43,7 +48,7 @@ export function createDecideLeftoverIssue(
     readonly onMayClose: () => void;
   } & LeftoverClosableDeps,
 ): DecideLeftoverIssue {
-  return (id, action) => {
+  return (id, { action, entry }) => {
     if (deps.workItems.findById(id) === undefined) {
       return { ok: false, reason: "not_found" };
     }
@@ -56,7 +61,7 @@ export function createDecideLeftoverIssue(
       return { ok: false, reason: "issue_not_decidable" };
     }
     if (action === "keep") {
-      deps.leftovers.keep(target.issue.id, deps.clock.now());
+      deps.leftovers.keep(target.issue.id, deps.clock.now(), entry);
       return { ok: true };
     }
     if (!isLeftoverClosable(target, deps)) {
@@ -66,6 +71,7 @@ export function createDecideLeftoverIssue(
       target.issue.id,
       "left_open_after_merge",
       deps.clock.now(),
+      entry,
     );
     deps.onMayClose();
     return { ok: true };

@@ -68,6 +68,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     lineComments: view.lineComments,
     // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
     requested: view.requested,
+    // 頼んだ入口。画面と CLI が、MCP から頼んだ投稿の文を言い分ける。MCP の入口には出さない。
+    requestedEntry: view.requestedEntry,
     // 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数である。画面と CLI が、1行にする。MCP の入口には出さない。
     threadResolves: view.threadResolves,
     // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
@@ -282,6 +284,8 @@ export function toRunResponse(run: ListedRun) {
     // 実行の費用の、工程ごとの内訳。`steps` は最初に起動した順の工程で、`label` は起動の名前(工程名は `launchLabelOf` が決める)、`parts` はモデルと effort の組ごとの費用。`unrecordedUsd` は、内訳に記録のない分。金額の null は、記録がないこと。モデルと effort の名前は、エージェントの実行が送った記録から読み、形を確かめた値である。集計を持つ起動がなければ null。CLI が、実行の行の下に出す。MCP の入口には出さない。
     costBreakdown: run.costBreakdown,
     closeReason: run.closeReason,
+    // PR を閉じて中止かやり直しにした入口。画面と CLI が、MCP から閉じた回に1行を添える。MCP の入口には出さない。
+    closeEntry: run.closeEntry,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
     // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。

@@ -247,6 +247,8 @@ export const runs = sqliteTable(
     // PR をマージせずに閉じた理由。値は domain が決め(`CLOSE_REASONS`)、CHECK を付けない。まだ選んでいなければ NULL。
     // 実行ごとに持つ。やり直すと新しい実行ができ、前の実行の理由は残るため。
     closeReason: text("close_reason"),
+    // PR を閉じて中止かやり直しにした入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。閉じていないか、この列より前の行は null。
+    closeEntry: text("close_entry"),
     // PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ NULL。
     humanCommitCount: integer("human_commit_count"),
     // PR のマージのコミットの SHA。マージを見つけたときに、gh が答えれば書く。読めなかったマージと、この列を足す前のマージは NULL で、マージの後の監視の対象にならない。
@@ -1495,6 +1497,8 @@ export const pullRequestReviews = sqliteTable(
     // 人が「GitHub に投稿する」を押した時刻。UTC のミリ秒。押していなければ NULL。
     // 「レビューの投稿」が切れていても、この印のあるレビューだけは、投稿の見張りが書く。記録がなく頼んだときと、投稿しなかった記録を消して頼み直したときに書く。もう頼んである間は、書き換えない。
     postRequestedAt: integer("post_requested_at", { mode: "timestamp_ms" }),
+    // 投稿を頼んだ入口。`post_requested_at` と一緒に書く。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。
+    postRequestedEntry: text("post_requested_entry"),
     // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -1696,6 +1700,8 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   // 閉じた理由。予定を足すときに書く。値は domain が決める(`ISSUE_CLOSURE_REASONS`)。CHECK を付けない。
   // 既定値 'no_change_needed' を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、変更不要で完了にしたものである。
   reason: text("reason").notNull().default("no_change_needed"),
+  // 完了の後に閉じると選んだ入口(`IssueClosureStore.request`)。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。完了と一緒に足した行は null。
+  entry: text("entry"),
 });
 
 // マージで完了したタスクの、元の Issue が開いたまま残っていないかの記録。Issue 1つにつき1行で、見張りが初めて読んだときに足す。
@@ -1713,6 +1719,8 @@ export const githubIssueLeftovers = sqliteTable("github_issue_leftovers", {
   closedSeenAt: integer("closed_seen_at", { mode: "timestamp_ms" }),
   // 人が、開いたまま残すと決めた時刻。書いた後は、もう読まず、知らせない。
   keptAt: integer("kept_at", { mode: "timestamp_ms" }),
+  // 残すと決めた入口。`kept_at` と一緒に書く。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。
+  keptEntry: text("kept_entry"),
 });
 
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
@@ -1956,6 +1964,10 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(true),
   // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   mcpWorkRequests: integer("mcp_work_requests", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mcpGithubWrites: integer("mcp_github_writes", { mode: "boolean" })
     .notNull()
     .default(true),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。

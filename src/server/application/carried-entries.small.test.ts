@@ -47,6 +47,7 @@ const RUN: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: "run-1",
   continuesRunId: null,

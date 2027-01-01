@@ -3093,6 +3093,7 @@ describe("tools/call: results", () => {
               replyStreak: 0,
               lineComments: 0,
               requested: false,
+              requestedEntry: null,
               postRequest: "unavailable",
               reviewOn: true,
               rereviewLimit: 3,

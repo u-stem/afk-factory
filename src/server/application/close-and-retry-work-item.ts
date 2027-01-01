@@ -1,4 +1,5 @@
 import {
+  type ClosePullRequestInput,
   type CloseRefusal,
   createCloseWorkItemPullRequest,
 } from "@/server/application/close-work-item-pull-request";
@@ -9,7 +10,6 @@ import type { PullRequestHost } from "@/server/application/ports/pull-request-ho
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
-import type { CloseReason } from "@/server/domain/run";
 
 /**
  * 閉じてやり直せなかった理由。
@@ -25,7 +25,7 @@ type CloseAndRetryWorkItemResult =
 
 export type CloseAndRetryWorkItem = (
   id: string,
-  input: { readonly closeReason: CloseReason; readonly prNumber: number },
+  input: ClosePullRequestInput,
 ) => Promise<CloseAndRetryWorkItemResult>;
 
 const NOT_RETRYABLE = { ok: false, reason: "not_retryable" } as const;

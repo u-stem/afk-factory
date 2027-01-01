@@ -108,6 +108,7 @@ function run(overrides: Partial<Run> = {}): Run {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,
@@ -161,6 +162,7 @@ function viewOf(post: ReviewPost | null): ReviewPostView {
     replyStreak: 0,
     lineComments: null,
     requested: false,
+    requestedEntry: null,
   };
 }
 

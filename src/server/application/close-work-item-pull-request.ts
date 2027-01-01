@@ -8,6 +8,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { CloseReason } from "@/server/domain/run";
 
 /**
@@ -41,9 +42,18 @@ type CloseWorkItemPullRequestResult =
     }
   | { readonly ok: false; readonly reason: CloseRefusal };
 
+/** PR を閉じるときに受ける値。 */
+export type ClosePullRequestInput = {
+  readonly closeReason: CloseReason;
+  /** 呼んだ側が確かめた PR の番号。 */
+  readonly prNumber: number;
+  /** 閉じると決めた入口。PR を作った実行に残す。 */
+  readonly entry: DecisionEntry;
+};
+
 export type CloseWorkItemPullRequest = (
   id: string,
-  input: { readonly closeReason: CloseReason; readonly prNumber: number },
+  input: ClosePullRequestInput,
 ) => Promise<CloseWorkItemPullRequestResult>;
 
 const NOT_FOUND = { ok: false, reason: "not_found" } as const;
@@ -62,14 +72,14 @@ const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
  * 確認待ちのタスクの PR を閉じ、タスクを中止にするユースケースを作る。
  *
  * 「中止」(`createCloseAndCancelWorkItem`)と「やり直す」(`createCloseAndRetryWorkItem`)が、どちらも使う。
- * ファクトリーが PR を閉じる、この2つの場面の、共通の前半である。人が選んだときだけ動く。マージも、コメントも、ブランチの削除もしない。
- * 人が確かめた PR の番号を受け取り、PR を作った実行の番号と違えば、GitHub に触れずに `pr_changed` を返す。
+ * ファクトリーが PR を閉じる、この2つの場面の、共通の前半である。人か、任せたエージェントが選んだときだけ動く。マージも、コメントも、ブランチの削除もしない。
+ * 呼んだ側が確かめた PR の番号を受け取り、PR を作った実行の番号と違えば、GitHub に触れずに `pr_changed` を返す。
  * 前のやり直しの後に、新しい実行が開いた PR(確かめていない PR)を、古い画面や繰り返した呼び出しが閉じないため。
  * 次の2つを、この順に行う。
  * 1. PR が開いていることを確かめ、`close` で閉じる。閉じられなければ、何も変えず `close_failed` を返す。
  *    gh が終わりを返さなかったとき(時間切れなど)は、GitHub が閉じた後かもしれないので、`close_unconfirmed` を返す。タスクは変えない。
- * 2. タスクを中止にする。PR を閉じた人の操作なので、履歴の行は、同期の取り込みと同じ理由(`pr_closed`)で、人(`human`)が移したものとして残す。
- *    PR を作った実行に、閉じた理由を書く。並んでいる修正依頼を取り下げる。どれも1つのトランザクションで書く(`finish`)。
+ * 2. タスクを中止にする。PR を閉じると決めた操作なので、履歴の行は、同期の取り込みと同じ理由(`pr_closed`)で、人(`human`)が移したものとして残す。任せたエージェントの操作も同じで、どちらかは、実行の閉じた入口が持つ。
+ *    PR を作った実行に、閉じた理由と、閉じた入口を書く。並んでいる修正依頼を取り下げる。どれも1つのトランザクションで書く(`finish`)。
  * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、タスクは確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
  * タスクを中止にしたら、閉じた PR のレビューのタスクも、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 「やり直す」でも同じである。閉じた PR のレビューのタスクは終わり、やり直しで作る新しい PR とは結ばない。
@@ -80,9 +90,9 @@ const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
  * - PR を閉じる直前に、PR を作った実行が同じで、タスクが確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
  * - 閉じた後にも、同じ読み直しをする。同じなら中止にする(`finish`)。
  * - 閉じた後に、タスクが、同期の取り込みによって、この PR の終わり(`pr_closed`)で中止になっていたときは、人が選んだ閉じた理由を、その実行に書く。
- *   すでに理由があれば、上書きしない。そのあと、通常の流れと同じく、成功を返す。
+ *   すでに理由があれば、上書きしない。閉じた入口は、いつも書く。そのあと、通常の流れと同じく、成功を返す。
  * - 閉じた後に、それ以外の形でタスクが終わっていない(修正の実行が始まって進行中か一時停止、など)ときは、`closed_not_finished` を返す。
- *   PR は閉じている。タスクは、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。
+ *   PR は閉じている。タスクは、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。閉じた入口だけは、ここで書く。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 負けた側は、作業のフォルダも、ブランチも消さない。
  * 作業のフォルダの片付けは、呼んだ側が行う。ただし、取り込みが先に中止にしたとき(`finishedByThis` が偽)は、取り込みが片付けるので、行わない。
@@ -145,7 +155,7 @@ export function createCloseWorkItemPullRequest(deps: {
         actor: "human",
         reason: "pr_closed",
         runId: origin.id,
-        run: { closeReason: input.closeReason },
+        run: { closeReason: input.closeReason, closeEntry: input.entry },
         withdrawRequests: true,
       });
       if (finished) {
@@ -156,14 +166,27 @@ export function createCloseWorkItemPullRequest(deps: {
     }
     // 取り込みが、閉じている間に、この PR の終わりとしてタスクを中止にしていれば、人が選んだ理由を足して、成功とする。
     if (!canceledByPullRequestOf(deps, id, origin.id)) {
+      // タスクは終えられなくても、PR を閉じたのはこの操作なので、入口は残す。
+      deps.runs.update(origin.id, { closeEntry: input.entry });
       return CLOSED_NOT_FINISHED;
     }
-    // 理由が既にあれば、上書きしない。
-    if (deps.runs.findById(origin.id)?.closeReason === null) {
-      deps.runs.update(origin.id, { closeReason: input.closeReason });
-    }
+    recordCloseOf(deps.runs, origin.id, input);
     return { ok: true, origin, finishedByThis: false };
   };
+}
+
+// 取り込みが先に中止にした実行に、閉じた理由と入口を残す。理由が既にあれば、上書きしない。入口は、PR を閉じたのがこの操作なので、いつも書く。
+function recordCloseOf(
+  runs: Pick<RunRepository, "findById" | "update">,
+  runId: string,
+  { closeReason, entry }: ClosePullRequestInput,
+): void {
+  runs.update(
+    runId,
+    runs.findById(runId)?.closeReason === null
+      ? { closeReason, closeEntry: entry }
+      : { closeEntry: entry },
+  );
 }
 
 // タスクが、`runId` の PR の終わり(`pr_closed`)で、中止になっているか。

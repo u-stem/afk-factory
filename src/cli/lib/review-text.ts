@@ -63,6 +63,8 @@ export const RUN_TEXT: Readonly<
   noCommitEnding: { kind: "shown", why: FACTORY },
   placeKind: { kind: "shown", why: FACTORY },
   resolvesConflict: { kind: "shown", why: FACTORY },
+  // 閉じた入口は、ファクトリーが決めた語だけで、文はない。
+  closeEntry: { kind: "shown", why: FACTORY },
   report: {
     kind: "shown",
     why: `The report of an investigation. ${SHOWN_BY_DESIGN}`,

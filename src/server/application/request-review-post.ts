@@ -7,6 +7,7 @@ import type {
 } from "@/server/application/ports/review-post-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { requestStandingOf } from "@/server/application/review-post-request-standing";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { judgeRequestedPost } from "@/server/domain/review-post";
 
 /**
@@ -36,15 +37,19 @@ type RequestReviewPostResult =
 
 export type RequestReviewPost = (
   id: string,
-  input: { readonly runId: string },
+  input: {
+    readonly runId: string;
+    /** 頼んだ入口。頼んだ印と一緒に残す。 */
+    readonly entry: DecisionEntry;
+  },
 ) => Promise<RequestReviewPostResult>;
 
 /**
- * 投稿していないレビューを、人が「GitHub に投稿する」で、あとから投稿するよう頼むユースケースを作る。
+ * 投稿していないレビューを、人が「GitHub に投稿する」で、または任せたエージェントが、あとから投稿するよう頼むユースケースを作る。
  *
  * 書くのは、このユースケースではない。頼んだ印を書く(`ReviewPostStore.requestPost`)だけで、書くのは、見張りの投稿の段(`createPostPullRequestReviews`)である。
  * 書く関所は、ふつうの投稿と同じである。投稿の実装は、1つしかない。
- * 人が押したことが、この1件の同意なので、「レビューの投稿」が切れていても頼める。「PR のレビュー」が切れていれば、頼めない。
+ * 人が押したこと(か、書き込みを任せたエージェントが頼んだこと)が、この1件の同意なので、「レビューの投稿」が切れていても頼める。「PR のレビュー」が切れていれば、頼めない。
  *
  * 次をすべて確かめる。外れたら、何も書かない。
  * 1. タスクが確認待ちのレビューで、「PR のレビュー」が入っている
@@ -119,6 +124,7 @@ export function createRequestReviewPost(deps: {
     const written = deps.store.requestPost(
       again.review.reviewId,
       deps.clock.now(),
+      input.entry,
     );
     if (written === "not_requestable") return { ok: false, reason: "conflict" };
     if (written === "requested") deps.onRequested();

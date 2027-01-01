@@ -103,6 +103,7 @@ const RUNNING: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,

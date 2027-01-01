@@ -11,6 +11,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { CloseReason } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -68,6 +69,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,
@@ -102,6 +104,8 @@ type Options = {
   /** 状態の履歴が、PR を閉じたと残している実行の ID。 */
   readonly closedRunIds?: readonly string[];
   readonly removeError?: Error;
+  /** 閉じる前から実行にある、閉じた理由。 */
+  readonly storedReason?: CloseReason;
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
   readonly hold?: { active: boolean };
   /** PR の状態を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
@@ -145,7 +149,7 @@ function setUp(options: Options = {}) {
         const found = [...inReview, run(id)].find((r) => r.id === id);
         return found === undefined
           ? undefined
-          : { ...found, closeReason: null };
+          : { ...found, closeReason: options.storedReason ?? null };
       },
       update: (id, changes) => {
         steps.push("update run");
@@ -204,7 +208,11 @@ function setUp(options: Options = {}) {
   };
 }
 
-const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+const INPUT = {
+  closeReason: "approach",
+  prNumber: 7,
+  entry: "screen",
+} as const;
 
 describe("createCloseAndCancelWorkItem while the factory holds new work", () => {
   test("refuses with factory_held", async () => {
@@ -348,7 +356,7 @@ describe("createCloseAndCancelWorkItem", () => {
           actor: "human",
           reason: "pr_closed",
           runId: "run-1",
-          run: { closeReason: "approach" },
+          run: { closeReason: "approach", closeEntry: "screen" },
           withdrawRequests: true,
         },
       },
@@ -392,9 +400,10 @@ describe("createCloseAndCancelWorkItem", () => {
   test("returns pr_changed when the pull request is not the one confirmed", async () => {
     const { closeAndCancel } = setUp();
 
-    expect(
-      await closeAndCancel("item-1", { closeReason: "approach", prNumber: 8 }),
-    ).toEqual({ ok: false, reason: "pr_changed" });
+    expect(await closeAndCancel("item-1", { ...INPUT, prNumber: 8 })).toEqual({
+      ok: false,
+      reason: "pr_changed",
+    });
   });
 
   test.each(["merged", "closed"] as const)(
@@ -475,6 +484,19 @@ describe("createCloseAndCancelWorkItem", () => {
   });
 
   describe("when the item was not finished after gh closed the pull request", () => {
+    test("records the entry that closed it, without a reason", async () => {
+      const { closeAndCancel, updates } = setUp({
+        finished: false,
+        storedAfterClose: item("running"),
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "mcp" } },
+      ]);
+    });
+
     test("answers closed_not_finished", async () => {
       const { closeAndCancel } = setUp({
         finished: false,
@@ -518,7 +540,23 @@ describe("createCloseAndCancelWorkItem", () => {
       await closeAndCancel("item-1", INPUT);
 
       expect(updates).toEqual([
-        { id: "run-1", changes: { closeReason: "approach" } },
+        {
+          id: "run-1",
+          changes: { closeReason: "approach", closeEntry: "screen" },
+        },
+      ]);
+    });
+
+    test("records the entry and keeps the reason that is there already", async () => {
+      const { closeAndCancel, updates } = setUp({
+        ...sync,
+        storedReason: "defect",
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "mcp" } },
       ]);
     });
 

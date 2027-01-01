@@ -756,7 +756,11 @@ describe("the paths that learn the end of the pull request", () => {
     });
   }
 
-  const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+  const INPUT = {
+    closeReason: "approach",
+    prNumber: 7,
+    entry: "screen",
+  } as const;
 
   test("the sync finishes the review item when the pull request is closed on GitHub", async () => {
     addOrigin();

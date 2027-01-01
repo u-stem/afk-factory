@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type {
   IssueClosureReason,
   IssueClosureRecord,
@@ -25,7 +26,7 @@ export type PendingClosure = {
 };
 
 /**
- * 変更不要で完了にしたタスクと、サブタスクがすべて完了した親と、マージの後に残っていて人が閉じると選んだタスクの、元の Issue を閉じる予定の保存先。
+ * 変更不要で完了にしたタスクと、サブタスクがすべて完了した親と、マージの後に残っていて閉じると選んだタスクの、元の Issue を閉じる予定の保存先。
  *
  * 完了と一緒に閉じる予定は、完了と同じトランザクションで足す(`WorkItemRepository.finish` の `closeIssue`)。
  * ここは、完了した後に選んだ予定を足すこと(`request`)と、読むことと、済んだ記録を書くことを受け持つ。
@@ -40,16 +41,22 @@ export interface IssueClosureStore {
   findByWorkItem(workItemId: string): IssueClosureRecord | undefined;
 
   /**
-   * 完了した後に、人が閉じると選んだ Issue の予定を足す。
+   * 完了した後に、人か、任せたエージェントが閉じると選んだ Issue の予定を足す。
    *
-   * あきらめた予定があれば、同じ行の時刻と理由を入れ直し、もう一度試すようにする。
+   * あきらめた予定があれば、同じ行の時刻と理由と入口を入れ直し、もう一度試すようにする。
    * 進行中の予定と、閉じた予定は、変えない。
    *
    * @param issueId Issue の ID。記録のある Issue だけを渡す。
    * @param reason 閉じる理由。
-   * @param at 人が選んだ時刻。期限の起点になる。
+   * @param at 閉じると選んだ時刻。期限の起点になる。
+   * @param entry 閉じると選んだ入口。
    */
-  request(issueId: string, reason: IssueClosureReason, at: Date): void;
+  request(
+    issueId: string,
+    reason: IssueClosureReason,
+    at: Date,
+    entry: DecisionEntry,
+  ): void;
 
   /**
    * まだ済んでいない予定を、足した時刻の古い順に返す。時刻が同じなら、Issue の ID の順にする。

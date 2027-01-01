@@ -110,6 +110,7 @@ const RUNNING_RUN: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,
@@ -6476,6 +6477,7 @@ describe("GET /api/factory", () => {
           mcpDocumentApproval: true,
           mcpResultAnswers: true,
           mcpWorkRequests: true,
+          mcpGithubWrites: true,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,
@@ -7141,6 +7143,7 @@ describe("GET /api/work-items/:id/runs", () => {
             stopResume: "none",
             extensions: EXTENSION_RECORD,
             closeReason: null,
+            closeEntry: null,
             prClosed: false,
             noCommitEnding: null,
             resolvesConflict: false,
@@ -7984,6 +7987,7 @@ describe("GET /api/work-items/:id/runs", () => {
         | "replyStreak"
         | "lineComments"
         | "requested"
+        | "requestedEntry"
         | "postRequest"
         | "reviewOn"
         | "rereviewLimit"
@@ -8002,6 +8006,7 @@ describe("GET /api/work-items/:id/runs", () => {
               replyStreak: 0,
               lineComments: 0,
               requested: false,
+              requestedEntry: null,
               postRequest: "unavailable",
               reviewOn: true,
               rereviewLimit: 3,
@@ -8926,7 +8931,9 @@ describe("POST /api/work-items/:id/close-and-retry", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { closeReason: "approach", prNumber: 7 }]]);
+    expect(calls).toEqual([
+      [ID, { closeReason: "approach", prNumber: 7, entry: "screen" }],
+    ]);
   });
 
   test.each([
@@ -9028,7 +9035,9 @@ describe("POST /api/work-items/:id/close-and-cancel", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { closeReason: "approach", prNumber: 7 }]]);
+    expect(calls).toEqual([
+      [ID, { closeReason: "approach", prNumber: 7, entry: "screen" }],
+    ]);
   });
 
   test.each([
@@ -9185,7 +9194,7 @@ describe("POST /api/work-items/:id/review-post", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { runId: RUN_ID }]]);
+    expect(calls).toEqual([[ID, { runId: RUN_ID, entry: "screen" }]]);
   });
 
   test.each([
@@ -10372,7 +10381,10 @@ describe("POST /api/work-items/:id/leftover-issue", () => {
         post(JSON.stringify({ action })),
       );
 
-      expect([status, calls]).toEqual([204, [[ID, action]]]);
+      expect([status, calls]).toEqual([
+        204,
+        [[ID, { action, entry: "screen" }]],
+      ]);
     },
   );
 

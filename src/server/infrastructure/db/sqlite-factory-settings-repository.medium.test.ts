@@ -45,6 +45,7 @@ const ALL_CHANGED: FactorySettings = {
   mcpDocumentApproval: false,
   mcpResultAnswers: false,
   mcpWorkRequests: false,
+  mcpGithubWrites: false,
   autoUpdate: true,
   autoUpdateIntervalHours: 12,
   timeLimitMinutes: 30,

@@ -474,6 +474,29 @@ describe("a registered phone", () => {
     expect(entries).toEqual(["phone"]);
   });
 
+  test.each([
+    ["close-and-retry", { reason: "approach", prNumber: 7 }],
+    ["close-and-cancel", { reason: "approach", prNumber: 7 }],
+    ["review-post", { runId: ID }],
+    ["leftover-issue", { action: "keep" }],
+  ])("marks what it writes to GitHub with %s", async (path, body) => {
+    const entries: string[] = [];
+    const record = (input: { readonly entry: string }) => {
+      entries.push(input.entry);
+      return { ok: true } as const;
+    };
+    const { send } = setUp({
+      closeAndRetryWorkItem: async (_id, input) => record(input),
+      closeAndCancelWorkItem: async (_id, input) => record(input),
+      requestReviewPost: async (_id, input) => record(input),
+      decideLeftoverIssue: (_id, input) => record(input),
+    });
+
+    await send("POST", `/work-items/${ID}/${path}`, { body });
+
+    expect(entries).toEqual(["phone"]);
+  });
+
   test("marks what it adds with images", async () => {
     const sources: unknown[] = [];
     const { api } = setUp({
