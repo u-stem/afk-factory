@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   notifyDone,
@@ -91,7 +91,7 @@ export function useScheduledCheckActions(input: {
     if (result.ok) return;
     const message = saveScheduledCheckFailureMessage(result);
     if (canRetryScheduledCheckSave(result.reason)) {
-      notifyRetryableError(message, () => void start(action));
+      notifyRetryableError(message, () => void latestStart.current(action));
     } else {
       notifyError(message);
     }
@@ -104,7 +104,7 @@ export function useScheduledCheckActions(input: {
     if (result.ok) return;
     const message = runScheduledCheckFailureMessage(result.reason);
     if (result.reason === "network" || result.reason === "server") {
-      notifyRetryableError(message, () => void start("run"));
+      notifyRetryableError(message, () => void latestStart.current("run"));
     } else {
       notifyError(message);
     }
@@ -157,6 +157,12 @@ export function useScheduledCheckActions(input: {
       });
     }
   };
+
+  // 「もう一度」は、最後に読んだ点検で送る。失敗した回の値で送ると、その後に変えた設定を、古い値に戻してしまうため。
+  const latestStart = useRef(start);
+  useLayoutEffect(() => {
+    latestStart.current = start;
+  });
 
   return { running, pending, start };
 }

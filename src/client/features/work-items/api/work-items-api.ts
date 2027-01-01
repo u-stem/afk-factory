@@ -1734,11 +1734,12 @@ export async function fetchFinishedWorks(query: {
  *
  * @param filter 絞る条件。
  * @returns 当たったタスクの ID。サブタスクと親は、それぞれ自分の条件で当たる。
+ *   配列で返す。`Set` だと、読み直しのたびに違う値とみなされ、中身が同じでも一覧を描き直すため(`router.tsx` の `defaultStructuralSharing`)。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchOpenMatches(
   filter: WorkFilter,
-): Promise<ReadonlySet<string>> {
+): Promise<readonly string[]> {
   const response = await sendRequest(() =>
     workItems["open-matches"].$get({
       query: { filter: JSON.stringify(filter) },
@@ -1749,6 +1750,5 @@ export async function fetchOpenMatches(
   if (response.status !== 200) {
     throw new RequestFailure(`Failed to load matching work items: ${status}`);
   }
-  const { ids } = await response.json();
-  return new Set(ids);
+  return (await response.json()).ids;
 }

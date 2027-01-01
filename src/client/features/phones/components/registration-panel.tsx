@@ -14,7 +14,7 @@ import { QrCode } from "@/client/features/phones/components/qr-code";
 import { closesInText } from "@/client/features/phones/lib/phone-text";
 
 type Registration = NonNullable<PhonesView["registration"]>;
-type Run = (send: () => Promise<boolean>) => Promise<boolean>;
+type Run = (send: () => Promise<boolean>) => Promise<void>;
 
 /** デバイスが読む QR。 */
 function Invitation({

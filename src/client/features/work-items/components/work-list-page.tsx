@@ -1,6 +1,6 @@
 import type { LinkOptions } from "@tanstack/react-router";
 import { AnimatePresence, m } from "motion/react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
@@ -75,7 +75,7 @@ export function WorkListPage({
   finishedCount: number;
   products: readonly ProductOption[];
   productId: string | undefined;
-  matches: ReadonlySet<string> | undefined;
+  matches: readonly string[] | undefined;
   filtering: WorkFilterInput;
   fixLimit: number | undefined;
   factory: SectionFactory | undefined;
@@ -87,7 +87,11 @@ export function WorkListPage({
   const menuFrame = useMenuFrame();
   // 時刻とともに変わるもの(一時停止の解除の時刻、開始日時の待ち)を持つ行があるときだけ、分の境目ごとに描き直す。
   const now = useMinuteClock(items.some(hasClockRow));
-  const scope = { productId, matches };
+  const matched = useMemo(
+    () => (matches === undefined ? undefined : new Set(matches)),
+    [matches],
+  );
+  const scope = { productId, matches: matched };
   const order = useWorkItemOrder(items, scope, now);
   const filter = useWorkFilter("open", productId, filtering);
   const sections = listSectionsOf({
