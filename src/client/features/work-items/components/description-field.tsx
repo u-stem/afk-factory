@@ -1,7 +1,6 @@
 import { AnimatePresence, LayoutGroup, m, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { PlainTextarea } from "@/client/components/plain-textarea";
 import { SelectionPill } from "@/client/components/selection-pill";
 import {
@@ -9,6 +8,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/client/components/ui/tabs";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import type {
   DescriptionTab,
@@ -67,7 +67,7 @@ export function DescriptionField({
 export function DescriptionPreviewBody({ source }: { source: string }) {
   return source.trim() === "" ? (
     <p className="text-sm text-muted-foreground">
-      <Phrases text="プレビューする内容がありません。" />
+      <WrappedText text="プレビューする内容がありません。" />
     </p>
   ) : (
     <MarkdownBody source={source} />

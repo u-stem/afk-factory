@@ -3,9 +3,9 @@ import { AnimatePresence, m } from "motion/react";
 import { useId, useState } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
-import { Phrases } from "@/client/components/phrases";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { Textarea } from "@/client/components/ui/textarea";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { OverviewHeading } from "@/client/features/work-items/components/overview-heading";
 import {
   type AnswerChoice,
@@ -144,7 +144,7 @@ function QuestionSummary({
         id={id}
         className={cn("block text-sm/5 text-pretty", styles.question)}
       >
-        <Phrases text={text} />
+        <WrappedText text={text} />
       </span>
       <span
         className={cn(
@@ -164,7 +164,7 @@ function QuestionSummary({
       </span>
       {look === "leading" && !open && reason !== "" && (
         <span className="mt-1 block text-xs/5 text-pretty text-muted-foreground">
-          <Phrases text={reason} />
+          <WrappedText text={reason} />
         </span>
       )}
     </span>

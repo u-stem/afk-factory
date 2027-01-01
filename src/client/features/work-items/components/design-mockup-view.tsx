@@ -1,6 +1,6 @@
 import { type Ref, useLayoutEffect } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { EnlargeDialog } from "@/client/features/work-items/components/enlarge-dialog";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
@@ -64,7 +64,7 @@ function RevisionNotice({ notice }: { notice: MockupRevisionNotice }) {
   return (
     <div className="mt-3">
       <p className="text-sm text-pretty">
-        <Phrases text={notice.text} />
+        <WrappedText text={notice.text} />
       </p>
       {notice.detail !== undefined && (
         <p className="mt-1 text-note/relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">
@@ -151,7 +151,7 @@ function DrawnMockup({
         )}
       </div>
       <p className="mt-0.5 text-note text-pretty text-muted-foreground">
-        <Phrases text={MOCKUP_NOTE} />
+        <WrappedText text={MOCKUP_NOTE} />
       </p>
       {mockup.kind === "failed" ? (
         <div className="mt-2">
@@ -236,7 +236,7 @@ export function DesignMockup({
         {mockup.outcome === "not_needed" ? (
           mockup.reason
         ) : (
-          <Phrases text={missingMockupText(mockup)} />
+          <WrappedText text={missingMockupText(mockup)} />
         )}
       </p>
       <LimitPlaceNote text={mockupLimitPlaceText(mockup)} />

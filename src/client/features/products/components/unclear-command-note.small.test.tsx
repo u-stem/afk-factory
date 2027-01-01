@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
 
-// 文節の区切りの印を除いて、読む人に見える文だけを返す。
+// タグを除いて、読む人に見える文だけを返す。
 function textOf(
   command: string,
   setting: { readonly enabled: boolean } | null,

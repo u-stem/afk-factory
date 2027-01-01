@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { cn } from "@/client/lib/utils";
 
 // 帯の地。ライトでも帯と分かり、ダークで重く見えない濃さにする(docs/ui/products.md の「行の下の表示」)。
@@ -34,7 +34,7 @@ export function RowNotice({
   const titleId = useId();
   return (
     // 左右の余白とアイコンの後の隙間は、行(RowListItem)の中身と揃える。
-    // 中の文は `Phrases` を通すので、包む側で `text-pretty` を付ける。
+    // 中の文は `WrappedText` を通すので、包む側で `text-pretty` を付ける。
     <div
       role="group"
       aria-labelledby={`${subjectId} ${titleId}`}
@@ -53,7 +53,7 @@ export function RowNotice({
       />
       <div className="min-w-0 flex-1">
         <p id={titleId} className="font-medium">
-          <Phrases text={title} />
+          <WrappedText text={title} />
         </p>
         <div className="mt-2">{children}</div>
         {/* デバイスでは、操作のボタンが出ない(`RowActionButton`)。空なら、間も取らない。 */}
@@ -91,7 +91,7 @@ export function RowAlert({
           (afterNotice ? [NOTICE_SURFACE, "pb-3"] : "pb-2"),
       )}
     >
-      {message !== undefined && <Phrases text={message} />}
+      {message !== undefined && <WrappedText text={message} />}
     </p>
   );
 }

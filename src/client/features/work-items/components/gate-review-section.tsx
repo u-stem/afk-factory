@@ -2,8 +2,8 @@ import { m, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   DecisionActions,
   DecisionBar,
@@ -176,10 +176,10 @@ function MockupHold({ id, state }: { id: string; state: MockupState }) {
   return (
     <div className="mb-3 grid text-sm text-pretty text-muted-foreground *:[grid-area:1/1]">
       <p aria-hidden="true" className="invisible">
-        <Phrases text={MOCKUP_HOLD_TEXTS.loading} />
+        <WrappedText text={MOCKUP_HOLD_TEXTS.loading} />
       </p>
       <p role="status" id={id}>
-        {state !== "shown" && <Phrases text={MOCKUP_HOLD_TEXTS[state]} />}
+        {state !== "shown" && <WrappedText text={MOCKUP_HOLD_TEXTS[state]} />}
       </p>
     </div>
   );

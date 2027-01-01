@@ -1,6 +1,6 @@
 import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ItemOverviewView } from "@/client/features/work-items/api/work-items-api";
 import { OverviewFigure } from "@/client/features/work-items/components/overview-figure";
 import { OverviewSection } from "@/client/features/work-items/components/overview-heading";
@@ -19,7 +19,7 @@ function Change({ before, after }: Pick<ItemOverviewView, "before" | "after">) {
           {TEXTS.before}
         </p>
         <p className="mt-1 text-sm/6 text-pretty wrap-anywhere">
-          <Phrases text={before} />
+          <WrappedText text={before} />
         </p>
       </div>
       <span
@@ -32,7 +32,7 @@ function Change({ before, after }: Pick<ItemOverviewView, "before" | "after">) {
       <div className="rounded-xl border border-tone-main-line bg-tone-main-fill p-4">
         <p className="text-xs font-medium text-tone-main">{TEXTS.after}</p>
         <p className="mt-1 text-sm/6 text-pretty wrap-anywhere">
-          <Phrases text={after} />
+          <WrappedText text={after} />
         </p>
       </div>
     </div>

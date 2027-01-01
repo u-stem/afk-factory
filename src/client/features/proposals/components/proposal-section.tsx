@@ -4,7 +4,7 @@ import { type ReactNode, useId } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { STATE_ICONS } from "@/client/features/proposals/components/section-icons";
 import type {
   ProposalRowView,
@@ -49,7 +49,7 @@ function ProposalRow({ row }: { row: ProposalRowView }) {
             quiet && "text-muted-foreground",
           )}
         >
-          <Phrases text={row.title} />
+          <WrappedText text={row.title} />
         </span>
         {row.note !== undefined && (
           <span className="text-row-note text-muted-foreground tabular-nums @max-xl:basis-full @max-xl:pl-12">

@@ -2,8 +2,8 @@ import { useRouter } from "@tanstack/react-router";
 import { RotateCwIcon } from "lucide-react";
 import { m } from "motion/react";
 
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -27,7 +27,7 @@ export function SettingsLoadFailed({ message }: { message: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <p className="text-sm text-muted-foreground">
-        <Phrases text={message} />
+        <WrappedText text={message} />
       </p>
       <Button
         variant="outline"

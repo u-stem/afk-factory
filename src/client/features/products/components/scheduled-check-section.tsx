@@ -6,8 +6,8 @@ import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
 import { NextActionLabel } from "@/client/components/next-action-label";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { CHECK_SECTION_ICONS } from "@/client/features/products/components/check-section-icons";
 import {
   CHECK_SECTION_LABELS,
@@ -106,12 +106,12 @@ function CheckRow({
         <ProductMark name={product} place="list" />
         <span className="min-w-0 flex-1 text-pretty">
           <span className={cn("block wrap-anywhere", NAME_WEIGHTS[section])}>
-            <Phrases text={name} />
+            <WrappedText text={name} />
             <span className="sr-only">（{product}）</span>
           </span>
           {reason !== undefined && (
             <span className="block text-row-note text-muted-foreground">
-              <Phrases text={reason} />
+              <WrappedText text={reason} />
             </span>
           )}
         </span>

@@ -3,8 +3,8 @@ import { AnimatePresence, m } from "motion/react";
 import { Fragment, type ReactNode } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { DesignFold } from "@/client/features/work-items/components/design-fold";
 import { DesignOverviewContent } from "@/client/features/work-items/components/design-overview-view";
 import { DesignRefutationContent } from "@/client/features/work-items/components/design-refutation-view";
@@ -168,7 +168,7 @@ function DesignDetailsContent({
       ))}
       {notApplicable !== undefined && (
         <DesignSectionLabel>
-          <Phrases text={notApplicable} />
+          <WrappedText text={notApplicable} />
         </DesignSectionLabel>
       )}
     </>
@@ -275,7 +275,7 @@ function DecidedList({
         {answers.map(({ question, answer }, index) => (
           <div key={`${index}-${question}`} className="py-3">
             <dt className="text-note text-pretty text-muted-foreground">
-              <Phrases text={question} />
+              <WrappedText text={question} />
             </dt>
             <dd className="mt-0.5 text-sm/6 wrap-anywhere">
               {answer ?? QUESTION_TEXTS.skipped}
@@ -470,7 +470,7 @@ function SplitChildRow({
   bodyId: string;
   prominent: boolean;
 }) {
-  const facts = <Phrases text={splitChildFactsText(child)} />;
+  const facts = <WrappedText text={splitChildFactsText(child)} />;
   const criteria = splitCriteriaItems(child.criteria, acceptanceCriteria);
   return (
     <li>
@@ -698,13 +698,13 @@ export function GateDocumentRow({
           className="group/row flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
         >
           <span className="min-w-0 flex-1 text-sm/5 text-pretty">
-            <Phrases text={lineOf(document)} />
+            <WrappedText text={lineOf(document)} />
             {approvedText !== undefined && (
               // 承認した事実は、行の文より控えめに、同じ行の後ろに添える。
-              // 区切りの「·」は、承認の文と同じ文に入れる。行の終わりに「·」だけが残らず、承認の文と一緒に次の行へ移る(`splitKeptTogether`)。
+              // 区切りの「·」は、承認の文と同じ文に入れる。行の終わりに「·」だけが残らず、承認の文と一緒に次の行へ移る(`splitKeptParts`)。
               <span className="text-muted-foreground">
                 {" "}
-                <Phrases text={`· ${approvedText}`} />
+                <WrappedText text={`· ${approvedText}`} />
               </span>
             )}
           </span>

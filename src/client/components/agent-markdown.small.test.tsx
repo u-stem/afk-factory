@@ -10,7 +10,7 @@ function render(source: string): string {
   );
 }
 
-// 文節の切れ目の印(`span` と `wbr`)を除いた、読む文字。
+// タグを除いた、読む文字。
 function readText(source: string): string {
   return render(source).replaceAll(/<[^>]*>/g, "");
 }

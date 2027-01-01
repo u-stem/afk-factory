@@ -1,7 +1,7 @@
 import { AnimatePresence } from "motion/react";
 
-import { Phrases } from "@/client/components/phrases";
 import { RevealedProperty } from "@/client/components/property-list";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { PatternNote } from "@/client/features/work-items/components/pattern-note";
 import { factoryChoiceNote } from "@/client/features/work-items/lib/work-item-pattern";
@@ -44,7 +44,7 @@ export function PatternProperty({
             note={note === undefined ? undefined : <PatternNote note={note} />}
           >
             <span className="flex min-w-0 text-pretty">
-              <Phrases text={preImplementationText(item.pattern)} />
+              <WrappedText text={preImplementationText(item.pattern)} />
             </span>
           </RevealedProperty>
         )}

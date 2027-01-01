@@ -3,9 +3,9 @@ import { type ReactNode, useId } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
-import { Phrases } from "@/client/components/phrases";
 import { SettingGroup } from "@/client/components/setting-group";
 import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
   BASE_NOTE,
@@ -66,7 +66,7 @@ function BelowNote({ text }: { text: string | undefined }) {
   return (
     <BelowFieldReveal show={text !== undefined}>
       <p className="pt-2 text-note text-pretty text-muted-foreground">
-        {text !== undefined && <Phrases text={text} />}
+        {text !== undefined && <WrappedText text={text} />}
       </p>
     </BelowFieldReveal>
   );

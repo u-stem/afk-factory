@@ -7,7 +7,6 @@ import {
   FormAlert,
   SaveButton,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import {
@@ -18,6 +17,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import { Switch } from "@/client/components/ui/switch";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { CommandText } from "@/client/features/products/components/scheduled-check-command";
 import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
@@ -62,7 +62,7 @@ function SwitchField({
           id={`${id}-description`}
           className="mt-1.5 text-note text-pretty text-muted-foreground"
         >
-          <Phrases text={description} />
+          <WrappedText text={description} />
         </p>
       </div>
       <Switch
@@ -166,7 +166,7 @@ export function ScheduledCheckDialog({
       open={open}
       onOpenChange={setOpen}
       title="点検の設定"
-      description={<Phrases text={row.name} />}
+      description={<WrappedText text={row.name} />}
       {...form.dialogProps}
       losesInput={isScheduledCheckDraftChanged(draft, row.setting)}
       onSubmit={() => {
@@ -209,7 +209,7 @@ export function ScheduledCheckDialog({
           setting={row.setting}
         />
         <p className="mt-2 text-note text-pretty text-muted-foreground">
-          <Phrases text="このコマンドをこの Mac で定期的に実行します。内容を確認してください。" />
+          <WrappedText text="このコマンドをこの Mac で定期的に実行します。内容を確認してください。" />
         </p>
       </div>
       <div>
@@ -260,7 +260,7 @@ export function ScheduledCheckDialog({
         <FieldError key={form.session} id={timeErrorId} message={timeError} />
         {draft.cadence === "monthly" && draft.monthDay > 28 && (
           <p className="pt-2 text-note text-pretty text-muted-foreground">
-            <Phrases text="その日がない月は月末に実行します。" />
+            <WrappedText text="その日がない月は月末に実行します。" />
           </p>
         )}
       </div>

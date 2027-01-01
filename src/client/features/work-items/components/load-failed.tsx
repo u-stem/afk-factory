@@ -3,8 +3,8 @@ import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -36,7 +36,7 @@ export function LoadFailed({
         id={textId}
         className="min-w-0 flex-1 text-pretty text-muted-foreground max-sm:basis-full"
       >
-        <Phrases text={text} />
+        <WrappedText text={text} />
       </p>
       <Button
         asChild

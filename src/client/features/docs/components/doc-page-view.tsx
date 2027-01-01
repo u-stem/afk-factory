@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { DocMarkdown } from "@/client/features/docs/components/doc-markdown";
 import { DocOutline } from "@/client/features/docs/components/doc-outline";
 import {
@@ -31,7 +31,7 @@ function NeighborLink({
         {side === "previous" ? "前へ" : "次へ"}
       </span>
       <span className="text-sm font-medium">
-        <Phrases text={page.title} />
+        <WrappedText text={page.title} />
       </span>
     </Link>
   );
@@ -55,10 +55,10 @@ export function DocPageView({ page }: { page: DocPage }) {
           tabIndex={-1}
           className="mt-1.5 text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
         >
-          <Phrases text={page.title} />
+          <WrappedText text={page.title} />
         </h1>
         <p className="mt-3 text-[17px]/relaxed text-pretty text-muted-foreground">
-          <Phrases text={page.lead} />
+          <WrappedText text={page.lead} />
         </p>
         <div className="mt-4 @3xl:hidden">
           <DocOutline headings={page.headings} variant="inline" />

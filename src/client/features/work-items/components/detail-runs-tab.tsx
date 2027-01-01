@@ -1,7 +1,7 @@
 import { AnimatePresence } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type {
   Run,
   WorkItemDetail,
@@ -135,7 +135,7 @@ function DocumentGate({
             role="status"
             className="pb-9 text-sm text-pretty text-muted-foreground"
           >
-            <Phrases text={mockupProgress} />
+            <WrappedText text={mockupProgress} />
           </p>
         </HeightReveal>
       )}

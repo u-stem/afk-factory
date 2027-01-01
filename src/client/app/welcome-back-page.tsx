@@ -15,8 +15,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ExternalLink } from "@/client/components/external-link";
 import { Page } from "@/client/components/page";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { emptySummaryTextOf } from "@/client/features/away/lib/away-return";
 import {
   type AwayItemTab,
@@ -231,7 +231,7 @@ function Row({
         <div className="min-w-0 flex-1">
           {link === undefined ? (
             <span className="line-clamp-3 font-medium text-pretty @md:line-clamp-2">
-              <Phrases text={title} />
+              <WrappedText text={title} />
             </span>
           ) : (
             <Link
@@ -244,7 +244,7 @@ function Row({
                 LINK_RING_CORNERS,
               )}
             >
-              <Phrases text={title} />
+              <WrappedText text={title} />
             </Link>
           )}
           {notes !== undefined && <div id={noteId}>{notes}</div>}
@@ -306,24 +306,24 @@ function itemNotes(row: AwayRowData, detailed: boolean): ReactNode {
             // 行全体を覆うタイトルのリンクより上に重ね、PR のリンクを押せるようにする。
             <span className="relative z-10">
               <ExternalLink href={pullRequest.url}>
-                <Phrases text={`PR #${pullRequest.number}`} />
+                <WrappedText text={`PR #${pullRequest.number}`} />
               </ExternalLink>
             </span>
           )}
           {pullRequest !== null && size !== null && (
-            <Phrases text={` · ${changeSummaryLine(size)}`} />
+            <WrappedText text={` · ${changeSummaryLine(size)}`} />
           )}
           {note !== undefined && (
             <>
               {pullRequest !== null && " · "}
-              <Phrases text={note} />
+              <WrappedText text={note} />
             </>
           )}
         </p>
       )}
       {caution !== undefined && (
         <p className={NOTE_CLASS_NAME}>
-          <Phrases text={caution} />
+          <WrappedText text={caution} />
         </p>
       )}
       {contradicted && (
@@ -389,7 +389,7 @@ function NoticeRow({ row }: { row: AwayNoticeData }) {
       notes={
         row.note === undefined ? undefined : (
           <p className={NOTE_CLASS_NAME}>
-            <Phrases text={row.note} />
+            <WrappedText text={row.note} />
           </p>
         )
       }
@@ -498,7 +498,7 @@ export function WelcomeBackPage({ summary }: { summary: AwaySummary }) {
   return (
     <Page title="おかえりなさい">
       <p className="mt-2 text-sm text-pretty text-muted-foreground tabular-nums">
-        <Phrases
+        <WrappedText
           text={headerTextOf(
             {
               startedAt,

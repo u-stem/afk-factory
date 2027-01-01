@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX } from "@/client/components/list-section";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   ITEM_LINK,
   ProblemExplanation,
@@ -42,7 +42,7 @@ function ProblemRow({ problem }: { problem: ProblemView }) {
         >
           <span className="min-w-0 flex-1">
             <span className="block text-row text-pretty wrap-anywhere">
-              <Phrases text={problem.title} />
+              <WrappedText text={problem.title} />
             </span>
             <span className="block text-row-note text-muted-foreground tabular-nums">
               {[audit.text, pullRequest?.text, day]
@@ -118,7 +118,7 @@ export function ProposalProblems({ view }: { view: ProblemsView }) {
             起きた問題
           </h2>
           <h3 className="mt-2 text-lg leading-snug font-semibold text-pretty wrap-anywhere">
-            <Phrases text={newest.title} />
+            <WrappedText text={newest.title} />
           </h3>
           <div className="mt-1.5">
             <ProblemSource source={newest} />

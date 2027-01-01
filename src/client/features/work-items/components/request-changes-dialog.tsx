@@ -1,6 +1,6 @@
 import { InfoIcon } from "lucide-react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useChangeRequestForm } from "@/client/features/work-items/hooks/use-change-request-form";
@@ -100,7 +100,7 @@ export function RequestChangesDialog({
               className="mt-0.5 size-4 shrink-0 text-muted-foreground"
             />
             <p className="min-w-0 text-pretty">
-              <Phrases text={streak} />
+              <WrappedText text={streak} />
             </p>
           </div>
         )

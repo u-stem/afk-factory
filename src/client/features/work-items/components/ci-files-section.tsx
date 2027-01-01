@@ -4,9 +4,9 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
 import { CiFileCard } from "@/client/features/work-items/components/ci-file-card";
 import { CiFileDiff } from "@/client/features/work-items/components/ci-file-diff";
@@ -83,7 +83,7 @@ function LoadedBody({
         )}
         {onPhone ? (
           <p className="text-sm">
-            <Phrases text="承認は、Mac の画面で行ってください。" />
+            <WrappedText text="承認は、Mac の画面で行ってください。" />
           </p>
         ) : (
           <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>

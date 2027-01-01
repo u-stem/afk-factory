@@ -3,7 +3,6 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { BottomSheet } from "@/client/components/bottom-sheet";
-import { Phrases } from "@/client/components/phrases";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -13,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/client/components/ui/alert-dialog";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -144,10 +144,10 @@ export function ConfirmDialog({
           <>
             <AlertDialogHeader>
               <AlertDialogTitle className="text-pretty">
-                <Phrases text={title} />
+                <WrappedText text={title} />
               </AlertDialogTitle>
               <AlertDialogDescription className="text-pretty">
-                <Phrases text={description} />
+                <WrappedText text={description} />
               </AlertDialogDescription>
             </AlertDialogHeader>
             {children?.(false)}

@@ -7,8 +7,8 @@ import {
   type PageCommandGroup,
   useProvidePageCommands,
 } from "@/client/components/page-commands";
-import { Phrases } from "@/client/components/phrases";
 import { TabBody, TabSwipe } from "@/client/components/tab-swipe";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
 
@@ -40,7 +40,6 @@ export function HeaderBack({
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
  * どの画面も、同じ幅の枠を中央に置く。
- * 見出しは、文節の切れ目でだけ改行する。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
  * 見出しは、画面を移ったあとに、ほかに受ける要素がなければフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
@@ -127,7 +126,7 @@ export function Page({
       {pullArea}
       {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
       {/* 欄の幅は、全角5文字のラベル(「プロダクト」)の列と、2桁の日の登録日時の値が、1行に収まる幅にする。 */}
-      {/* 5文字より長いラベルは、列を広げず、文節の切れ目で折り返す。 */}
+      {/* 5文字より長いラベルは、列を広げず、折り返す。 */}
       <div
         className={
           aside === undefined
@@ -143,7 +142,7 @@ export function Page({
                 tabIndex={-1}
                 className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
               >
-                <Phrases text={title} />
+                <WrappedText text={title} />
               </h1>
               {titleNote}
             </div>

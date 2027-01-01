@@ -2,10 +2,10 @@ import { useId, useState } from "react";
 
 import { CopyableCode } from "@/client/components/copyable-code";
 import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
 import { SettingGroup } from "@/client/components/setting-group";
 import { SettingRow } from "@/client/components/setting-row";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   type PhonesView,
   removePhone,
@@ -76,10 +76,10 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
     >
       <div className="min-w-0 text-sm">
         <p>
-          <Phrases text={state} />
+          <WrappedText text={state} />
         </p>
         <p className="pt-1 text-note break-words text-pretty text-muted-foreground">
-          <Phrases text={next} />
+          <WrappedText text={next} />
         </p>
         {code !== null && (
           <CopyableCode key={code} code={code} className="pt-2" />
@@ -144,7 +144,7 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                <Phrases text="接続すると、登録を始められます。" />
+                <WrappedText text="接続すると、登録を始められます。" />
               </p>
             )}
             <p role="alert" className="text-sm text-destructive">

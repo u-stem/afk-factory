@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { SectionHeading } from "@/client/features/work-items/components/section-heading";
@@ -40,7 +40,7 @@ function RowContent({
         <span className="wrap-anywhere">{item.title}</span>
         {note !== undefined && (
           <span className="block text-xs/5 text-muted-foreground">
-            <Phrases text={note} />
+            <WrappedText text={note} />
           </span>
         )}
       </span>

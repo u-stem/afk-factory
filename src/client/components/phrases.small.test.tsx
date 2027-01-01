@@ -4,48 +4,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { Phrases } from "@/client/components/phrases";
 
+const render = (text: string) => renderToStaticMarkup(<Phrases text={text} />);
+
 describe("Phrases", () => {
-  test("lets a path break after its slashes when asked to", () => {
-    const html = renderToStaticMarkup(
-      <Phrases text="docs/ui/products.md を直す" breakPaths />,
-    );
-
-    expect(html).toContain(
-      'doc<span class="whitespace-nowrap">s/</span><wbr/>',
-    );
+  test("lets a line break only between the phrases", () => {
+    expect(render("停止はありません。").match(/<wbr\/>/g)?.length).toBe(1);
   });
 
-  test("keeps a path whole when not asked to break it", () => {
-    const html = renderToStaticMarkup(
-      <Phrases text="docs/ui/products.md を直す" />,
-    );
-
-    expect(html).toContain('doc<span class="whitespace-nowrap">s/ui/p</span>');
-  });
-
-  test("keeps a leading space with the character before the phrase", () => {
-    const html = renderToStaticMarkup(
-      <Phrases text=" です。確かめる" edges={{ before: "x" }} />,
-    );
-
-    expect(html).toContain(
-      '<span class="whitespace-nowrap keep-with-previous"> で</span>',
-    );
+  test("stops the browser from breaking anywhere else", () => {
+    expect(render("停止はありません。")).toContain("[word-break:keep-all]");
   });
 
   test("puts no break mark before a phrase that starts with a space", () => {
-    const html = renderToStaticMarkup(
-      <Phrases text="CLI が `RangeError` で終わる" />,
+    expect(render("CLI が `RangeError` で終わる")).not.toMatch(
+      /<wbr\/><span class="wrap-anywhere"> /,
     );
-
-    expect(html).not.toContain("<wbr/> ");
-  });
-
-  test("keeps a trailing space with the character after the phrase", () => {
-    const html = renderToStaticMarkup(
-      <Phrases text="確かめる。わかる " edges={{ after: "x" }} />,
-    );
-
-    expect(html).toContain('<span class="whitespace-nowrap">る </span>');
   });
 });

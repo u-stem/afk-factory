@@ -163,7 +163,7 @@ describe("GateDocumentRow of a design", () => {
 
   test("keeps the separator with the first word of the approval, so a line never ends with it", () => {
     expect(html(DESIGN, { approvedText: "12月15日 0:20 に承認" })).toContain(
-      '<span class="whitespace-nowrap">· 1</span>',
+      '<span class="whitespace-nowrap">· 12月</span>',
     );
   });
 

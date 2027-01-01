@@ -5,7 +5,7 @@ import {
   type MdastNode,
   remarkLiteralFootnotes,
 } from "@/client/lib/agent-footnotes";
-import { MAX_TREE_DEPTH } from "@/client/lib/phrase-breaks";
+import { MAX_TREE_DEPTH } from "@/client/lib/hast-text";
 
 function text(value: string): MdastNode {
   return { type: "text", value };

@@ -2,7 +2,7 @@ import { CheckIcon, CircleXIcon, MinusIcon } from "lucide-react";
 import { AnimatePresence, m, type Transition } from "motion/react";
 import { useRef } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import type {
   StageProgress,
@@ -328,7 +328,7 @@ function StageSummary({
             transition={HEIGHT_REVEAL}
           >
             <p className="text-muted-foreground tabular-nums">
-              <Phrases text={fixNote} />
+              <WrappedText text={fixNote} />
             </p>
           </m.div>
         )}

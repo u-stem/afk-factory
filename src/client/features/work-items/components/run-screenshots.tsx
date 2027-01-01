@@ -12,6 +12,7 @@ import { Phrases } from "@/client/components/phrases";
 import { SegmentedChoice } from "@/client/components/segmented-choice";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { MockupFrame } from "@/client/features/work-items/components/design-mockup-view";
 import { EnlargeDialog } from "@/client/features/work-items/components/enlarge-dialog";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
@@ -97,11 +98,11 @@ function Pane({
         )}
       >
         <p className="text-xs">
-          <Phrases text={label} />
+          <WrappedText text={label} />
         </p>
         {note !== undefined && (
           <p className="text-note text-pretty">
-            <Phrases text={note} />
+            <WrappedText text={note} />
           </p>
         )}
       </div>
@@ -459,7 +460,7 @@ function ScreenPicker({
               <span className="size-3.5 rounded-full border-[1.5px] border-muted-foreground/50 group-data-[state=checked]:border-[4.5px] group-data-[state=checked]:border-foreground" />
             </span>
             <span className="min-w-0 flex-1">
-              <Phrases text={name} />
+              <WrappedText text={name} />
             </span>
           </RadioGroupItem>
         ))}
@@ -529,7 +530,7 @@ function CapturedScreens({
       </div>
       {missing !== undefined && (
         <p className="text-note text-pretty text-muted-foreground">
-          <Phrases text={missing} />
+          <WrappedText text={missing} />
         </p>
       )}
       {screens.length > 1 && (
@@ -579,7 +580,7 @@ export function RunScreenshots({
   if (screenshots.outcome === "not_captured") {
     return (
       <p className="text-note text-pretty text-muted-foreground">
-        <Phrases text={notCapturedText(screenshots.reason)} />
+        <WrappedText text={notCapturedText(screenshots.reason)} />
       </p>
     );
   }

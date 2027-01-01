@@ -47,8 +47,6 @@ describe("TextParts", () => {
   test("keeps the name of an operation after a sentence whole", () => {
     expect(
       render([code("a"), plain("を押して"), quotedLabel("承認")]),
-    ).toContain(
-      '</span></span><span class="whitespace-nowrap">「承認」</span>',
-    );
+    ).toContain('<span class="whitespace-nowrap">「承認」</span>');
   });
 });

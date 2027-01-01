@@ -1,8 +1,8 @@
 import { type ReactNode, useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
 import { TextParts } from "@/client/components/text-parts";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateDisplay } from "@/client/features/factory/lib/update-text";
 import { serverVersionText } from "@/shared/version-text";
@@ -46,12 +46,12 @@ export function VersionRow({
             <TextParts parts={display.parts} />
             {display.reason !== null && (
               <span className="mt-1 block">
-                <Phrases text={display.reason} />
+                <WrappedText text={display.reason} />
               </span>
             )}
             {display.next !== null && (
               <span className="mt-1 block">
-                <Phrases text={display.next} />
+                <WrappedText text={display.next} />
               </span>
             )}
           </p>

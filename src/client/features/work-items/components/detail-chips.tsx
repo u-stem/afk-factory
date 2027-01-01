@@ -7,7 +7,7 @@ import {
   FactChips,
   PRESSABLE_FACT_CHIP,
 } from "@/client/components/fact-chip";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { isBeforeStart } from "@/client/features/work-items/lib/detail-attributes";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
@@ -117,7 +117,7 @@ export function DetailChips({
       </FactChips>
       {openPoints !== undefined && (
         <p className="mt-2.5 text-sm text-pretty text-muted-foreground">
-          <Phrases text={`PR の${openPoints}`} />
+          <WrappedText text={`PR の${openPoints}`} />
         </p>
       )}
     </div>

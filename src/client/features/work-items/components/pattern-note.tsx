@@ -1,4 +1,4 @@
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 
 /**
  * 「実装の前に」の行の下に添える、ファクトリーが選んだことと理由の1文。控えめな色で出す。
@@ -10,7 +10,7 @@ import { Phrases } from "@/client/components/phrases";
 export function PatternNote({ note }: { note: string }) {
   return (
     <p className="pb-1 text-pretty text-muted-foreground">
-      <Phrases text={note} />
+      <WrappedText text={note} />
     </p>
   );
 }

@@ -4,8 +4,8 @@ import { useId } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { CHECK_ACTION_LABELS } from "@/client/features/products/components/scheduled-check-action-buttons";
 import { CommandCharacters } from "@/client/features/products/components/scheduled-check-command";
 import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
@@ -118,7 +118,7 @@ export function ScheduledCheckNotice({
           className="mt-0.5 size-4 shrink-0"
         />
         <span className="min-w-0">
-          <Phrases text={text} />
+          <WrappedText text={text} />
         </span>
       </h2>
       {change !== undefined && (

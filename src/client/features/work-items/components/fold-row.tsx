@@ -3,7 +3,7 @@ import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 
 /**
@@ -35,7 +35,7 @@ export function FoldRow({
           className="group/row flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
         >
           <span className="min-w-0 flex-1 text-sm/5 text-pretty">
-            <Phrases text={text} />
+            <WrappedText text={text} />
           </span>
           <m.span
             aria-hidden="true"

@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { FactChip, FactChips } from "@/client/components/fact-chip";
-import { Phrases } from "@/client/components/phrases";
 import { Property, PropertyList } from "@/client/components/property-list";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { CHECK_SECTION_ICONS } from "@/client/features/products/components/check-section-icons";
 import {
@@ -66,7 +66,7 @@ export function CheckFactList({
           data-return-focus={`/products/${product.id}`}
           className="rounded-sm font-medium text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          <Phrases text={product.name} />
+          <WrappedText text={product.name} />
         </Link>
       </Property>
       <Property label="リポジトリ">

@@ -362,12 +362,6 @@ describe("ReviewResultView", () => {
     ).toContain("GitHub には投稿していません。「レビューの投稿」が無効です。");
   });
 
-  test("breaks the sentences of the posting only between phrases", () => {
-    expect(render(REPORT, { ...POSTED, enabled: false, post: null })).toContain(
-      "[word-break:keep-all]",
-    );
-  });
-
   test("lists the files whose diff the review did not read", () => {
     const html = render(REPORT, { ...POSTED, unreadFiles: ["src/a.ts"] });
 
@@ -391,12 +385,6 @@ describe("ReviewResultView", () => {
   test("lists no file when the review read every diff", () => {
     expect(render(REPORT, { ...POSTED, unreadFiles: [] })).not.toContain(
       "差分を読まなかったファイル",
-    );
-  });
-
-  test("breaks the note of the places that were read only between phrases", () => {
-    expect(render(REPORT, { ...POSTED, readsCheck: "outside" })).toContain(
-      "[word-break:keep-all]",
     );
   });
 

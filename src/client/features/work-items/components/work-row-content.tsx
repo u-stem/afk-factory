@@ -3,9 +3,9 @@ import { ChevronDownIcon, ListTreeIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
 import { QuietTooltip } from "@/client/components/quiet-tooltip";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { RowAction } from "@/client/features/work-items/components/row-action";
 import { RowStateLabel } from "@/client/features/work-items/components/row-state-label";
 import type { RowView } from "@/client/features/work-items/lib/row-view";
@@ -213,7 +213,7 @@ function TitleCell({
         )}
       >
         {parentNote !== undefined && <ChildMark note={parentNote} />}
-        <Phrases text={view.title} />
+        <WrappedText text={view.title} />
       </Link>
       {parentNote !== undefined && (
         <span id={ids.parent} hidden>
@@ -229,7 +229,7 @@ function TitleCell({
             marked && BESIDE_MARK,
           )}
         >
-          <Phrases text={reason ?? ""} />
+          <WrappedText text={reason ?? ""} />
         </p>
       </BelowFieldReveal>
     </div>

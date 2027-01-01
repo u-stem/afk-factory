@@ -10,8 +10,8 @@ import { ExternalLink } from "@/client/components/external-link";
 import type { ProseSize } from "@/client/components/markdown-prose";
 import { proseHeadingClassName } from "@/client/components/markdown-prose";
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { FINDING_FIX_ICONS } from "@/client/features/work-items/components/finding-fix-icon";
 import {
   MetaLine,
@@ -351,7 +351,6 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
  * - 読んだ場所: 作業のフォルダの外を読んだ(読んだかどうか分からない)ときだけ、注意の一文を出す。読んだ場所のために投稿を止めたときは、止めた文が言っているので出さない
  * - 読まなかったファイル: PR で変わったファイルのうち、ファクトリーが差分を返していないものがあるときだけ、一文と、パスの一覧を出す(`reviewUnreadFilesNote`)。縮めて出すときも出す
  *
- * 先頭の文は、文節の切れ目でだけ折り返す(`Phrases`)。
  *
  * 縮めて出すか(`compact`)は、呼ぶ側が決める。GitHub に送られているとき(`reviewIsOnGithub`)に、縮める。
  * 概要、確かめていないこと、確かめたことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
@@ -406,7 +405,7 @@ export const ReviewResultView = memo(
             {post !== null &&
               post.lines.map((line) => (
                 <p key={line} className="text-read/relaxed">
-                  <Phrases text={line} />
+                  <WrappedText text={line} />
                 </p>
               ))}
             {post !== null && post.url !== null && (
@@ -417,13 +416,13 @@ export const ReviewResultView = memo(
             {postAction !== null && <div>{postAction}</div>}
             {readsNote !== null && (
               <p className="text-note/6 text-muted-foreground">
-                <Phrases text={readsNote} />
+                <WrappedText text={readsNote} />
               </p>
             )}
             {unread !== null && (
               <div className="space-y-1">
                 <p className="text-read/relaxed">
-                  <Phrases text={unread.sentence} />
+                  <WrappedText text={unread.sentence} />
                 </p>
                 <ul
                   aria-label="差分を読まなかったファイル"
