@@ -9,10 +9,13 @@ import {
   takePositionals,
 } from "@/cli/command";
 import { applyAll, type Outcome } from "@/cli/commands/batch";
-import { itemNotFound, itemNotFoundText } from "@/cli/commands/shared";
+import {
+  itemNotFound,
+  itemNotFoundText,
+  readBack,
+} from "@/cli/commands/shared";
 import { type Context, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
-import { toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
 import {
   createItemResolver,
@@ -279,10 +282,10 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
       };
     }
     // 戻したタスクの名前を添える。読めなければ ID のままにする。
-    const restored = await context.api.getWorkItem(id);
+    const restored = await readBack(context, id);
     return {
       kind: "done",
-      line: `${restored === undefined ? id : nameOf(toSafe(restored))}を元に戻しました。`,
+      line: `${restored === undefined ? id : nameOf(restored)}を元に戻しました。`,
     };
   });
 }

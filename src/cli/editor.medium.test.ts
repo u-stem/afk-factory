@@ -195,12 +195,15 @@ describe("editInEditor", () => {
     });
   });
 
-  test("stops at text larger than the limit", async () => {
+  test("keeps text larger than the limit in its file", async () => {
     const command = await editor("big", `printf '12345678901' > "$1"`);
 
     const outcome = await editInEditor("x", 10, { EDITOR: command });
 
-    expect(outcome).toEqual({ kind: "too_large" });
+    if (outcome.kind !== "too_large") throw new Error(outcome.kind);
+    const kept = await Bun.file(outcome.path).text();
+    await rm(dirname(outcome.path), { recursive: true });
+    expect(kept).toBe("12345678901");
   });
 
   test("reports a file that the editor removed", async () => {

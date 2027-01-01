@@ -188,6 +188,38 @@ describe("the CLI against a real server", () => {
     expect([released.code, (await itemOf(number)).status]).toEqual([0, "todo"]);
   });
 
+  test("holds every item even when the reader of the output closes early", async () => {
+    const numbers = [
+      await addItem("先に閉じる1"),
+      await addItem("先に閉じる2"),
+      await addItem("先に閉じる3"),
+      await addItem("先に閉じる4"),
+    ];
+    const child = Bun.spawn(
+      ["bun", join(ROOT, "src/cli/main.ts"), "hold", ...numbers.map(String)],
+      {
+        cwd: workDir,
+        env: {
+          PATH: process.env["PATH"] ?? "",
+          XDG_DATA_HOME: join(root, "xdg"),
+          AFKTORY_URL: url,
+        },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+      },
+    );
+
+    await child.stdout.cancel();
+    await child.exited;
+
+    expect(
+      await Promise.all(
+        numbers.map(async (number) => (await itemOf(number)).status),
+      ),
+    ).toEqual(["on_hold", "on_hold", "on_hold", "on_hold"]);
+  });
+
   test("refuses a change request for an item that is not in review", async () => {
     const number = await addItem("確認待ちでないタスク");
 
