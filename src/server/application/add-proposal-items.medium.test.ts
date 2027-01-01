@@ -252,6 +252,31 @@ describe("the tasks of a proposal that keeps coming", () => {
     expect(fixes()).toEqual([["fix-4", "todo"]]);
   });
 
+  test("start over when the audits and the finished task are purged", () => {
+    workAndAudit();
+    workAndAudit();
+    finishFix("fix-2");
+    purge("audit-1");
+    purge("audit-2");
+    purge("fix-2");
+    workAndAudit();
+    workAndAudit();
+
+    expect(fixes()).toEqual([["fix-4", "todo"]]);
+  });
+
+  test("keep every sighting when a task of no proposal is purged", () => {
+    workAndAudit();
+    workAndAudit();
+    finishFix("fix-2");
+    addItem("other", "ui");
+    purge("other");
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM audit_proposal_sightings`),
+    ).toEqual([["audit-1"], ["audit-2"]]);
+  });
+
   test("follow the newest task when an older one is purged", () => {
     workAndAudit();
     workAndAudit();
