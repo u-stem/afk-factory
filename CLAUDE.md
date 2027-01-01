@@ -323,7 +323,7 @@
 - 文書は日本語で書く
 - 文体は、フォルダごとに決める
   - です・ます調: 次の文書とフォルダ
-    - README、CONTRIBUTING、SECURITY
+    - README、CONTRIBUTING、SECURITY、ACCESSIBILITY
     - `docs/guide/`、`docs/reference/`、`templates/`
   - だ・である調: CLAUDE.md と、ほかの `docs/`
   - 利用者向けの説明は、README の文体を保つため

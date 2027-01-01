@@ -14,6 +14,7 @@ const WORKING_DOCS = "docs/superpowers/";
 
 // リポジトリの直下の文書と、その文体。
 const ROOT_DOCUMENTS: Readonly<Record<string, "dearu" | "desumasu">> = {
+  "ACCESSIBILITY.md": "desumasu",
   "CLAUDE.md": "dearu",
   "CONTRIBUTING.md": "desumasu",
   "README.md": "desumasu",
