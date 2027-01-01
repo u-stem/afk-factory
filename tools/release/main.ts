@@ -6,7 +6,11 @@ import { outputOf, runRelease } from "./run";
 
 try {
   const plan = await runRelease(process.cwd(), process.env);
-  console.log(`${plan.tag} (${plan.tagged ? "already tagged" : "new"})`);
+  console.log(
+    plan.tag === null
+      ? `No release: nothing that the service uses has changed since ${plan.since}.`
+      : `${plan.tag} (${plan.tagged ? "already tagged" : "new"})`,
+  );
   const output = process.env["GITHUB_OUTPUT"];
   if (output !== undefined && output !== "") {
     await appendFile(output, outputOf(plan));

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -175,6 +175,42 @@ describe("commitsAfter", () => {
     gitOk(["tag", "v0.1.0"]);
 
     expect(await releaseGit().commitsAfter("v0.1.0", sha)).toEqual([]);
+  });
+});
+
+describe("changedFiles", () => {
+  function write(path: string, text: string): void {
+    writeFileSync(join(repository, path), text);
+    gitOk(["add", "--all"]);
+  }
+
+  test("lists what was added, changed and deleted, and both names of a renamed file", async () => {
+    write("changed", "1");
+    write("deleted", "a file that goes away");
+    write("old", "the same long text in both files\n".repeat(9));
+    commit("first");
+    gitOk(["tag", "v0.1.0"]);
+    write("changed", "2");
+    write("追加 した.md", "new");
+    gitOk(["rm", "--quiet", "deleted"]);
+    gitOk(["mv", "old", "new"]);
+    const sha = commit("second");
+
+    expect((await releaseGit().changedFiles("v0.1.0", sha)).toSorted()).toEqual(
+      ["changed", "deleted", "new", "old", "追加 した.md"],
+    );
+  });
+
+  test("lists nothing when the changes after the tag were taken back", async () => {
+    write("a", "1");
+    commit("first");
+    gitOk(["tag", "v0.1.0"]);
+    write("a", "2");
+    commit("second");
+    write("a", "1");
+    const sha = commit("third");
+
+    expect(await releaseGit().changedFiles("v0.1.0", sha)).toEqual([]);
   });
 });
 

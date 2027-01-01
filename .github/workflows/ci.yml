@@ -201,13 +201,13 @@ jobs:
         env:
           RESULT: ${{ needs.e2e-shard.result }}
 
-  # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
+  # main への push のうち、動いているサーバーか CLI が使うファイルを変えたものから、GitHub のリリースを1つ作る(docs/development/release.md)。
   # 仕事は2つの job に分ける。リポジトリのコードと、他人のアクションを動かす job には、書き込みの権限を渡さない。
   # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
   # 取り消されたコミットには、リリースができない。それでよい。
   # 次のリリースは、前のコミットではなく前のタグから版を決めるので、その変更も次のリリースに入る。
 
-  # リリースのタグの名前を決める。読むだけで、書き込みの権限はない(既定の contents: read)。
+  # リリースが要るかと、タグの名前を決める。読むだけで、書き込みの権限はない(既定の contents: read)。
   # pull request では動かない。フォークの main でも動かない。
   plan:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
@@ -215,6 +215,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
+      skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,9 +236,10 @@ jobs:
   # リリースを作る。リポジトリのコードも、アクションも動かさない。ランナーに入っている gh だけを使う。
   # 受け取ったタグとコミットは、gh に渡す前に、形を確かめ直す。
   # e2e も待つ。動いているサーバーが自動で更新するので、画面の壊れた版を届けないため。
+  # plan が、リリースは要らないと答えたら動かない。その変更は、次のリリースに入る。
   release:
     needs: [check, e2e, plan]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork && needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

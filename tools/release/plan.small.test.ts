@@ -19,11 +19,13 @@ type FakeOptions = {
   readonly tagsAt?: readonly string[];
   readonly reachable?: readonly string[];
   readonly commits?: readonly Commit[];
+  readonly changed?: readonly string[];
   readonly existing?: readonly string[];
 };
 
 function fakeGit(options: FakeOptions = {}) {
   const calls: string[] = [];
+  const compared: string[] = [];
   const git: ReleaseGit = {
     tagsAt: async () => options.tagsAt ?? [],
     reachableTags: async () => options.reachable ?? [],
@@ -31,9 +33,13 @@ function fakeGit(options: FakeOptions = {}) {
       calls.push(`commitsAfter ${tag}`);
       return options.commits ?? [];
     },
+    changedFiles: async (tag) => {
+      compared.push(tag);
+      return options.changed ?? ["src/server/main.ts"];
+    },
     tagExists: async (name) => (options.existing ?? []).includes(name),
   };
-  return { git, calls };
+  return { git, calls, compared };
 }
 
 function commit(subject: string): Commit {
@@ -117,6 +123,49 @@ describe("planRelease", () => {
     });
 
     expect((await planRelease(git, SHA, "0.1.0")).tag).toBe("v0.2.1");
+  });
+
+  test.each([
+    ["only the development uses the changed files", ["README.md", "e2e/a.ts"]],
+    ["no file is different from the last release", []],
+  ])("makes no release when %s", async (_name, changed) => {
+    const { git } = fakeGit({
+      reachable: ["v0.2.0"],
+      commits: [commit("feat: a")],
+      changed,
+    });
+
+    expect(await planRelease(git, SHA, "0.1.0")).toEqual({
+      tag: null,
+      since: "v0.2.0",
+    });
+  });
+
+  test("makes a release when one of the changed files is shipped", async () => {
+    const { git } = fakeGit({
+      reachable: ["v0.2.0"],
+      commits: [commit("docs: a"), commit("feat: b")],
+      changed: ["README.md", "src/server/main.ts"],
+    });
+
+    expect((await planRelease(git, SHA, "0.1.0")).tag).toBe("v0.3.0");
+  });
+
+  // 前のコミットと比べると、リリースを飛ばした変更が、どのリリースの判定にも入らない。
+  test("compares with the highest reachable tag", async () => {
+    const { git, compared } = fakeGit({ reachable: ["v0.2.0", "v0.10.0"] });
+
+    await planRelease(git, SHA, "0.1.0");
+
+    expect(compared).toEqual(["v0.10.0"]);
+  });
+
+  test("makes the first release whatever has changed", async () => {
+    const { git, compared } = fakeGit({ changed: [] });
+
+    const { tag } = await planRelease(git, SHA, "0.1.0");
+
+    expect([tag, compared]).toEqual(["v0.1.1", []]);
   });
 
   test("ignores a reachable tag that is not a release tag", async () => {

@@ -12,7 +12,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
  *
  * @param root チェックアウトの絶対パス。履歴とタグを、すべて取ってあること。
  * @param env 環境変数。`GITHUB_SHA` に、リリースするコミットを渡す。
- * @returns タグの名前と、そのコミットがすでにタグを持っているか。
+ * @returns タグの名前と、そのコミットがすでにタグを持っているか。作らないときは、比べた前のタグ。
  */
 export async function runRelease(
   root: string,
@@ -45,10 +45,12 @@ export async function runRelease(
 }
 
 /**
- * 計画を、ワークフローの `GITHUB_OUTPUT` に書く行にする。ワークフローが読むのは、タグの名前だけである。
+ * 計画を、ワークフローの `GITHUB_OUTPUT` に書く行にする。
+ *
+ * 作らないことは、空のタグではなく、`skip` で伝える。タグを決められなかった失敗と、見分けるためである。
  *
  * @param plan 決めた計画。
  */
 export function outputOf(plan: ReleasePlan): string {
-  return `tag=${plan.tag}\n`;
+  return plan.tag === null ? "skip=true\n" : `tag=${plan.tag}\n`;
 }
