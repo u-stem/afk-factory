@@ -897,9 +897,10 @@ export function createPostPullRequestReviews(deps: {
         textFindings: new Set(report.findings.keys()),
         inlineCount: 0,
       }),
-      // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことか、片づいたと言えない前の指摘が残るレビューには、付けない。
+      // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことか、差分を読まなかったファイルか、片づいたと言えない前の指摘が残るレビューには、付けない。
       statusEligible:
         hasNoFindingsAndNoUnverified(report) &&
+        (review.unreadFiles ?? []).length === 0 &&
         openPreviousCount(previousOf(review)) === 0 &&
         authorIsViewer &&
         !snapshot.isCrossRepository,

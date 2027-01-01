@@ -792,6 +792,28 @@ describe("a review without findings", () => {
     },
   );
 
+  // 見出しが、読まなかったファイルを、見てほしい点に数えるため。
+  test.each<[string, readonly string[], number]>([
+    ["every changed file", ["src/a.ts", "src/b.ts"], 1],
+    ["only a part of the changed files", ["src/b.ts"], 0],
+  ])(
+    "sets the success status only for a review that read every changed file (%s)",
+    async (_case, read, count) => {
+      addReview();
+      const reviews = createSqlitePullRequestReviewStore(db);
+      reviews.recordChanges("run-1", {
+        base: "f".repeat(40),
+        files: ["src/a.ts", "src/b.ts"],
+      });
+      reviews.markDiffRead("run-1", read);
+      const { world, run } = setUp();
+
+      await run();
+
+      expect(world.statuses).toHaveLength(count);
+    },
+  );
+
   test("records the success of the status", async () => {
     addReview();
     const { run } = setUp();
