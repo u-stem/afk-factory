@@ -482,16 +482,19 @@ NODE_ENV=production PORT=23999 \
 
 - コマンドは `env CI=true bunx knip --production --config knip.production.json` である
 - 設定の SSOT は `knip.production.json` である
-- 見るのは、`src/` の使われないファイルと export である
+- 見るのは、`src/` と `tools/release/` の、使われないファイルと export である
   - 型の export と依存は見ない
   - 同じファイルの中で使う export は断らない
 - テストと `*.test-support.*` は、使う側に数えない
-- `tools/` は、`tools/release/` のほかは、使う側にも対象にも数えない
+- ほかの `tools/` は、使う側にも対象にも数えない
   - `tools/release/` は、製品の版を決めるために `src/` の関数を使う
-- テストだけが使う値は、`*.test-support.ts` に置く
+- 落ちたら、使われない export を消す
+- テストだけが使う値は、`*.test-support.ts` に移す
 - 製品の値をテストが突き合わせるために export するときは、理由を添える
   - 書き方は、JSDoc の `@testOnly <理由>` である
-- `tools/` の道具が使う値には、JSDoc の `@public` を付ける
+- `tools/` の道具が使う値にだけ、JSDoc の `@public` を付ける
+- JSDoc の `@internal` は付けない
+  - knip の本番モードは、使われていなくても通すため
 
 ## コメントの名前
 
@@ -510,6 +513,11 @@ NODE_ENV=production PORT=23999 \
 - 次のものは見つけない
   - バッククォートのない名前と、`a.name` のような式
   - 同じ名前が、別の意味でコードに残っているもの
+    - テストの中にだけ残る名前も、コードにあるとみなす
+  - `"` を含む正規表現の、同じ行の後ろに書いたコメント
+- テンプレート文字列の中に `/*` を書くと、次の `*/` までをコメントとみなす
+  - その間にだけある名前は、コードにないとして落ちる
+  - 落ちたら、文字列を分けて書く
 
 ## 偽物と本物のつなぎ
 

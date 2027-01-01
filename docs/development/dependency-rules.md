@@ -20,11 +20,12 @@
 - 画面とフロントエンドの作り方: [frontend.md](./frontend.md)
 - テストと、検査が確かめること: [testing.md](./testing.md)
 
-「道具で強制する規則」は、次の4つが機械的に強制する。
+「道具で強制する規則」は、次の5つが機械的に強制する。
 
 - `.dependency-cruiser.cjs`
 - `.oxlintrc.json`
 - `knip.json`
+- `knip.production.json`
 - `src/architecture.medium.test.ts`
 
 この文書と実装が食い違ったら、実装の側を直す。
@@ -210,7 +211,7 @@
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、`shared` が純粋なこと、`cli` が `server` の内側と `client` に触れないこと、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
 | oxlint                            | サーバーの内側の層と `shared` での global の使用、`../` で始まる import                                                                                                                      |
-| knip                              | どこからも使われていないファイル                                                                                                                                                             |
+| knip                              | 製品のどこからも使われていないファイル                                                                                                                                                       |
 | `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                                            |
 
 knip は、`src/client/components/ui/` の部品も、どこからも import されなければ断る。
@@ -226,10 +227,11 @@ knip は、`src/client/components/ui/` の部品も、どこからも import さ
 
 ## 規則を変えるとき
 
-- この文書と、次の4つを同じ PR で揃えて直す
+- この文書と、次の5つを同じ PR で揃えて直す
   - `.dependency-cruiser.cjs`
   - `.oxlintrc.json`
   - `knip.json`
+  - `knip.production.json`
   - `src/architecture.medium.test.ts`
 - 検査の実行のされ方を変えるときは、`lefthook.yml`、`.github/workflows/ci.yml`、CLAUDE.md の確認コマンドも揃える
 - 設定ファイルを変えたら、PR の「影響の範囲」に必ず書く

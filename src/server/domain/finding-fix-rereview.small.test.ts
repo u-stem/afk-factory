@@ -4,11 +4,8 @@ import {
   FALLBACK_FIX_REPLY_BODY,
   limitedReplyBody,
 } from "@/server/domain/change-request";
-import {
-  ABSENT_MODE,
-  SYMLINK_MODE,
-  type TreeChange,
-} from "@/server/domain/ci-files";
+import { SYMLINK_MODE, type TreeChange } from "@/server/domain/ci-files";
+import { ABSENT_MODE } from "@/server/domain/ci-files.test-support";
 import {
   canSkipFixRereview,
   changesOnlyDocsAndTests,

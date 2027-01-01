@@ -22,7 +22,7 @@
 | 型検査                 | `bun run typecheck`                                                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
 | 未使用コードの検出     | `env CI=true bunx knip`                                                                     |
-| 製品の未使用 export    | `env CI=true bunx knip --production --config knip.production.json`                          |
+| 製品の未使用 export    | `env CI=true bunx knip --production --config knip.production.json`（下の「依存」）          |
 | テスト                 | `bun run test:parallel`                                                                     |
 | 依存の脆弱性の検査     | `bun audit`                                                                                 |
 | GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）             |
@@ -245,6 +245,8 @@
   - `CI=true` を外さない
     - 理由: 外すと、git のフックを止めた環境で `lefthook` が未使用と出るため
     - knip は、`CI` がなければ、入っているフックから `lefthook` の使用を数える
+- 製品が使わない export で落ちたら、まず消すか、テストの側へ移す
+  - 残してよい場合と書き方は、`docs/development/testing.md` の「製品が使わない export」にある
 - `knip.json` の `ignoreDependencies` で警告を隠さない
   - 例外は、knip が読めない設定ファイルからだけ参照される依存（`bunfig.toml` の `bun-plugin-tailwind` など）
 

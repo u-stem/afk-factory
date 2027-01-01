@@ -7,16 +7,9 @@ export const SYMLINK_MODE = "120000";
 export const SUBMODULE_MODE = "160000";
 
 /**
- * ない側の mode。git の差分は、足したファイルの前と、消したファイルの後を、この値で表す。
- *
- * @testOnly テストが、ない側の値を、この名前で組み立てる
- */
-export const ABSENT_MODE = "000000";
-
-/**
  * 2つのコミットの木の間で変わったファイル。
  *
- * `oldMode` と `newMode` は、前と後の mode（`100644` など）。ない側は `ABSENT_MODE`。
+ * `oldMode` と `newMode` は、前と後の mode（`100644` など）。足したファイルの前と、消したファイルの後は、`000000` である。
  */
 export type TreeChange = FileChange & {
   readonly oldMode: string;
@@ -105,8 +98,8 @@ export function isCiFile(
 /**
  * 差分の1件の種類を、前と後の mode から決める。
  *
- * @param oldMode 前の mode。ない側は `ABSENT_MODE`。
- * @param newMode 後の mode。ない側は `ABSENT_MODE`。
+ * @param oldMode 前の mode。足したファイルでは `000000`。
+ * @param newMode 後の mode。消したファイルでは `000000`。
  * @returns どちらかがリンクなら `symlink`、サブモジュールなら `submodule`、ほかは `file`。
  */
 export function entryKind(oldMode: string, newMode: string): CiFileKind {

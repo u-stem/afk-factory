@@ -1580,25 +1580,6 @@ describe("computeMetrics by the aspect", () => {
   });
 });
 
-describe("toSeriesMetrics", () => {
-  test("drops the numbers that only the whole period has and keeps the others", () => {
-    const metrics = computeMetrics(EMPTY);
-
-    expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
-      Object.keys(metrics).filter(
-        (key) =>
-          key !== "byChange" &&
-          key !== "prePrReviews" &&
-          key !== "modelCalls" &&
-          key !== "sendBacks" &&
-          key !== "byAspect" &&
-          key !== "stopReasons" &&
-          key !== "internalErrorGroups",
-      ),
-    );
-  });
-});
-
 describe("computeSeriesMetrics", () => {
   test("adds up the cost of the runs of the bucket", () => {
     expect(

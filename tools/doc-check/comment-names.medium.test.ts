@@ -153,7 +153,7 @@ describe("the names in the code comments", () => {
 
     expect(
       allowed.filter((name) => !names.has(name)),
-      "Remove the name from ALLOWED. No comment needs it any more.",
+      "Remove the name from ALLOWED. The code has it now, or no comment quotes it any more.",
     ).toEqual([]);
   });
 });

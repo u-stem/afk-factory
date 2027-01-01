@@ -44,6 +44,7 @@ const FILES = [
   ".dependency-cruiser.cjs",
   ".oxlintrc.json",
   "knip.json",
+  "knip.production.json",
   "src/architecture.medium.test.ts",
   // 組み立ての起点。サーバーの依存の表で、4つの層すべてを import できる唯一のファイルとして挙げる。
   "server/main.ts",

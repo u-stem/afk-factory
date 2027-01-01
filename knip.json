@@ -7,7 +7,6 @@
     "src/server/infrastructure/agent/factory-stage/*.ts",
     "src/**/*.test.{ts,tsx,mts,cts}",
     "tools/build/*.ts",
-    "tools/doc-check/comment-names.ts",
     "tools/coverage/*.ts",
     "tools/mutation/*.ts"
   ],
