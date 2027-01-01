@@ -6,7 +6,7 @@
  * 中身は、画面で設計をどう出すかを見せるための見本で、実際の設計に近い、信じられる日本語にしてある。
  *
  * 要件の見本のタスク(`STORE_WORK_ITEMS.prePrReviewed`、`requirementsGate`)は、要件から始めるパターンの実装のタスクである。
- * 要件は、要約、受け入れ条件、守る条件、対象外、決まっていない点を持つ。
+ * 要件は、要約、やらないこと、決まっていない点、受け入れ条件、守る条件を持つ。
  */
 
 /**
@@ -75,7 +75,7 @@ const ORDER_COUNT_OUTPUT = {
  * 要件の見本。
  *
  * @param title タスクの題。要件の確認を待つタスク(`REQUIREMENTS_GATE_TITLE`)と、要件と設計の両方を書くタスク(`DESIGN_GATE_TITLE`)は、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
- * @returns 要約、受け入れ条件、守る条件、対象外、決まっていない点の要件。
+ * @returns 要約、やらないこと、決まっていない点、受け入れ条件、守る条件の要件。
  */
 export function requirementsOutput(title?: string | null) {
   switch (title) {

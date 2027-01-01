@@ -153,7 +153,7 @@ describe("requirementsLines", () => {
         { ...REQUIREMENTS, outOfScope: [], openQuestions: [] },
         "x",
       ).join("\n"),
-    ).not.toContain("対象外");
+    ).not.toMatch(/今回はしないことは、|決まっていなかった点は、/);
   });
 
   test("hands the notes of a redone flow to the implementation", () => {
@@ -539,12 +539,12 @@ describe("requirementsReportPrompt", () => {
     [
       "an out-of-scope item that is too long",
       { field: "outOfScopeItem", limit: 300, position: 1 },
-      "対象外の1件目が300文字を超えていました。",
+      "やらないことの1件目が300文字を超えていました。",
     ],
     [
       "too many out-of-scope items",
       { field: "outOfScope", limit: 10 },
-      "対象外が10件を超えていました。",
+      "やらないことが10件を超えていました。",
     ],
     [
       "an open question that is too long",

@@ -47,7 +47,7 @@ export type OriginRequest = {
   readonly constraints: readonly string[];
   /** 条件に、設計で分けた親から引き継いだものがあるか。省くと、ない。 */
   readonly inherited?: boolean;
-  /** 人が承認した要件の、対象外。なければ空。 */
+  /** 人が承認した要件の、やらないこと。なければ空。 */
   readonly outOfScope: readonly string[];
   /** 人が承認した要件の、要約。なければ空。 */
   readonly summary: string;

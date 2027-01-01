@@ -9,6 +9,8 @@ import { DesignFold } from "@/client/features/work-items/components/design-fold"
 import { DesignOverviewContent } from "@/client/features/work-items/components/design-overview-view";
 import { DesignRefutationContent } from "@/client/features/work-items/components/design-refutation-view";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
+import { OpenPointList } from "@/client/features/work-items/components/open-point-list";
+import { OverviewHeading } from "@/client/features/work-items/components/overview-heading";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import type { DesignOverviewView } from "@/client/features/work-items/lib/design-overview";
@@ -54,79 +56,138 @@ function Prose({ source }: { source: string }) {
   );
 }
 
+// 要件の節の見出し。確認の節(`atGate`)では、設計の要点と同じ大きさにして、件数を添える。回の行では、行が件数を言うので添えない。
+function RequirementsLabel({
+  atGate,
+  yours = false,
+  count,
+  children,
+}: {
+  atGate: boolean;
+  yours?: boolean;
+  count?: number;
+  children: string;
+}) {
+  if (!atGate) return <DesignSectionLabel>{children}</DesignSectionLabel>;
+  return (
+    <OverviewHeading yours={yours}>
+      {children}
+      {count !== undefined && (
+        <span className="text-sm font-normal text-muted-foreground tabular-nums">
+          {count}
+        </span>
+      )}
+    </OverviewHeading>
+  );
+}
+
 // 書かれたとおりの文を並べる節。1件もなければ、見出しも出さない。
+// `numbered` の節は、1から番号を付ける。設計と反証は、受け入れ条件と守る条件を、この番号で指すため。
 function PlainListSection({
   label,
   items,
+  atGate,
+  numbered = false,
 }: {
   label: string;
   items: readonly string[];
+  atGate: boolean;
+  numbered?: boolean;
 }) {
   if (items.length === 0) return null;
+  const List = numbered ? "ol" : "ul";
   return (
     <div>
-      <DesignSectionLabel>{label}</DesignSectionLabel>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
+      {numbered ? (
+        <RequirementsLabel atGate={atGate} count={items.length}>
+          {label}
+        </RequirementsLabel>
+      ) : (
+        <RequirementsLabel atGate={atGate}>{label}</RequirementsLabel>
+      )}
+      <List
+        className={cn(
+          "text-sm/relaxed marker:text-muted-foreground",
+          atGate ? "mt-2 space-y-1.5" : "mt-1 space-y-1",
+          numbered ? "list-decimal pl-7 marker:tabular-nums" : "list-disc pl-5",
+        )}
+      >
         {items.map((item, index) => (
           // 同じ要件からは、いつも同じ並びになるので、位置を key にしてよい。
-          <li key={`${index}-${item}`} className="wrap-anywhere">
+          <li key={`${index}-${item}`} className="pl-1 wrap-anywhere">
             {item}
           </li>
         ))}
-      </ul>
+      </List>
     </div>
   );
 }
 
 /**
- * 要件の中身。要約、受け入れ条件、守る条件、対象外、決まっていない点の順に出す。
+ * 要件の中身。要約、やらないこと、決まっていない点、受け入れ条件、守る条件の順に出す。
  *
- * 受け入れ条件は、1件を1つの項目として並べる。守る条件と対象外と決まっていない点がなければ、その節は出さない。
- * 要約と受け入れ条件と守る条件と対象外は、書かれたとおりの文として出す。Markdown としては読まない。エージェントがリポジトリを読んで書いた文なので、記法を効かせない。
- * 決まっていない点は、設計と同じ一覧(`UnverifiedList`)で出す。
- * 実行の回の要件の行を開いたときと、「要件の確認」の節が、同じ中身を使う。
+ * 人が決めることを、長い並びの前に置く。承認の操作は窓の下端に留まるので、後に置くと、読まずに押せてしまうため。
+ * 受け入れ条件と守る条件は、番号を付けて並べる。要約と受け入れ条件のほかは、なければ、その節を出さない。
+ * どの文も、書かれたとおりの文として出す。Markdown としては読まない。エージェントがリポジトリを読んで書いた文なので、記法を効かせない。
+ * 実行の回の要件の行を開いたときと、「要件の確認」の節が、同じ並びを使う。
  *
- * @param props `requirements` は、実行の要件。`withoutQuestions` は、決まっていない点を、設計の要点の中に出しているか。
+ * @param props `requirements` は、実行の要件。`withoutQuestions` は、決まっていない点を、設計の要点の中に出しているか。`atGate` は、承認する前の確認の節か。見出しを大きくし、決まっていない点を、人が決めることとして出す。
  */
 function RequirementsContent({
   requirements,
   withoutQuestions = false,
+  atGate = false,
 }: {
   requirements: RequirementsView;
   withoutQuestions?: boolean;
+  atGate?: boolean;
 }) {
+  const { openQuestions } = requirements;
   return (
-    <div className="space-y-3 pt-1 pb-2">
-      <div>
-        <DesignSectionLabel>
-          {REQUIREMENTS_SECTION_LABELS.summary}
-        </DesignSectionLabel>
-        <p className="mt-0.5 text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+    <div className={cn("pt-1 pb-2", atGate ? "space-y-8" : "space-y-3")}>
+      {atGate ? (
+        <p className="text-base/7 text-pretty wrap-anywhere whitespace-pre-wrap">
           {requirements.summary}
         </p>
-      </div>
+      ) : (
+        <div>
+          <DesignSectionLabel>
+            {REQUIREMENTS_SECTION_LABELS.summary}
+          </DesignSectionLabel>
+          <p className="mt-0.5 text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+            {requirements.summary}
+          </p>
+        </div>
+      )}
+      <PlainListSection
+        label={REQUIREMENTS_SECTION_LABELS.outOfScope}
+        items={requirements.outOfScope}
+        atGate={atGate}
+      />
+      {!withoutQuestions && openQuestions.length > 0 && (
+        <div>
+          <RequirementsLabel atGate={atGate} yours count={openQuestions.length}>
+            {atGate
+              ? QUESTION_TEXTS.yours
+              : REQUIREMENTS_SECTION_LABELS.openQuestions}
+          </RequirementsLabel>
+          <div className={atGate ? "mt-2.5" : "mt-1"}>
+            <OpenPointList points={openQuestions} />
+          </div>
+        </div>
+      )}
       <PlainListSection
         label={REQUIREMENTS_SECTION_LABELS.acceptanceCriteria}
         items={requirements.acceptanceCriteria}
+        atGate={atGate}
+        numbered
       />
       <PlainListSection
         label={REQUIREMENTS_SECTION_LABELS.constraints}
         items={requirements.constraints}
+        atGate={atGate}
+        numbered
       />
-      <PlainListSection
-        label={REQUIREMENTS_SECTION_LABELS.outOfScope}
-        items={requirements.outOfScope}
-      />
-      {!withoutQuestions && requirements.openQuestions.length > 0 && (
-        <div>
-          <DesignSectionLabel>
-            {REQUIREMENTS_SECTION_LABELS.openQuestions}
-          </DesignSectionLabel>
-          <div className="mt-1">
-            <UnverifiedList items={requirements.openQuestions} />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -615,9 +676,10 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、要点のある設計だけが使う。`questions` は、人が答える問い(`QuestionList`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、要点のある設計だけが使う。`questions` は、人が答える問い(`QuestionList`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。`atGate` は、承認を求めている文書か。要件だけが使う。
  */
 export function GateDocumentContent({
+  atGate = false,
   requirements,
   questions,
   mockup,
@@ -625,6 +687,7 @@ export function GateDocumentContent({
   disclosure,
   ...props
 }: GateContent & {
+  atGate?: boolean;
   requirements?: RequirementsView | undefined;
   questions?: ReactNode;
   mockup?: ReactNode;
@@ -633,7 +696,9 @@ export function GateDocumentContent({
 }) {
   switch (props.document) {
     case "requirements":
-      return <RequirementsContent requirements={props.content} />;
+      return (
+        <RequirementsContent requirements={props.content} atGate={atGate} />
+      );
     case "design":
       return (
         <DesignContent
