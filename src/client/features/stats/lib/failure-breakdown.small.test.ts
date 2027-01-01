@@ -14,7 +14,6 @@ import {
 import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
-const NOW = new Date("2026-12-25T03:00:00.000Z");
 const SINCE = "2026-12-10T03:00:00.000Z";
 
 const FAILED = metrics({
@@ -116,7 +115,7 @@ describe("waitingTimeRows", () => {
 
 describe("internalErrorBox", () => {
   test("lists the places and kinds as shares of the errors", () => {
-    expect(shownOf(internalErrorBox(FAILED, NOW).rows)).toEqual([
+    expect(shownOf(internalErrorBox(FAILED).rows)).toEqual([
       ["GitHub: gh_network", "8件", 80],
       ["その他（2種類）", "2件", 20],
     ]);
@@ -124,19 +123,19 @@ describe("internalErrorBox", () => {
 
   test("subdues only the row of the folded errors", () => {
     expect(
-      internalErrorBox(FAILED, NOW)
+      internalErrorBox(FAILED)
         .rows.filter((row) => row.subdued === true)
         .map(({ label }) => label),
     ).toEqual(["その他（2種類）"]);
   });
 
-  test("says since when there was no error", () => {
+  test("says that there was no error, without the day when the record began", () => {
     const none = metrics({
       internalErrors: { count: 0, recording: "partial", since: SINCE },
     });
-    expect(internalErrorBox(none, NOW)).toEqual({
+    expect(internalErrorBox(none)).toEqual({
       rows: [],
-      emptyText: "12月10日からの記録に、内部エラーはありません。",
+      emptyText: "この期間に内部エラーはありません。",
     });
   });
 });
