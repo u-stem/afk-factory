@@ -31,6 +31,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       prePrReview: false,
       mergedAudit: false,
       mcpDocumentApproval: true,
+      mcpResultAnswers: true,
       autoUpdate: false,
       autoUpdateIntervalHours: 3,
       timeLimitMinutes: 30,

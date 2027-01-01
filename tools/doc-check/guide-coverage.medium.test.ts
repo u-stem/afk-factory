@@ -73,6 +73,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   mockupRedoLimit: written("auto-run", "| モックアップの直しの回数 "),
   mcpOpenItemLimit: written("mcp", "「MCP から追加できる数」"),
   mcpDocumentApproval: written("mcp", "「要件と設計の承認」"),
+  mcpResultAnswers: written("mcp", "「結果の確認と回答」"),
   issueOpenItemLimit: written("issues", "「Issue から追加できる数」"),
   pullRequestOpenItemLimit: written(
     "troubleshooting",

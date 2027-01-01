@@ -97,6 +97,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       prePrReview: settings.prePrReview,
       mergedAudit: settings.mergedAudit,
       mcpDocumentApproval: settings.mcpDocumentApproval,
+      mcpResultAnswers: settings.mcpResultAnswers,
       autoUpdate: settings.autoUpdate,
       autoUpdateIntervalHours: settings.autoUpdateIntervalHours,
       timeLimitMinutes: settings.timeLimitMinutes,

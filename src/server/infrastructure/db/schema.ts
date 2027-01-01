@@ -1950,6 +1950,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   mcpDocumentApproval: integer("mcp_document_approval", { mode: "boolean" })
     .notNull()
     .default(true),
+  // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mcpResultAnswers: integer("mcp_result_answers", { mode: "boolean" })
+    .notNull()
+    .default(true),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   autoUpdate: integer("auto_update", { mode: "boolean" })
     .notNull()

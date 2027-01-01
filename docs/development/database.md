@@ -3089,6 +3089,7 @@
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0              |
 | `merged_audit`                   | integer | マージした PR を、監査の調査のタスクとして足すか。NOT NULL。0 か 1。既定値 0               |
 | `mcp_document_approval`          | integer | 要件と設計の承認を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
+| `mcp_result_answers`             | integer | 結果の確認と回答を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
 | `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                             |
 | `auto_update_interval_hours`     | integer | 自動の更新の間に空ける時間。NOT NULL。0、1、3、6、12、24。0は空けない。既定値 3            |
 | `audit_item_product_id`          | text    | タスクの行き先のプロダクトの ID。NULL なら、作らない                                       |
@@ -3123,6 +3124,7 @@
   - `pre_pr_review`
   - `merged_audit`
   - `mcp_document_approval`
+  - `mcp_result_answers`
   - `auto_update`
   - `auto_update_interval_hours`
   - `commit_signature`

@@ -6471,6 +6471,7 @@ describe("GET /api/factory", () => {
           autoRun: true,
           keepAwake: true,
           mcpDocumentApproval: true,
+          mcpResultAnswers: true,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,

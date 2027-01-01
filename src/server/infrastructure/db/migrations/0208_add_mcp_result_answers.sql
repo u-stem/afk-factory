@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `mcp_result_answers` integer DEFAULT true NOT NULL;
