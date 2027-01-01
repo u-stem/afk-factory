@@ -8,7 +8,6 @@ import type {
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
-import { canceledCleanupDueMs } from "@/server/domain/retention";
 import {
   isRevision,
   type RunResult,
@@ -47,7 +46,7 @@ function isCancelable(status: WorkItemStatus, result: RunResult): boolean {
   );
 }
 
-// 中止の記録。進行中と一時停止の実行は、同じトランザクションで中止にし、30日後の片付けを予定する。
+// 中止の記録。進行中と一時停止の実行は、同じトランザクションで中止にし、設定の日数の後の片付けを予定する。
 // 入力待ちの実行は、止まって失敗で終えてあるので、実行には触れず、片付けだけを予定する。作業のフォルダを残してあるため。
 // 片付けの予定は、作業のフォルダを持つ実行(続きの実行なら連なりの最初の実行)の ID で書く。
 // 入力待ちの答えは消す。「元に戻す」の後に、押さずに続きが始まらないようにするため。
@@ -90,7 +89,7 @@ function cancelChange(
   };
 }
 
-// 中止から30日後に、作業のフォルダとブランチを片付ける予定。
+// 中止から設定の日数(`canceledWorkDays`)の後に、作業のフォルダとブランチを片付ける予定。
 function scheduledCleanup(run: Run, now: Date) {
   return {
     kind: "schedule",
@@ -99,7 +98,8 @@ function scheduledCleanup(run: Run, now: Date) {
       repository: run.repository,
       branch: run.branch,
       removeRunFolder: false,
-      dueAtMs: canceledCleanupDueMs(now),
+      dueAtMs: now.getTime(),
+      afterCancel: true,
     },
   } as const;
 }
@@ -128,7 +128,7 @@ function revisionCancelChange(run: Run, now: Date): StatusChange {
  *
  * 進行中と一時停止のタスクは、タスク、履歴、実行、片付けの予定を1つのトランザクションで書いてから、動いている流れを止める。
  * worktree、ブランチ、セッションは残す。「元に戻す」で一時停止に戻し、続きから再開できるようにするため。
- * worktree とブランチは、中止から30日後に片付ける予定にする。やり直せば、その時に片付ける。
+ * worktree とブランチは、中止から設定の日数の後に片付ける予定にする。やり直せば、その時に片付ける。
  * 入力待ちのタスクは、タスクと履歴と片付けの予定を書く。実行は、止まって失敗で終えたままにする。止まりの答えは消す。
  * 失敗のタスクは、タスクだけを中止にする。終わっていないタスクの一覧から外すため。
  * サブタスクの完了待ちのタスクも、タスクだけを中止にする。サブタスクは、そのまま残る。

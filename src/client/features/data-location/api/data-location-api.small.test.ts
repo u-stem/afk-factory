@@ -13,6 +13,7 @@ const LOCATION = {
   database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data", lastBytes: 3_300_000_000 },
   freeBytes: 418_000_000_000,
+  canceledWorkAt: [],
 };
 
 // `fetch` を、決まった答えを返すものに替える。"network" は、通信が届かなかったことを表す。

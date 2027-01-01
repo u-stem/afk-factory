@@ -10,6 +10,7 @@ import { SEED_WORK_ITEMS, STORE_WORK_ITEMS } from "@tools/showcase/seed";
 import { seedStoppedItem } from "@tools/showcase/stopped-fixtures";
 
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 
 import { type ShowcaseContext, stableId } from "./context";
 import { runLogLines } from "./logs";
@@ -56,6 +57,21 @@ export function prRunChanges(input: {
     changeSummary: input.summary ?? SMALL_CHANGE,
     humanCommitCount: 0,
   };
+}
+
+// 中止して、作業のフォルダを残している実行の予定。設定の「中止した作業を残す期間」を短くしたときの確認に、消える数が出る。
+function seedKeptWork({ db, ago }: ShowcaseContext): void {
+  const cleanups = createSqliteRunCleanupRepository(db);
+  for (const days of [4, 10]) {
+    cleanups.schedule({
+      runId: stableId("run", `kept-${days}`),
+      repository: "acme/store-admin",
+      branch: `showcase/kept-${days}`,
+      removeRunFolder: false,
+      dueAtMs: ago(days * 24 * 60).getTime(),
+      afterCancel: true,
+    });
+  }
 }
 
 /**
@@ -293,6 +309,8 @@ export async function seedImplementation(
     actor: "human",
     agoMinutes: 60 * 6,
   });
+
+  seedKeptWork(context);
 
   // PR を閉じて中止。閉じた理由を選んだ実行を持つ。
   addItem("closed", {

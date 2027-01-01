@@ -1,4 +1,4 @@
-import { asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, lte, or, sql } from "drizzle-orm";
 
 import type {
   RunCleanup,
@@ -19,13 +19,14 @@ function toCleanup(row: CleanupRow): RunCleanup {
     branch: row.branch,
     removeRunFolder: row.removeRunFolder,
     dueAtMs: row.dueAt.getTime(),
+    ...(row.afterCancel ? { afterCancel: true } : {}),
   };
 }
 
 /**
  * 片付けの予定を足す。同じ実行の予定があれば、1つにまとめる。
  *
- * まとめるときは、どちらかがフォルダごと消すなら消し、時刻は早いほうにする。
+ * まとめるときは、どちらかがフォルダごと消すなら消し、時刻は早いほうにする。中止のために残すのは、どちらも中止の予定のときだけにする。
  * タスクの状態や完全な削除と同じトランザクションで足せるよう、接続かトランザクションを受け取る。
  *
  * @param db 接続か、トランザクション。
@@ -42,12 +43,14 @@ export function scheduleCleanupIn(
       branch: cleanup.branch,
       removeRunFolder: cleanup.removeRunFolder,
       dueAt: new Date(cleanup.dueAtMs),
+      afterCancel: cleanup.afterCancel === true,
     })
     .onConflictDoUpdate({
       target: runCleanups.runId,
       set: {
         removeRunFolder: sql`max(${runCleanups.removeRunFolder}, excluded.remove_run_folder)`,
         dueAt: sql`min(${runCleanups.dueAt}, excluded.due_at)`,
+        afterCancel: sql`min(${runCleanups.afterCancel}, excluded.after_cancel)`,
       },
     })
     .run();
@@ -65,14 +68,35 @@ export function createSqliteRunCleanupRepository(
   return {
     schedule: (cleanup) => scheduleCleanupIn(db, cleanup),
 
-    listDue(nowMs) {
+    listDue(nowMs, canceledBeforeMs) {
       return db
         .select()
         .from(runCleanups)
-        .where(lte(runCleanups.dueAt, new Date(nowMs)))
+        .where(
+          or(
+            and(
+              eq(runCleanups.afterCancel, false),
+              lte(runCleanups.dueAt, new Date(nowMs)),
+            ),
+            and(
+              eq(runCleanups.afterCancel, true),
+              lte(runCleanups.dueAt, new Date(canceledBeforeMs)),
+            ),
+          ),
+        )
         .orderBy(asc(runCleanups.dueAt), asc(runCleanups.runId))
         .all()
         .map(toCleanup);
+    },
+
+    listCanceledAt() {
+      return db
+        .select({ at: runCleanups.dueAt })
+        .from(runCleanups)
+        .where(eq(runCleanups.afterCancel, true))
+        .orderBy(asc(runCleanups.dueAt))
+        .all()
+        .map(({ at }) => at);
     },
 
     take(runId) {

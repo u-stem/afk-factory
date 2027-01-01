@@ -2236,7 +2236,7 @@ describe("number", () => {
 
     repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([
       {
         runId: "run-1",
         repository: "acme/web",
@@ -2261,7 +2261,7 @@ describe("number", () => {
 
     expect([
       runs.findById("run-1"),
-      cleanups.listDue(NOW_MS).map((due) => due.runId),
+      cleanups.listDue(NOW_MS, 0).map((due) => due.runId),
     ]).toEqual([undefined, ["run-1"]]);
   });
 
@@ -2270,7 +2270,7 @@ describe("number", () => {
 
     repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([]);
   });
 });
 
@@ -2831,7 +2831,7 @@ describe("status changes", () => {
       cleanup: { kind: "schedule", cleanup: PLANNED },
     });
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([PLANNED]);
   });
 
   test("schedules no cleanup when the status was different", () => {
@@ -2843,7 +2843,7 @@ describe("status changes", () => {
       cleanup: { kind: "schedule", cleanup: PLANNED },
     });
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([]);
   });
 
   test.each([
@@ -2867,7 +2867,7 @@ describe("status changes", () => {
       cleanup: { kind: "forget", runId: "run-1" },
     });
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([]);
   });
 
   test.each([
@@ -2921,7 +2921,7 @@ describe("status changes", () => {
       cleanup: { kind: "forget", runId: "run-1" },
     });
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([PLANNED]);
   });
 
   test("forgets the cleanup of the run the change names, not the run of the history", () => {
@@ -2934,7 +2934,7 @@ describe("status changes", () => {
       cleanup: { kind: "forget", runId: "run-1" },
     });
 
-    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+    expect(cleanups.listDue(NOW_MS, 0)).toEqual([]);
   });
 
   test("changes nothing when the run to forget has no cleanup even if the run of the history has one", () => {
@@ -3356,7 +3356,7 @@ describe("startRevision", () => {
     repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
 
     expect(
-      cleanups.listDue(NOW_MS + 1).map((due) => [due.runId, due.dueAtMs]),
+      cleanups.listDue(NOW_MS + 1, 0).map((due) => [due.runId, due.dueAtMs]),
     ).toEqual([
       ["run-1", NOW_MS],
       ["run-2", NOW_MS + 1],
@@ -3389,7 +3389,7 @@ describe("purging a work item with runs that continue on an earlier worktree", (
     repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
 
     expect(
-      cleanups.listDue(NOW_MS + 1).map((due) => [due.runId, due.dueAtMs]),
+      cleanups.listDue(NOW_MS + 1, 0).map((due) => [due.runId, due.dueAtMs]),
     ).toEqual([
       ["run-1", NOW_MS],
       ["run-2", NOW_MS + 1],

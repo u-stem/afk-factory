@@ -99,13 +99,14 @@ type Options = {
   split?: boolean;
 };
 
-// run-1 の片付けの予定。中止した実行の、30日後の予定。
+// run-1 の片付けの予定。中止した実行のもので、時刻は中止した時刻である。
 const CLEANUP: RunCleanup = {
   runId: "run-1",
   repository: "acme/web",
   branch: "feature/afk-12",
   removeRunFolder: false,
-  dueAtMs: NOW.getTime() + 1000,
+  dueAtMs: NOW.getTime() - 1000,
+  afterCancel: true,
 };
 
 // タスクの開いた止まり。中身は、やり直すが見ない。

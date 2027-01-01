@@ -319,6 +319,8 @@ type Memory = {
    * 回の終わりに、ここにないタスクの重なりの印を外す(`dropStaleOccupancyMarks`)。
    */
   readonly occupancyMarked: Set<string>;
+  /** この回に取り込めなくて、着手しなかったタスクの ID。回の始めに空にする。 */
+  readonly unsyncedMarked: Set<string>;
   /**
    * この回に、VM を使う準備を確かめたか。回の始めに偽にする。
    * 道具が答えないと、1度の確かめに約10秒かかるので、1つの回では1度だけ確かめる(`refreshDocker`)。
@@ -429,6 +431,7 @@ export function createStartNextWorkItem(
     checkedAt: new Map(),
     checkReportedAt: new Map(),
     occupancyMarked: new Set(),
+    unsyncedMarked: new Set(),
     docker: { checked: false },
   };
   return () => {
@@ -474,9 +477,9 @@ function cachedFailure(
   };
 }
 
-// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめたタスクだけにする。
+// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印と、リポジトリを取り込めない印を、この回に確かめたタスクだけにする。
 // 門で終わった回(枠が全部使われている、自動進行が切れている、更新で止めている)も、投げた回も、同じである。
-// 印は、今、重なりだけで始められないタスクにだけ残す。ほかの理由で待つタスクに、古い理由を出さないため。
+// 印は、今、その理由だけで始められないタスクにだけ残す。ほかの理由で待つタスクに、古い理由を出さないため。
 // 結果を待つ印は、始めた回でも、始めなかった回でも、今の待ちに揃える(`syncResultWaits`)。止めている回(`held`)では、何も読まないので揃えない。
 // 揃えるのは、始めると決めた作業を動かした後である。CI の読み出しで、その開始を遅らせないため。
 async function startNext(
@@ -484,6 +487,7 @@ async function startNext(
   memory: Memory,
 ): Promise<StartNextResult> {
   memory.occupancyMarked.clear();
+  memory.unsyncedMarked.clear();
   memory.docker.checked = false;
   try {
     const result = await decideNext(deps, memory);
@@ -495,6 +499,7 @@ async function startNext(
     return result;
   } finally {
     dropStaleOccupancyMarks(deps.blocks, memory.occupancyMarked);
+    dropStaleUnsyncedMarks(deps.blocks, memory.unsyncedMarked);
   }
 }
 
@@ -761,7 +766,7 @@ async function startFromCandidates(
       memory.occupancyMarked.add(candidate.id);
       continue;
     }
-    deps.blocks.clearWait(candidate.id);
+    clearSettledWait(deps.blocks, candidate.id);
     const access = await checkAccess(
       deps,
       memory,
@@ -827,6 +832,14 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
     );
 }
 
+// もう待っていない印を外す。リポジトリを取り込めない印だけは、取り込み直すまで残し、回の終わりに、その結果に揃える(`dropStaleUnsyncedMarks`)。
+// この後の確かめの間に、一覧の行の理由が、消えたり出たりしないため。
+function clearSettledWait(blocks: StartBlocks, workItemId: string): void {
+  if (blocks.reasonOf(workItemId) !== "repository_unsynced") {
+    blocks.clearWait(workItemId);
+  }
+}
+
 // 着手待ちのタスクが、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
 // 分けたサブタスクは、ブロック元のサブタスクの PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
 // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
@@ -888,9 +901,12 @@ function syncResultWait(
   waitingForCi: ReadonlySet<string>,
 ): boolean {
   const { blocks } = deps;
-  const reason = blocks.reasonOf(candidate.id);
   // 人が結果を確認するまで始まらない調査は、候補を選ぶ段と同じく、上限を理由にしたままにする。
-  if (reason === "investigation_backlog") return true;
+  if (blocks.reasonOf(candidate.id) === "investigation_backlog") {
+    if (investigationBacklogFull(deps, candidate)) return true;
+    blocks.clearWait(candidate.id);
+  }
+  const reason = blocks.reasonOf(candidate.id);
   if (setupInProgress(deps, candidates, candidate)) {
     markSetupInProgress(blocks, candidate);
     return true;
@@ -1874,15 +1890,9 @@ function deny(
   return { kind: "denied", block };
 }
 
-// リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が、拡張リポジトリの印は、`hasExtension` が受け持つので残す。
+// リポジトリの印を外す。設定のファイルの印は、`hasConfig` が、拡張リポジトリの印は、`hasExtension` が受け持つので残す。
 function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
-  const reason = deps.blocks.get(workItemId)?.reason;
-  if (
-    reason !== "missing_config" &&
-    reason !== "invalid_config" &&
-    reason !== "config_present" &&
-    !hasBlockOf(deps.blocks, workItemId, "extension")
-  ) {
+  if (hasBlockOf(deps.blocks, workItemId, "access")) {
     deps.blocks.delete(workItemId);
   }
 }
@@ -1932,12 +1942,14 @@ function syncedAnyway(
 // 読み直した設定で、VM を使うと初めて分かったときは、準備をまだ確かめていないため。足りないかは、始める直前に、重なりと一緒に決める。
 async function passesConfig(
   deps: StartNextDeps,
-  memory: Pick<Memory, "docker">,
+  memory: Pick<Memory, "docker" | "unsyncedMarked">,
   round: ConfigRound,
   candidate: ReadyCandidate,
   unthrottled: ReadonlySet<string>,
 ): Promise<boolean> {
-  if (!(await hasConfig(deps, round, candidate, unthrottled))) return false;
+  if (!(await hasConfig(deps, memory, round, candidate, unthrottled))) {
+    return false;
+  }
   if (candidateUsesDocker(deps, candidate)) await refreshDocker(deps, memory);
   return true;
 }
@@ -1948,6 +1960,7 @@ async function passesConfig(
 // 待つと、下にある印のないタスクだけが新しい設定を見て、上にある印のあるタスクより先に着手してしまうため。
 async function hasConfig(
   deps: StartNextDeps,
+  memory: Pick<Memory, "unsyncedMarked">,
   round: ConfigRound,
   candidate: ReadyCandidate,
   unthrottled: ReadonlySet<string>,
@@ -1968,7 +1981,8 @@ async function hasConfig(
     throttle:
       hasBlockOf(deps.blocks, id, "config") && !unthrottled.has(repository),
   });
-  // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
+  // 取り込めないのは、ネットワークなどの一時的な理由が多い。次の回にまた調べる。
+  if (outcome.kind === "unsynced") markUnsynced(deps, memory, id);
   if (outcome.kind !== "checked") return false;
   const { read } = outcome;
   // 初期設定のタスクは、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
@@ -1997,6 +2011,31 @@ async function hasConfig(
   }
   clearConfigBlock(deps, id);
   return true;
+}
+
+// リポジトリを取り込めないタスクに、その印を付ける。付けないと、取り込めない間ずっと、着手の順を待っているように見えるため。
+// 確かめの印と違い、付けても、次の回に待たずに取り込み直す。前に読んだ設定の誤りなど、もう確かめの印があるタスクでは、そちらを出す。
+function markUnsynced(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "unsyncedMarked">,
+  workItemId: string,
+): void {
+  if (deps.blocks.get(workItemId) !== undefined) return;
+  deps.blocks.setWait(workItemId, "repository_unsynced");
+  memory.unsyncedMarked.add(workItemId);
+}
+
+// リポジトリを取り込めない印を、`kept` のタスクだけに残す。
+// 取り込まずに終わった回(枠が全部使われている、自動進行が切れているなど)では、止めているのは取り込みではないので、前の回の印を残さない。
+function dropStaleUnsyncedMarks(
+  blocks: StartBlocks,
+  kept: ReadonlySet<string>,
+): void {
+  for (const { workItemId, reason } of blocks.list()) {
+    if (reason === "repository_unsynced" && !kept.has(workItemId)) {
+      blocks.clearWait(workItemId);
+    }
+  }
 }
 
 // 拡張リポジトリの印のない着手待ちのタスクのプロダクトが結んだ拡張リポジトリ(GitHub の ID)。この回に、どのみち取り込む。
