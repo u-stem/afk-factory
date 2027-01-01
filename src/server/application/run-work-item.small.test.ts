@@ -5806,6 +5806,7 @@ describe("createRunWorkItem", () => {
             askedAt: NOW,
             note: "Use the second option.",
             answeredAt: NOW,
+            answeredEntry: null,
             continuationRunId: RUN.id,
             closedAt: null,
           },
@@ -8058,6 +8059,7 @@ describe("createRunWorkItem", () => {
         askedAt: NOW,
         note: null,
         answeredAt: NOW,
+        answeredEntry: null,
         continuationRunId: "run-1",
         closedAt: null,
       };
@@ -9077,6 +9079,7 @@ describe("createRunWorkItem", () => {
         askedAt: NOW,
         note: null,
         answeredAt: NOW,
+        answeredEntry: null,
         continuationRunId: "run-1",
         closedAt: null,
       };
@@ -9803,6 +9806,7 @@ describe("createRunWorkItem", () => {
           askedAt: NOW,
           note: null,
           answeredAt: NOW,
+          answeredEntry: null,
           continuationRunId: "run-1",
           closedAt: null,
         },
@@ -10481,6 +10485,7 @@ describe("createRunWorkItem", () => {
       askedAt: NOW,
       note: "Use the second option.",
       answeredAt: NOW,
+      answeredEntry: null,
       continuationRunId: "run-1",
       closedAt: null,
     };
@@ -11956,6 +11961,7 @@ describe("a run of a repository that needs Docker", () => {
         askedAt: NOW,
         note: null,
         answeredAt: NOW,
+        answeredEntry: null,
         continuationRunId: "run-1",
         closedAt: null,
       },

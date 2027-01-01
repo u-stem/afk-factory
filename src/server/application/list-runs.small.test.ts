@@ -164,6 +164,7 @@ const STOP: InputRequest = {
   askedAt: NOW,
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 };
@@ -1017,7 +1018,7 @@ describe("createListRuns", () => {
     ["was answered", { answeredAt: NOW }, "queued"],
     [
       "was continued",
-      { answeredAt: NOW, continuationRunId: "run-2" },
+      { answeredAt: NOW, answeredEntry: null, continuationRunId: "run-2" },
       "continued",
     ],
     ["was closed by a retry", { closedAt: NOW }, "closed"],
@@ -1086,6 +1087,7 @@ describe("createListRuns", () => {
       runId: "run-0",
       note: "Use the second option.",
       answeredAt: NOW,
+      answeredEntry: null,
       continuationRunId: "run-1",
     };
 

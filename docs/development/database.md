@@ -1761,6 +1761,7 @@
 | `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
 | `note`                    | text    | 人の補足。NULL なら渡していないか、補足なしで続けた                         |
 | `answered_at`             | integer | 人が「続ける」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答 |
+| `answered_entry`          | text    | 「続ける」を送った入口。NULL なら未回答か、列を足す前の行                   |
 | `continuation_run_id`     | text    | 続きの実行。`runs.id` への外部キー。一意。NULL なら、まだ始めていない       |
 | `closed_at`               | integer | やり直して、続けないと決まった時刻。UTC のミリ秒。NULL なら決まっていない   |
 
@@ -1784,10 +1785,13 @@
   - 書くのは保存先の `recordBrief` である
   - 読み戻すときに、形と長さを確かめる
     - 合わなければ、要点がないものとして読む
-- `answered_at` と `note` は、人が「続ける」を押したときに書く
+- `answered_at` と `answered_entry` と `note` は、人が「続ける」を押したときに書く
+  - `answered_entry` の値は、domain の `DECISION_ENTRIES` である
+    - HTTP の API は `screen`、デバイスの入口は `phone`、MCP の入口は `mcp` にする
+    - 読み戻した値が一覧になければ、null として読む
   - 書くのは保存先の `answer` である
   - タスクが入力待ちで、止まりが開いていて、まだ答えていないときだけ書く
-  - 入力待ちのタスクを中止したときは、`answered_at` を NULL に戻す
+  - 入力待ちのタスクを中止したときは、`answered_at` と `answered_entry` を NULL に戻す
     - 「元に戻す」の後に、押さずに続きが始まらないようにするため
     - `note` は残す
       - 戻した後の欄に、初めの値として出すため
@@ -2724,7 +2728,11 @@
 | `run_id`       | text    | 移り変わりに関わる実行。`runs.id` への外部キー。NULL なら実行に関わらない |
 | `reason`       | text    | 移した理由。NOT NULL                                                      |
 | `actor`        | text    | 移したのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL          |
+| `entry`        | text    | 人の判断を送った入口。NULL なら、入口を残さない行か、列を足す前の行       |
 
+- `entry` は、完了にする移り変わりの行だけが持つ
+  - 理由が `confirmed` と `no_change_needed` の行である
+  - 値は、`input_requests` の `answered_entry` と同じである
 - タスクの状態を移すたびに、状態と同じトランザクションで1行足す
   - 足す保存先の操作は、次の7つである
     - `setStatus`

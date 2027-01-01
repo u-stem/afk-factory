@@ -230,6 +230,7 @@ describe("approveSplit", () => {
         to: "awaiting_children",
         reason: "design_split",
         runId: "run-1",
+        entry: null,
       },
     });
   });
@@ -282,6 +283,7 @@ describe("the parent of the children", () => {
         from: "awaiting_children",
         to: "done",
         reason: "children_done",
+        entry: null,
         runId: null,
       },
       closures: ["children_done"],

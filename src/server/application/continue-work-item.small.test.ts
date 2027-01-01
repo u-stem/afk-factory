@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -90,6 +91,7 @@ const OPEN: InputRequest = {
   askedAt: AT,
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 };
@@ -122,7 +124,7 @@ type Options = {
 };
 
 function setUp(options: Options = {}) {
-  const answers: [string, string | null, Date][] = [];
+  const answers: [string, string | null, Date, DecisionEntry][] = [];
   const worktrees: string[] = [];
   const started = { count: 0 };
   const state = {
@@ -140,8 +142,8 @@ function setUp(options: Options = {}) {
     },
     inputRequests: {
       findOpen: () => state.open ?? undefined,
-      answer: (id, note, at) => {
-        answers.push([id, note, at]);
+      answer: (id, note, at, entry) => {
+        answers.push([id, note, at, entry]);
         return options.written ?? true;
       },
     },
@@ -172,9 +174,24 @@ describe("createContinueWorkItem", () => {
     await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "use the second option",
+      entry: "screen",
     });
 
-    expect(answers).toEqual([["request-1", "use the second option", NOW]]);
+    expect(answers).toEqual([
+      ["request-1", "use the second option", NOW, "screen"],
+    ]);
+  });
+
+  test("writes the entry that answered", async () => {
+    const { continueItem, answers } = setUp();
+
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "go",
+      entry: "mcp",
+    });
+
+    expect(answers[0]?.[3]).toBe("mcp");
   });
 
   test("returns success after it writes", async () => {
@@ -183,6 +200,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "go",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: true });
@@ -194,6 +212,7 @@ describe("createContinueWorkItem", () => {
     await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "  go on \n",
+      entry: "screen",
     });
 
     expect(answers[0]?.[1]).toBe("go on");
@@ -205,7 +224,11 @@ describe("createContinueWorkItem", () => {
   ])("writes null for %s", async (_case, note) => {
     const { continueItem, answers } = setUp();
 
-    await continueItem("item-1", { inputRequestId: "request-1", note });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note,
+      entry: "screen",
+    });
 
     expect(answers[0]?.[1]).toBeNull();
   });
@@ -213,7 +236,11 @@ describe("createContinueWorkItem", () => {
   test("asks to start after it writes", async () => {
     const { continueItem, started } = setUp();
 
-    await continueItem("item-1", { inputRequestId: "request-1", note: "" });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+      entry: "screen",
+    });
 
     expect(started.count).toBe(1);
   });
@@ -221,7 +248,11 @@ describe("createContinueWorkItem", () => {
   test("checks the worktree of the run that stopped", async () => {
     const { continueItem, worktrees } = setUp();
 
-    await continueItem("item-1", { inputRequestId: "request-1", note: "" });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+      entry: "screen",
+    });
 
     expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
   });
@@ -232,7 +263,11 @@ describe("createContinueWorkItem", () => {
       open: { ...OPEN, runId: "run-2" },
     });
 
-    await continueItem("item-1", { inputRequestId: "request-1", note: "" });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+      entry: "screen",
+    });
 
     expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
   });
@@ -243,6 +278,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "a".repeat(DESCRIPTION_MAX_LENGTH + 1),
+      entry: "screen",
     });
 
     expect(result).toEqual({
@@ -260,6 +296,7 @@ describe("createContinueWorkItem", () => {
     await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "a".repeat(DESCRIPTION_MAX_LENGTH + 1),
+      entry: "screen",
     });
 
     expect(answers).toEqual([]);
@@ -271,6 +308,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: false, reason: "not_found" });
@@ -294,6 +332,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: false, reason: "not_continuable" });
@@ -305,6 +344,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: false, reason: "worktree_missing" });
@@ -316,6 +356,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-0",
       note: "",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: false, reason: "input_request_changed" });
@@ -329,6 +370,7 @@ describe("createContinueWorkItem", () => {
     const result = await continueItem("item-1", {
       inputRequestId: "request-1",
       note: "",
+      entry: "screen",
     });
 
     expect(result).toEqual({ ok: false, reason: "input_request_changed" });
@@ -341,7 +383,11 @@ describe("createContinueWorkItem", () => {
   ])("does not ask to start when %s", async (_case, options) => {
     const { continueItem, started } = setUp(options);
 
-    await continueItem("item-1", { inputRequestId: "request-1", note: "" });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+      entry: "screen",
+    });
 
     expect(started.count).toBe(0);
   });
@@ -349,7 +395,11 @@ describe("createContinueWorkItem", () => {
   test("writes nothing when the worktree is gone", async () => {
     const { continueItem, answers } = setUp({ worktree: false });
 
-    await continueItem("item-1", { inputRequestId: "request-1", note: "" });
+    await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+      entry: "screen",
+    });
 
     expect(answers).toEqual([]);
   });

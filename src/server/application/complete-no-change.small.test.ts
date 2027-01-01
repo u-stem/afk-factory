@@ -73,6 +73,7 @@ const OPEN: InputRequest = {
   askedAt: AT,
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 };
@@ -159,7 +160,11 @@ function setUp(options: Options = {}) {
   return { complete, finishes, reads, closeRequests };
 }
 
-const INPUT = { inputRequestId: "request-1", closeIssue: false };
+const INPUT = {
+  inputRequestId: "request-1",
+  closeIssue: false,
+  entry: "screen",
+} as const;
 
 describe("createCompleteNoChange", () => {
   test("returns success for a stop that left the work untouched", async () => {
@@ -182,6 +187,7 @@ describe("createCompleteNoChange", () => {
           at: NOW,
           actor: "human",
           reason: "no_change_needed",
+          entry: "screen",
           runId: "run-1",
           inputRequests: "close",
           withdrawRequests: true,
@@ -202,7 +208,11 @@ describe("createCompleteNoChange", () => {
   });
 
   describe("closing the Issue", () => {
-    const CLOSING = { inputRequestId: "request-1", closeIssue: true };
+    const CLOSING = {
+      inputRequestId: "request-1",
+      closeIssue: true,
+      entry: "screen",
+    } as const;
 
     test("asks for the plan to close the Issue in the same write as the completion", async () => {
       const { complete, finishes } = setUp();
@@ -333,6 +343,7 @@ describe("createCompleteNoChange", () => {
       await complete("item-1", {
         inputRequestId: "request-0",
         closeIssue: false,
+        entry: "screen",
       }),
     ).toEqual({
       ok: false,

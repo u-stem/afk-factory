@@ -2951,7 +2951,13 @@ describe("the completion of a clean review", () => {
       item.lastStatusChange("item-1"),
     ]).toEqual([
       "done",
-      { from: "reported", to: "done", reason: "review_clean", runId: "run-1" },
+      {
+        from: "reported",
+        to: "done",
+        reason: "review_clean",
+        runId: "run-1",
+        entry: null,
+      },
     ]);
   });
 

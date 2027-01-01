@@ -3175,6 +3175,7 @@ describe("tools/call: results", () => {
         askedAt: CREATED_AT,
         note: "marker-note",
         answeredAt: CREATED_AT,
+        answeredEntry: null,
         continuationRunId: null,
         closedAt: null,
         state: "queued",

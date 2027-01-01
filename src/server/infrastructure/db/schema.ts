@@ -992,6 +992,8 @@ export const workItemStatusChanges = sqliteTable(
     runId: text("run_id").references(() => runs.id),
     reason: text("reason").notNull(),
     actor: text("actor").notNull(),
+    // 人の判断を送った入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。完了にする移り変わり(`confirmed` と `no_change_needed`)だけが持つ。ほかの行と、この列を持つ前の行は NULL。
+    entry: text("entry"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
@@ -1303,6 +1305,8 @@ export const inputRequests = sqliteTable(
     note: text("note"),
     // 人が「続ける」を押した時刻。UTC のミリ秒。押していなければ NULL。入力待ちの中止は、NULL に戻す。
     answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
+    // 「続ける」を送った入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。`answered_at` と一緒に書き、一緒に NULL に戻す。この列を持つ前の行は NULL。
+    answeredEntry: text("answered_entry"),
     // 補足を受けて始めた続きの実行。始めるまでは NULL。
     continuationRunId: text("continuation_run_id").references(() => runs.id),
     // やり直して、続けないと決まった時刻。UTC のミリ秒。決まっていなければ NULL。

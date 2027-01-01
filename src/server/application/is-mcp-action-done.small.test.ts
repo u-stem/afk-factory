@@ -27,6 +27,7 @@ function done(action: RepeatableAction, state: State): boolean {
           : {
               from: "canceled",
               to: "paused",
+              entry: null,
               reason: state.lastReason,
               runId: null,
             },

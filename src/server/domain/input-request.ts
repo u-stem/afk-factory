@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { BriefKind, InputBrief } from "@/server/domain/input-brief";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
@@ -110,6 +111,8 @@ export type InputRequest = Omit<NewInputRequest, "facts"> & {
   readonly note: string | null;
   /** 人が「続ける」を押した時刻。押していなければ null。 */
   readonly answeredAt: Date | null;
+  /** 「続ける」を送った入口。押していないか、この欄を持つ前の記録は null。 */
+  readonly answeredEntry: DecisionEntry | null;
   /** 補足を受けて始めた続きの実行。始めるまでは null。 */
   readonly continuationRunId: string | null;
   /** やり直して、続けないと決まった時刻。決まっていなければ null。 */

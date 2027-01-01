@@ -124,6 +124,7 @@ const STOP = {
   askedAt: NOW,
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 } as const;

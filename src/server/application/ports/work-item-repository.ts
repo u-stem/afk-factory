@@ -95,6 +95,7 @@ type CleanupChange =
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でないタスクには、足す予定がないので、何も書かない
  *   - 予定には、閉じた理由として `reason` を書く。閉じた理由(`IssueClosureReason`)でない `reason` と渡すと、例外を投げる
+ * - `entry` は、人の判断で移すときの、判断を送った入口。完了にする移り変わり(`confirmed` と `no_change_needed`)で渡す
  */
 export type StatusChange = {
   readonly at: Date;
@@ -122,6 +123,7 @@ export type StatusChange = {
   readonly inputRequests?: "unanswer" | "close";
   readonly resetPatternJudgement?: boolean;
   readonly closeIssue?: boolean;
+  readonly entry?: DecisionEntry;
 };
 
 /** 状態の履歴の1行。入力待ちの中止を元に戻すときに、行き先を決めるのに使う。 */
@@ -130,6 +132,8 @@ type LastStatusChange = {
   readonly to: WorkItemStatus;
   readonly reason: StatusChangeReason;
   readonly runId: string | null;
+  /** 判断を送った入口。入口を残さない行と、この欄を持つ前の行は null。 */
+  readonly entry: DecisionEntry | null;
 };
 
 /** 実行を始める候補のタスク。プロダクトとリポジトリは、効いている値ではなく生の値。 */

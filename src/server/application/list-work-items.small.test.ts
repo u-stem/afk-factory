@@ -151,6 +151,7 @@ function stopOf(
     askedAt: STARTED_AT,
     note: null,
     answeredAt,
+    answeredEntry: null,
     continuationRunId: null,
     closedAt: null,
     ...overrides,

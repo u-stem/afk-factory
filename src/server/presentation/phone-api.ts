@@ -45,7 +45,7 @@ type PhoneApiOptions = {
 
 const API_PREFIX = "/api";
 
-// タスクの追加元と、承認とやり直しの入口を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものや承認されたものを、後から見分けるためである。
+// タスクの追加元と、人の判断(承認、やり直し、結果の確認、入力待ちへの回答)の入口を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものや判断されたものを、後から見分けるためである。
 function fromPhone(useCases: ApiUseCases): ApiUseCases {
   return {
     ...useCases,
@@ -68,6 +68,12 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
       }),
     redoMockup: (workItemId, runId, input) =>
       useCases.redoMockup(workItemId, runId, { ...input, entry: "phone" }),
+    confirmWorkItem: (id, input) =>
+      useCases.confirmWorkItem(id, { ...input, entry: "phone" }),
+    continueWorkItem: (id, input) =>
+      useCases.continueWorkItem(id, { ...input, entry: "phone" }),
+    completeNoChange: (id, input) =>
+      useCases.completeNoChange(id, { ...input, entry: "phone" }),
   };
 }
 

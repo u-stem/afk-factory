@@ -117,7 +117,7 @@ function answered() {
     request: stop("stop-1", "run-1"),
     change: parkChange("run-1"),
   });
-  w.inputs.answer("stop-1", "Use the second.", T2);
+  w.inputs.answer("stop-1", "Use the second.", T2, "screen");
   return w;
 }
 
@@ -219,6 +219,7 @@ describe("retrying an item that waits for input", () => {
       late = await continueWith(w)("item-a", {
         inputRequestId: "stop-1",
         note: "late",
+        entry: "screen",
       });
     });
 
@@ -234,7 +235,11 @@ describe("retrying an item that waits for input", () => {
       change: parkChange("run-1"),
     });
     const retry = retryWith(w, async () => {
-      await continueWith(w)("item-a", { inputRequestId: "stop-1", note: "x" });
+      await continueWith(w)("item-a", {
+        inputRequestId: "stop-1",
+        note: "x",
+        entry: "screen",
+      });
     });
 
     await retry("item-a", "human");

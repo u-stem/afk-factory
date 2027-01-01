@@ -98,6 +98,7 @@ function stop(id: string, workItemId: string): InputRequest {
     askedAt: NOW,
     note: null,
     answeredAt: null,
+    answeredEntry: null,
     continuationRunId: null,
     closedAt: null,
   };
@@ -170,7 +171,7 @@ function attentionOf(
         const last = input.lastChanges?.[id];
         return last === undefined
           ? undefined
-          : { from: "awaiting_input", to: "done", ...last };
+          : { from: "awaiting_input", to: "done", entry: null, ...last };
       },
     },
   });

@@ -126,7 +126,7 @@ describe("createConfirmWorkItem", () => {
   test("finishes a reported investigation as the human, with the reason confirmed", () => {
     const { confirm, finishes } = setUp();
 
-    confirm("item-1", { runId: "run-2" });
+    confirm("item-1", { runId: "run-2", entry: "screen" });
 
     expect(finishes).toEqual([
       {
@@ -138,18 +138,32 @@ describe("createConfirmWorkItem", () => {
           actor: "human",
           reason: "confirmed",
           runId: "run-2",
+          entry: "screen",
         },
       },
     ]);
   });
 
+  test("records the entry that confirmed", () => {
+    const { confirm, finishes } = setUp();
+
+    confirm("item-1", { runId: "run-2", entry: "mcp" });
+
+    expect(finishes[0]?.change.entry).toBe("mcp");
+  });
+
   test("answers ok when it finished the item", () => {
-    expect(setUp().confirm("item-1", { runId: "run-2" })).toEqual({ ok: true });
+    expect(
+      setUp().confirm("item-1", { runId: "run-2", entry: "screen" }),
+    ).toEqual({ ok: true });
   });
 
   test("answers not_found for an item that does not exist", () => {
     expect(
-      setUp({ item: undefined }).confirm("item-1", { runId: "run-2" }),
+      setUp({ item: undefined }).confirm("item-1", {
+        runId: "run-2",
+        entry: "screen",
+      }),
     ).toEqual({ ok: false, reason: "not_found" });
   });
 
@@ -158,7 +172,7 @@ describe("createConfirmWorkItem", () => {
       item: { ...ITEM, status: "todo" },
     });
 
-    expect(confirm("item-1", { runId: "run-2" })).toEqual({
+    expect(confirm("item-1", { runId: "run-2", entry: "screen" })).toEqual({
       ok: false,
       reason: "not_confirmable",
     });
@@ -167,7 +181,7 @@ describe("createConfirmWorkItem", () => {
   test("answers run_changed when the person saw an older run", () => {
     const { confirm } = setUp({ runs: [run("run-2"), run("run-1")] });
 
-    expect(confirm("item-1", { runId: "run-1" })).toEqual({
+    expect(confirm("item-1", { runId: "run-1", entry: "screen" })).toEqual({
       ok: false,
       reason: "run_changed",
     });
@@ -176,7 +190,7 @@ describe("createConfirmWorkItem", () => {
   test("does not write anything when it refuses", () => {
     const { confirm, finishes } = setUp({ runs: [run("run-2")] });
 
-    confirm("item-1", { runId: "run-1" });
+    confirm("item-1", { runId: "run-1", entry: "screen" });
 
     expect(finishes).toEqual([]);
   });
@@ -186,12 +200,17 @@ describe("createConfirmWorkItem", () => {
       runs: [run("run-3", { originRunId: "run-2" }), run("run-2")],
     });
 
-    expect(confirm("item-1", { runId: "run-2" })).toEqual({ ok: true });
+    expect(confirm("item-1", { runId: "run-2", entry: "screen" })).toEqual({
+      ok: true,
+    });
   });
 
   test("answers conflict when the status moved before the write", () => {
     expect(
-      setUp({ finished: false }).confirm("item-1", { runId: "run-2" }),
+      setUp({ finished: false }).confirm("item-1", {
+        runId: "run-2",
+        entry: "screen",
+      }),
     ).toEqual({ ok: false, reason: "conflict" });
   });
 });
@@ -214,7 +233,7 @@ describe("createConfirmWorkItem for an item that waits for the CI after the merg
   test("finishes the item from the waiting state as the human when the CI failed", () => {
     const { confirm, finishes } = setUp({ item: WAITING, record: FAILED });
 
-    confirm("item-1", { runId: "run-2" });
+    confirm("item-1", { runId: "run-2", entry: "screen" });
 
     expect(finishes).toEqual([
       {
@@ -226,6 +245,7 @@ describe("createConfirmWorkItem for an item that waits for the CI after the merg
           actor: "human",
           reason: "confirmed",
           runId: "run-2",
+          entry: "screen",
         },
       },
     ]);
@@ -236,7 +256,7 @@ describe("createConfirmWorkItem for an item that waits for the CI after the merg
       setUp({
         item: WAITING,
         record: { ...FAILED, ci: null },
-      }).confirm("item-1", { runId: "run-2" }),
+      }).confirm("item-1", { runId: "run-2", entry: "screen" }),
     ).toEqual({ ok: true });
   });
 
@@ -245,13 +265,16 @@ describe("createConfirmWorkItem for an item that waits for the CI after the merg
       setUp({
         item: WAITING,
         record: { ...FAILED, ci: null, mergedAt: NOW },
-      }).confirm("item-1", { runId: "run-2" }),
+      }).confirm("item-1", { runId: "run-2", entry: "screen" }),
     ).toEqual({ ok: false, reason: "not_confirmable" });
   });
 
   test("answers not_confirmable when there is no record of the merge", () => {
     expect(
-      setUp({ item: WAITING }).confirm("item-1", { runId: "run-2" }),
+      setUp({ item: WAITING }).confirm("item-1", {
+        runId: "run-2",
+        entry: "screen",
+      }),
     ).toEqual({ ok: false, reason: "not_confirmable" });
   });
 });

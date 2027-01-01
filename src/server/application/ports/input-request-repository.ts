@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { InputBrief } from "@/server/domain/input-brief";
 import type { InputRequest } from "@/server/domain/input-request";
 
@@ -63,16 +64,22 @@ export interface InputRequestRepository {
   recordBrief(id: string, brief: InputBrief): void;
 
   /**
-   * 開いた止まりに、補足と答えた時刻を書く。
+   * 開いた止まりに、補足と答えた時刻と入口を書く。
    *
    * タスクが入力待ちで、止まりが開いていて、まだ答えていないときだけ書く。確かめと書き込みは、1つのトランザクションで行う。
    *
    * @param id 止まりの ID。
    * @param note 人の補足。ないときは null。
    * @param at 答えた時刻。
+   * @param entry 「続ける」を送った入口。
    * @returns 書いたら true。条件に合わなければ、何も書かずに false。
    */
-  answer(id: string, note: string | null, at: Date): boolean;
+  answer(
+    id: string,
+    note: string | null,
+    at: Date,
+    entry: DecisionEntry,
+  ): boolean;
 
   /**
    * 開いた止まりを、閉じる。やり直しが、作業のフォルダを消す前に、続きの実行と答えを止めるために使う。
@@ -90,7 +97,7 @@ export interface InputRequestRepository {
    * `close` で閉じた止まりを、開いた止まりに戻す。作業のフォルダを消せなかったときに、続けられる状態へ戻すために使う。
    *
    * 続きの実行を始めた止まりは、戻さない。閉じている間にタスクの状態が変わっていれば、それに合わせる。
-   * 入力待ちのままなら、答えた時刻と補足ごと戻す。中止されていれば、答えた時刻を外して戻す(補足は残す)。
+   * 入力待ちのままなら、答えた時刻と入口と補足ごと戻す。中止されていれば、答えた時刻と入口を外して戻す(補足は残す)。
    * 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まるため。
    * それ以外(やり直しで着手待ちに戻ったなど)なら、戻さない。開いた止まりが、着手待ちのタスクに残らないようにするため。
    *

@@ -217,6 +217,7 @@ const OPEN_STOP: InputRequest = {
   askedAt: new Date("2026-12-02T00:00:00.000Z"),
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 };
@@ -359,6 +360,7 @@ function setUp(
         : {
             from: "awaiting_input",
             to: "done",
+            entry: null,
             reason: intake.lastReason,
             runId: "run-1",
           },

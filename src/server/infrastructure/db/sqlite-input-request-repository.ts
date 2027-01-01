@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -97,7 +98,13 @@ type InputRequestRow = typeof inputRequests.$inferSelect;
 // 失敗の種類は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toInputRequest(row: InputRequestRow): InputRequest {
-  const { failureKind, facts: storedFacts, brief, ...rest } = row;
+  const {
+    failureKind,
+    facts: storedFacts,
+    brief,
+    answeredEntry,
+    ...rest
+  } = row;
   if (!isFailureKind(failureKind)) {
     throw new Error(
       `Invalid input request row ${row.id}: failureKind invalid_value`,
@@ -110,6 +117,7 @@ function toInputRequest(row: InputRequestRow): InputRequest {
     facts: facts ?? null,
     factsUnreadable: facts === undefined,
     brief: parseStoredBrief(brief),
+    answeredEntry: storedDecisionEntry(answeredEntry),
   };
 }
 
@@ -275,7 +283,7 @@ export function createSqliteInputRequestRepository(
           // 閉じている間に中止されていれば、答えを外す。中止は、止まりが閉じていて、答えを外せなかったため。
           // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。補足は残す。
           tx.update(inputRequests)
-            .set({ closedAt: null, answeredAt: null })
+            .set({ closedAt: null, answeredAt: null, answeredEntry: null })
             .where(closedOf("canceled"))
             .run();
         },
@@ -283,11 +291,11 @@ export function createSqliteInputRequestRepository(
       );
     },
 
-    answer(id, note, at) {
+    answer(id, note, at, entry) {
       // 確かめと書き込みを1つの文で行うので、間に別の書き込みは入らない。
       const written = db
         .update(inputRequests)
-        .set({ note, answeredAt: at })
+        .set({ note, answeredAt: at, answeredEntry: entry })
         .where(
           and(
             eq(inputRequests.id, id),

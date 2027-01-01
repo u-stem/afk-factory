@@ -448,6 +448,32 @@ describe("a registered phone", () => {
     expect(entries).toEqual(["phone"]);
   });
 
+  test.each([
+    ["confirm", { runId: ID }],
+    ["continue", { inputRequestId: ID, note: "" }],
+    ["complete-no-change", { inputRequestId: ID, closeIssue: false }],
+  ])("marks what it decides with %s", async (path, body) => {
+    const entries: string[] = [];
+    const { send } = setUp({
+      confirmWorkItem: (_id, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+      continueWorkItem: async (_id, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+      completeNoChange: async (_id, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+    });
+
+    await send("POST", `/work-items/${ID}/${path}`, { body });
+
+    expect(entries).toEqual(["phone"]);
+  });
+
   test("marks what it adds with images", async () => {
     const sources: unknown[] = [];
     const { api } = setUp({
