@@ -131,10 +131,9 @@ export function waitingTimeRows(metrics: Metrics): readonly BoxedRow[] {
  * 内部エラーを、起きた場所と種類で分けた行を作る。順は、サーバーが返した順(多い順)のままにする。
  *
  * @param metrics 期間の数字。
- * @param now 今の時刻。日付に年を書くかを決める。
  * @returns 行か、代わりの文。
  */
-export function internalErrorBox(metrics: Metrics, now: Date): FailureBox {
+export function internalErrorBox(metrics: Metrics): FailureBox {
   const { label, of } = FAILURE_COUNTS.internalErrors;
   const rows = internalErrorRows(metrics.internalErrorGroups);
   return boxOf(
@@ -142,6 +141,6 @@ export function internalErrorBox(metrics: Metrics, now: Date): FailureBox {
       total: rows.reduce((sum, { count }) => sum + count, 0),
       unit: "件",
     }),
-    failureEmptyText(label, of(metrics), now),
+    failureEmptyText(label, of(metrics).recording),
   );
 }
