@@ -404,7 +404,7 @@ const CASES: readonly Case[] = [
       review:
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       audit:
-        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and the CLI; the MCP entry does not return audit results (docs/reference/mcp.md).",
+        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and the CLI; the MCP entry returns the result of an audit only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       auditRequestable:
         "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and the CLI; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
       rereviewRequestable:
