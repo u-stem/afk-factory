@@ -65,7 +65,7 @@ type Options = {
   readonly split?: null;
   readonly run?: null;
   readonly design?: RunDesign | null;
-  readonly requirements?: null;
+  readonly requirements?: RunRequirements | null;
   readonly approvedDigest?: string;
   /** サブタスクの行の順番。省くと、2番目のサブタスク。 */
   readonly order?: number;
@@ -109,7 +109,9 @@ function depsOf(options: Options): SplitParentDeps {
         : [options.unsplit === true ? UNSPLIT : (options.design ?? DESIGN)],
     ),
     runRequirements: createFakeRunRequirements(
-      options.requirements === null ? [] : [REQUIREMENTS],
+      options.requirements === null
+        ? []
+        : [options.requirements ?? REQUIREMENTS],
       () => "run-1",
     ),
   };
@@ -123,11 +125,27 @@ describe("parentApprovalLines", () => {
   const linesOf = (options: Options) =>
     parentApprovalLines(depsOf(options), "child-1");
 
-  test("tells that the design of the parent was approved over MCP", () => {
-    expect(linesOf({ design: { ...DESIGN, approvedEntry: "mcp" } })).toEqual([
-      "要件と設計: 親のタスクで MCP から承認",
-    ]);
-  });
+  test.each<[string, "mcp" | "screen", "mcp" | "screen", string[]]>([
+    ["both documents", "mcp", "mcp", ["要件と設計: 親のタスクで MCP から承認"]],
+    ["the design only", "screen", "mcp", ["設計: 親のタスクで MCP から承認"]],
+    [
+      "the requirements only",
+      "mcp",
+      "screen",
+      ["要件: 親のタスクで MCP から承認"],
+    ],
+    ["neither document", "screen", "screen", []],
+  ])(
+    "names what was approved over MCP for the parent (%s)",
+    (_, requirements, design, lines) => {
+      expect(
+        linesOf({
+          requirements: { ...REQUIREMENTS, approvedEntry: requirements },
+          design: { ...DESIGN, approvedEntry: design },
+        }),
+      ).toEqual(lines);
+    },
+  );
 
   test.each<[string, Options]>([
     [
