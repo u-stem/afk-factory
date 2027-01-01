@@ -1,7 +1,7 @@
 import { createLink, useRouterState } from "@tanstack/react-router";
 import { type LucideIcon, MenuIcon, MessageCircleIcon } from "lucide-react";
-import { LayoutGroup, m } from "motion/react";
-import { type MouseEvent, type Ref, useId } from "react";
+import { m } from "motion/react";
+import type { MouseEvent, Ref } from "react";
 
 import { NAV_SCREENS } from "@/client/components/nav-screens";
 import { useOnPhone } from "@/client/components/phone-mode";
@@ -10,7 +10,7 @@ import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
 import { intentPreload } from "@/client/lib/intent-preload";
 import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
-import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
+import { tapMotion } from "@/client/lib/motion";
 import { drawnLocation } from "@/client/lib/navigation-state";
 import { belongsToStats, staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
@@ -20,13 +20,35 @@ import { isWorkItemsPath } from "@/client/lib/work-items-path";
 const MotionLink = createLink(m.a);
 
 const ITEM_CLASS =
-  "relative isolate flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full text-[10px] leading-none font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:size-[22px] [&>svg]:stroke-[1.9]";
+  "flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full text-[10px] leading-none font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:size-[22px] [&>svg]:stroke-[1.9]";
 
 const scrollToTop = (reduceMotion: boolean) =>
   window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
 
+// 帯の項目の並び。選ばれた地の位置(`SelectedGround`)が、この順で決まる。
+const ITEMS = ["workItems", "stats", "menu"] as const;
+
 /**
- * 画面へ移る項目。選ばれている地は、選んだ項目へ滑って移る。
+ * 選ばれた項目の地。選んだ項目へ滑って移る。
+ *
+ * 位置は、項目の並びの何番目かで決め、画面では測らない。そのため、`layoutId` は使わない。
+ * iPhone の Safari は、スクロールの位置が変わる間、画面に固定した帯の位置を、ずれた値で答えることがある。
+ * 測る作りでは、そのずれを地の動きとみなし、地が上から降ってくる。
+ */
+function SelectedGround({ index }: { index: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      // 項目は同じ幅で、間は 0.125rem(ul の gap-0.5)、両端は 0.25rem(帯の p-1)である。
+      // 長さと曲線は、ほかの選択の地(`SELECTION_SLIDE`)と同じにする。
+      className="absolute inset-y-1 left-1 -z-10 w-[calc((100%-0.75rem)/3)] rounded-full bg-sidebar-selected transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      style={{ transform: `translateX(calc(${index} * (100% + 0.125rem)))` }}
+    />
+  );
+}
+
+/**
+ * 画面へ移る項目。
  * `readsAhead` の行き先は、触れたときに読み始める(`intentPreload`)。
  */
 function BarLink({
@@ -55,16 +77,6 @@ function BarLink({
       className={cn(ITEM_CLASS, isActive && "font-semibold text-primary-text")}
       {...tapMotion(reduceMotion)}
     >
-      {isActive && (
-        <m.span
-          layoutId="bottom-bar-selection"
-          aria-hidden="true"
-          transition={SELECTION_SLIDE}
-          // 角の丸みは style に書く。className の値は、地の伸び縮みで歪む。
-          style={{ borderRadius: 999 }}
-          className="absolute inset-0 -z-10 bg-sidebar-selected"
-        />
-      )}
       <Icon />
       {label}
     </MotionLink>
@@ -91,9 +103,8 @@ export function BottomBar({
   onAsk: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const layoutGroupId = useId();
   const shown = useRouterState({
-    select: (state) => {
+    select: (state): (typeof ITEMS)[number] | undefined => {
       const { pathname } = drawnLocation(state);
       if (isWorkItemsPath(pathname)) return "workItems";
       if (belongsToStats(pathname)) return "stats";
@@ -111,25 +122,26 @@ export function BottomBar({
   );
 
   return (
-    <LayoutGroup id={layoutGroupId}>
-      <m.nav
-        // 地の位置を、ページではなく画面を基準に測らせる。固定した箱に付けないと、本文を流した分だけ、地が縦に飛ぶ。
-        layoutScroll
-        aria-label="メイン"
-        data-bottom-bar
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
-          // 帯の周りで本文が切れて見えないよう、下へ向かって地の色に溶かす。
-          "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:to-transparent",
-        )}
-      >
-        <div className="mx-auto flex max-w-md items-center gap-2.5">
-          <ul
-            className={cn(
-              FLOATING_SURFACE,
-              "flex h-(--bottom-bar-height) min-w-0 flex-1 items-center gap-0.5 p-1 *:min-w-0 *:flex-1",
-            )}
-          >
+    <nav
+      aria-label="メイン"
+      data-bottom-bar
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
+        // 帯の周りで本文が切れて見えないよう、下へ向かって地の色に溶かす。
+        "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:to-transparent",
+      )}
+    >
+      <div className="mx-auto flex max-w-md items-center gap-2.5">
+        <div
+          className={cn(
+            FLOATING_SURFACE,
+            "relative isolate h-(--bottom-bar-height) min-w-0 flex-1 p-1",
+          )}
+        >
+          {shown !== undefined && (
+            <SelectedGround index={ITEMS.indexOf(shown)} />
+          )}
+          <ul className="flex h-full items-center gap-0.5 *:min-w-0 *:flex-1">
             <li>
               <BarLink
                 {...NAV_SCREENS.workItems}
@@ -154,23 +166,23 @@ export function BottomBar({
               />
             </li>
           </ul>
-          {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}
-          <m.button
-            ref={askButton}
-            type="button"
-            aria-label="アシスタントに聞く"
-            aria-haspopup="dialog"
-            onClick={onAsk}
-            className={cn(
-              FLOATING_SURFACE,
-              "grid size-(--bottom-bar-height) shrink-0 place-items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            )}
-            {...tapMotion(reduceMotion)}
-          >
-            <MessageCircleIcon className="size-[22px] stroke-[1.9]" />
-          </m.button>
         </div>
-      </m.nav>
-    </LayoutGroup>
+        {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}
+        <m.button
+          ref={askButton}
+          type="button"
+          aria-label="アシスタントに聞く"
+          aria-haspopup="dialog"
+          onClick={onAsk}
+          className={cn(
+            FLOATING_SURFACE,
+            "grid size-(--bottom-bar-height) shrink-0 place-items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          )}
+          {...tapMotion(reduceMotion)}
+        >
+          <MessageCircleIcon className="size-[22px] stroke-[1.9]" />
+        </m.button>
+      </div>
+    </nav>
   );
 }
