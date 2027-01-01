@@ -17,6 +17,7 @@ import {
   type RedoNote,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
+  answersEntryQuestion,
   type ChangeRequestEntry,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
@@ -25,6 +26,7 @@ import {
   findingLocation,
   isCiEntryKind,
   isConflictEntryKind,
+  isDelegatedEntryKind,
   isFindingEntryKind,
   isGithubEntryKind,
   PR_BODY_MAX_LENGTH,
@@ -1031,6 +1033,8 @@ export function revisionPrompt(
   const conflictTag = `<conflict-paths-${fenced.nonce}>`;
   // 衝突の解消の依頼の文は、いつも同じ決まった文なので、写させない決まりは、打った文(`screen`)にだけ付ける。
   const typed = entries.some((entry) => entry.kind === "screen");
+  const delegatedTyped = entries.some((entry) => entry.kind === "delegated");
+  const delegated = entries.some((entry) => isDelegatedEntryKind(entry.kind));
   const hasFinding = entries.some((entry) => isFindingEntryKind(entry.kind));
   const fromGitHub = entries.some((entry) => isGithubEntryKind(entry.kind));
   return [
@@ -1059,6 +1063,11 @@ export function revisionPrompt(
           `「${ENTRY_SOURCE_TEXTS.screen}」と書いた修正依頼の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。この依頼はファクトリーの中にだけ残り、PR は公開されていることがあります。`,
         ]
       : []),
+    ...(delegatedTyped
+      ? [
+          `「${ENTRY_SOURCE_TEXTS.delegated}」と書いた修正依頼の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。この依頼はファクトリーの中にだけ残り、PR は公開されていることがあります。`,
+        ]
+      : []),
     ...(fromGitHub
       ? ["「GitHub の」と書いた修正依頼は、もう公開されています。"]
       : []),
@@ -1082,7 +1091,7 @@ export function revisionPrompt(
           `- ${largeFixLine("`decline` にして")}`,
           // 理由: 書かないと、指摘と人の依頼が混ざった実行で、人の依頼まで大きさで見送ることがあるため。
           // 消してよい条件: この行を外した混ざった実行で、大きい人の依頼も直すことを確かめたとき。
-          "- 大きさで見送ってよいのは、指摘だけです。人の修正依頼は、大きくても直してください。",
+          `- 大きさで見送ってよいのは、指摘だけです。${delegated ? "人の修正依頼と、利用者が判断を任せたエージェントの依頼は" : "人の修正依頼は"}、大きくても直してください。`,
           // 理由: 書かないと、質問に答えず、要らない変更をコミットすることがあるため。
           // 消してよい条件: この指示を外した実行で、質問に `answer` で答え、欠陥がなければコードを変えないことを確かめたとき。
           "- `q` は質問です。種別は `answer` にして、答えを書いてください。本物の欠陥が分かったときだけ、コードを直してください。",
@@ -1136,6 +1145,7 @@ export type RevisionMaterial = {
 
 // 頼みの最初に書く、何に沿って直すか。
 // ファクトリーが自分で並べた依頼(衝突の解消、落ちた CI の修正、レビューの指摘)だけのときは、人が頼んだとは言わない。
+// MCP の入口からの依頼は、人の依頼と言い分ける。
 function revisionSubject(
   entries: readonly { readonly kind: ChangeRequestEntry["kind"] }[],
 ): string {
@@ -1146,12 +1156,30 @@ function revisionSubject(
       : "ファクトリーが並べた依頼";
   }
   return [
-    "人の修正依頼",
+    ...requesterSubjects(entries),
     ...(hasFinding ? ["ファクトリーのレビューの指摘"] : []),
     ...(entries.some(({ kind }) => isCiEntryKind(kind))
       ? ["ファクトリーが並べた、落ちた CI の修正の依頼"]
       : []),
   ].join("と、");
+}
+
+// 頼んだ側の呼び方。MCP からの中身がなければ、人の依頼とする。
+function requesterSubjects(
+  entries: readonly { readonly kind: ChangeRequestEntry["kind"] }[],
+): readonly string[] {
+  if (!entries.some(({ kind }) => isDelegatedEntryKind(kind))) {
+    return ["人の修正依頼"];
+  }
+  const byPerson = entries.some(
+    ({ kind }) =>
+      !isDelegatedEntryKind(kind) &&
+      !answersEntryQuestion("isQueuedByFactory", kind),
+  );
+  return [
+    ...(byPerson ? ["人の修正依頼"] : []),
+    "利用者が判断を任せたエージェントの依頼",
+  ];
 }
 
 // 落ちた CI の直し方と、失敗したジョブのログ。検証の直しのために頼みを作り直すときは、ログがない。
@@ -1501,7 +1529,7 @@ const REVISED_OMISSIONS_RULE = [
   `- 今の本文に「${OMISSIONS_HEADING}」の節があれば、テンプレートになくても、本文の最後に残してください。`,
   `  - 一覧は、\`<details>\` の折りたたみに入れ、\`<summary>\` に「${omissionCountText(3, 2)}」の形で、今の数を書いてください。`,
   "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
-  `  - 誰が外したかは、「${DECIDER_LABELS.human}」「${DECIDER_LABELS.agent}」「${REVISED_BY_HUMAN_LABEL}」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。`,
+  `  - 誰が外したかは、「${DECIDER_LABELS.human}」「${DECIDER_LABELS.agent}」「${REVISED_BY_HUMAN_LABEL}」のどれかを、そのまま書いてください。3つ目は、修正依頼で変わった部分だけに使い、迷うときは2つ目にします。`,
   "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば、折りたたみの代わりに「なし」と書いてください。",
   "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。この節だけは、修正依頼で変わったことを理由に書いてください。依頼の文は写さないでください。",
   `  - 「${OMISSIONS_UNREAD}」とあれば、その文を残し、分かった部分だけを足してください。「なし」に変えないでください。`,

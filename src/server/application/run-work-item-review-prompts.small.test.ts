@@ -379,6 +379,32 @@ describe("reviewPrompt", () => {
       );
     });
 
+    test("says that a request came from an agent the user lets decide", () => {
+      const text = withRequest({
+        requests: [{ ...ASKED, kind: "delegated" }],
+      });
+
+      expect(text).toContain(
+        "利用者が判断を任せたエージェントの修正依頼(出どころ: MCP の入口、",
+      );
+    });
+
+    test("names such an agent among who asked after the pull request", () => {
+      const text = withRequest({
+        requests: [{ ...ASKED, kind: "delegated" }],
+      });
+
+      expect(text).toContain(
+        "PR を作った後に、人か、利用者が判断を任せたエージェントが出した修正依頼は、",
+      );
+    });
+
+    test("names only a person when a person alone asked", () => {
+      expect(withRequest({ requests: [ASKED] })).toContain(
+        "PR を作った後に、人が出した修正依頼は、",
+      );
+    });
+
     test("asks to weigh the reason of a declined request only when there is an answer", () => {
       const line = "見送られた依頼は、理由に同意できないときだけ指摘にして";
       const answer = { kind: "decline", body: "No" } as const;

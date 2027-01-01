@@ -38,8 +38,8 @@ export const OMISSIONS_HEADING = "## 依頼の範囲で対応しなかったこ�
 export const OMISSIONS_UNREAD =
   "エージェントの回答から読み取れなかったため、確認できていません。";
 
-/** 人の修正依頼で変わった部分に添える文。修正の実行だけが、エージェントに書かせる。 */
-export const REVISED_BY_HUMAN_LABEL = "人の修正依頼で変えた";
+/** 修正依頼で変わった部分に添える文。修正の実行だけが、エージェントに書かせる。依頼は MCP の入口からも出せるので、だれの依頼かは言わない。 */
+export const REVISED_BY_HUMAN_LABEL = "修正依頼で変えた";
 
 /** 部分ごとに添える、誰が外したかの文。修正の実行に、項目の形を伝える文も使う。要件は、MCP からも承認できるので、だれが承認したかは言わない。 */
 export const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
@@ -58,6 +58,7 @@ const FORMER_WORDS = [
   ],
   ["エージェントの判断で入れなかった", DECIDER_LABELS.agent],
   ["人が承認した要件で外した", DECIDER_LABELS.human],
+  ["人の修正依頼で変えた", REVISED_BY_HUMAN_LABEL],
 ] as const;
 
 /**
@@ -226,7 +227,7 @@ function deciderOf(part: readonly string[]): ListedOmission["decidedBy"] {
  * 本文から読み戻した、入れなかった部分の1つ。文は、エージェントが書いた信頼しない文である。
  *
  * `reason` は、理由が書いていなければ null。
- * `decidedBy` は、誰が外したか。`human_request` は、人の修正依頼で変えた部分、`unreadable` は、誰が外したかを読み取れない部分である。
+ * `decidedBy` は、誰が外したか。`human_request` は、修正依頼で変えた部分、`unreadable` は、誰が外したかを読み取れない部分である。
  */
 export type ListedOmission = {
   readonly part: string;
