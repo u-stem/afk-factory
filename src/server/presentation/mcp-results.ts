@@ -1106,13 +1106,12 @@ export const resultContent = z.object({
 });
 
 // 止まったときに、ファクトリーが確かめた事実。検証の名前とパスは、リポジトリが書いた文。
+// 金額の上限(`budgetUsd`)と直せる回数(`fixLimit`)は、設定の値なので返さない。上限で止まったことは、`budgetLow` と `fixNotStarted` で分かる。
 const stopFacts = z.object({
   failedCheck: z.string().nullable(),
   fixCount: count,
-  fixLimit: count,
   activeMs: z.number(),
   costUsd: z.number(),
-  budgetUsd: z.number().nullable(),
   budgetLow: z.boolean(),
   fixNotStarted: z.boolean(),
   headSha: z.string().nullable(),

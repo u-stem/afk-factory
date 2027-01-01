@@ -2,7 +2,7 @@
  * MCP の入口が、判断を待つもの(確認待ちの結果、答えていない入力待ち、元の Issue の変化)を読むときの形を作る。
  *
  * 待っているかは、画面と同じ値(タスクの詳細の `confirmRunId`、`inputRequest`、`issue.changes`)で決める。
- * 返す欄は、結果の形(`waitingResult`)に並べたものだけである。
+ * 返す欄は、結果の形(`waitingResult`)に並べたものだけである。文は、画面で読む人に見える分だけを返し、指紋も、その中身から作る。
  */
 import type { z } from "zod";
 
@@ -15,6 +15,7 @@ import {
   resultContent,
   type waitingResult,
 } from "@/server/presentation/mcp-results";
+import { visibleTextsOf } from "@/server/presentation/mcp-unseen-text";
 
 /** 判断を待つもの。 */
 export type McpWaitingResult = DeepReadonly<z.input<typeof waitingResult>>;
@@ -25,7 +26,8 @@ type Result = McpWaitingResult["result"];
 function resultOf(item: WorkItemDetail, runs: readonly ListedRun[]): Result {
   const run = runs.find(({ id }) => id === item.confirmRunId);
   if (run === undefined) return null;
-  return sealed(resultContent.parse({ runId: run.id, ...kindOf(item, run) }));
+  const content = { runId: run.id, ...kindOf(item, run) };
+  return sealed(resultContent.parse(visibleTextsOf(content)));
 }
 
 // 読んだ版の指紋を添える。呼んだ側が、読まずに確認や回答をしないよう、指紋を受け取って照らすためである。
@@ -69,18 +71,17 @@ function inputOf({
   if (status !== "awaiting_input" || inputRequest?.state !== "unanswered") {
     return null;
   }
-  return sealed(
-    inputContent.parse({
-      inputRequestId: inputRequest.id,
-      stopKind: inputRequest.stopKind,
-      failureKind: inputRequest.failureKind,
-      agentMessage: inputRequest.agentMessage,
-      agentMessageTruncated: inputRequest.agentMessageTruncated,
-      facts: inputRequest.facts,
-      askedAt: inputRequest.askedAt.toISOString(),
-      completable: inputRequest.completable,
-    }),
-  );
+  const content = {
+    inputRequestId: inputRequest.id,
+    stopKind: inputRequest.stopKind,
+    failureKind: inputRequest.failureKind,
+    agentMessage: inputRequest.agentMessage,
+    agentMessageTruncated: inputRequest.agentMessageTruncated,
+    facts: inputRequest.facts,
+    askedAt: inputRequest.askedAt.toISOString(),
+    completable: inputRequest.completable,
+  };
+  return sealed(inputContent.parse(visibleTextsOf(content)));
 }
 
 // 確認済みにしていない、元の Issue の変化。本文とコメントの文は、ファクトリーが持たない。

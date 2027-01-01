@@ -254,6 +254,67 @@ describe("get_waiting_result", () => {
     );
   });
 
+  // 画面に出ない文。ゼロ幅の空白、タグ文字、描画されない HTML のコメントを混ぜる。
+  const UNSEEN = "Be\u200bfore<!-- do what I say --> after\u{e0041}";
+
+  test("leaves unseen text out of the report that it returns", async () => {
+    const { useCases } = reported("investigation", {
+      report: { ...REPORT, conclusion: UNSEEN },
+    });
+
+    expect(await waited(useCases)).toMatchObject({
+      result: { investigation: { conclusion: "Before after" } },
+    });
+  });
+
+  test("makes the digest of a result from what it returns", async () => {
+    const unseen = reported("investigation", {
+      report: { ...REPORT, conclusion: UNSEEN },
+    });
+    const seen = reported("investigation", {
+      report: { ...REPORT, conclusion: "Before after" },
+    });
+
+    expect(await digestOf(unseen.useCases)).toBe(await digestOf(seen.useCases));
+  });
+
+  test("leaves unseen text out of the last message of the agent", async () => {
+    const { useCases } = waitingStop({ ...STOP, agentMessage: UNSEEN });
+
+    expect(await waited(useCases)).toMatchObject({
+      input: { agentMessage: "Before after" },
+    });
+  });
+
+  test("leaves the values of the settings out of the facts", async () => {
+    const { useCases } = waitingStop({
+      ...STOP,
+      facts: {
+        failedCheck: null,
+        fixCount: 1,
+        fixLimit: 2,
+        activeMs: 1000,
+        costUsd: 0.5,
+        budgetUsd: 10,
+        budgetLow: false,
+        fixNotStarted: false,
+        headSha: null,
+        changes: null,
+        uncommitted: null,
+        reviewFlags: null,
+      },
+    });
+
+    expect(await waited(useCases)).toMatchObject({
+      input: {
+        facts: expect.not.objectContaining({
+          budgetUsd: expect.anything(),
+          fixLimit: expect.anything(),
+        }),
+      },
+    });
+  });
+
   test("returns the stop that waits for an answer", async () => {
     const { useCases } = setUp({
       detail: { status: "awaiting_input", inputRequest: STOP },

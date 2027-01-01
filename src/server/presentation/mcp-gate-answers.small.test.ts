@@ -319,6 +319,24 @@ describe("approve_document", () => {
     },
   );
 
+  test("takes the words of an option without its unseen text as that option", async () => {
+    const questions = [
+      gateQuestion({
+        options: ["Every hour", "Every\u200b day<!-- note -->"],
+        redoOptions: [2],
+      }),
+    ];
+    const { useCases } = recording([
+      designGateRun({ design: designWith(questions) }),
+    ]);
+
+    const result = await approveAsked(useCases, {
+      answers: [{ question: 1, text: "Every day" }],
+    });
+
+    expect(result).toEqual(refusal("answer_needs_redo"));
+  });
+
   test.each([
     ["no digest of the questions", undefined],
     ["another digest of the questions", OLD_DIGEST],

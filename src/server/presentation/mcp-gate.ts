@@ -38,6 +38,10 @@ import {
   STARTS_WORK_EACH_TIME,
   type ToolHost,
 } from "@/server/presentation/mcp-tool-parts";
+import {
+  visibleText,
+  visibleTextsOf,
+} from "@/server/presentation/mcp-unseen-text";
 import { documentDigest } from "@/server/presentation/schemas/runs";
 
 /** 要件と設計の確認のツールが呼ぶユースケース。 */
@@ -116,7 +120,9 @@ function registerReadTools(
           withGate(useCases, host, itemId, (waiting) =>
             success(
               waitingDocument,
-              toWaitingDocument(useCases.gateRules, waiting),
+              waitingDocument.parse(
+                visibleTextsOf(toWaitingDocument(useCases.gateRules, waiting)),
+              ),
             ),
           ),
         ),
@@ -151,7 +157,7 @@ function registerReadTools(
             return success(designMockup, {
               runId: gate.run.id,
               mockup: mockupSealOf(read.html),
-              assumptions: drawn.assumptions,
+              assumptions: drawn.assumptions.map(visibleText),
               html: read.html,
             });
           }),
