@@ -25,7 +25,7 @@ git config --global user.email "<メールアドレス>"
 1. afktory を clone して、そのフォルダに移ります
 
    ```bash
-   git clone <afktory の URL>
+   git clone https://github.com/u-stem/afktory.git
    cd afktory
    ```
 

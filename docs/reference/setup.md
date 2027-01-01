@@ -33,7 +33,7 @@ afktory を使い始めるまでの手順です。
 clone した後は、リポジトリのフォルダで、`./setup` を実行します。
 
 ```bash
-git clone <リポジトリの URL>
+git clone https://github.com/u-stem/afktory.git
 cd afktory
 ./setup
 ```

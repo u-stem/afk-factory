@@ -16,6 +16,7 @@
 - 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
+  - 利用者が見本で画面を試す手順も、README だけに書く
 - 脆弱性の報告のしかたと、修正するバージョン: [SECURITY.md](../SECURITY.md)
 - Issue と PR の出し方（外から参加する人向け）: [CONTRIBUTING.md](../CONTRIBUTING.md)
 - コードを使える条件（ライセンス）: [LICENSE](../LICENSE)
