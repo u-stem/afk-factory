@@ -479,9 +479,6 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
 | `scheduledChecks` | 決めた頻度で実行する点検の登録                              | 任意 |
 
-- 前の名前のフォルダ（`.afk-factory/`）に置いた設定も読みます
-  - `.afktory/` に同じものがないときだけです
-  - 名前の変え方は、[upgrading.md](./upgrading.md) の「名前が変わった版に上げる」にあります
 - `requires` と `services` は、下の「Docker を使うリポジトリ」と「コマンドの囲い」にあります
 - `setup` が、リポジトリの git の設定に足した値は、ファクトリーの git には効きません
   - 例: `git lfs install --local`、`core.excludesFile`、`core.autocrlf`

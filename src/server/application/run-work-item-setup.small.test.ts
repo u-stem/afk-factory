@@ -70,7 +70,6 @@ const HEAD = "b".repeat(40);
 const TRAILER = COMMIT_TRAILER;
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afktory/config.json";
-const FORMER_CONFIG_PATH = ".afk-factory/config.json";
 
 const RUN: Run = {
   extensionRepository: null,
@@ -279,8 +278,6 @@ type Options = {
   prText?: SetupPrText | undefined;
   /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
   startConfig?: string;
-  /** 着手のコミットの、前の名前のフォルダにある設定のファイル。 */
-  formerStartConfig?: string;
   /** リポジトリの拡張に上書きする値。 */
   repositoryStage?: Partial<StageExtensions>;
   /** プロダクトの拡張に上書きする値。渡すと、プロダクトに拡張リポジトリを結んでいた実行にする。 */
@@ -431,9 +428,6 @@ function setUp(options: Options = {}) {
         readPaths.push(`${sha} ${path}`);
         if (path === CONFIG_PATH && sha === HEAD) return nextHead().text;
         if (path === CONFIG_PATH && sha === SHA) return options.startConfig;
-        if (path === FORMER_CONFIG_PATH && sha === SHA) {
-          return options.formerStartConfig;
-        }
         if (path === "CLAUDE.md" && sha === HEAD) {
           return options.claudeMd === null
             ? undefined
@@ -843,12 +837,6 @@ describe("a setup item", () => {
         detail:
           ".afktory/config.json is already in the commit the run started from",
       });
-    });
-
-    test("fails the run when the config file is in the former folder", async () => {
-      const result = await failure({ formerStartConfig: "{}" });
-
-      expect(result.kind).toBe("config_exists");
     });
 
     test("does not ask the agent when the config file is already there", async () => {
