@@ -554,31 +554,29 @@ describe("what the entry tells a client", () => {
   );
 });
 
-describe("what the tools say about a proposal of the factory", () => {
-  const described = async (delegated: boolean, name: string) => {
-    const reply = await createMcp(
-      gateUseCases({ documentApprovalDelegated: () => delegated }),
-    ).request("/mcp", {
-      method: "POST",
-      headers: {
-        Host: "127.0.0.1:23500",
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
-    const listed = z
-      .object({
-        result: z.object({
-          tools: z.array(
-            z.object({ name: z.string(), description: z.string() }),
-          ),
-        }),
-      })
-      .parse(await reply.json());
-    return listed.result.tools.find((tool) => tool.name === name)?.description;
-  };
+const described = async (delegated: boolean, name: string) => {
+  const reply = await createMcp(
+    gateUseCases({ documentApprovalDelegated: () => delegated }),
+  ).request("/mcp", {
+    method: "POST",
+    headers: {
+      Host: "127.0.0.1:23500",
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  const listed = z
+    .object({
+      result: z.object({
+        tools: z.array(z.object({ name: z.string(), description: z.string() })),
+      }),
+    })
+    .parse(await reply.json());
+  return listed.result.tools.find((tool) => tool.name === name)?.description;
+};
 
+describe("what the tools say about a proposal of the factory", () => {
   test.each([
     [true, "release_work_item", "which the user lets you do"],
     [false, "release_work_item", "only the user decides that"],
@@ -591,5 +589,16 @@ describe("what the tools say about a proposal of the factory", () => {
     expect(await described(true, "retry_work_item")).not.toContain(
       "only the user can redo those",
     );
+  });
+});
+
+describe("what the tools of the gate ask of the agent", () => {
+  test.each([
+    ["redo_document", "in your own words"],
+    ["redo_mockup", "in your own words"],
+    ["approve_document", "in your own words"],
+    ["get_design_mockup", "HTML comments and hidden elements"],
+  ])("asks it in %s", async (name, said) => {
+    expect(await described(true, name)).toContain(said);
   });
 });

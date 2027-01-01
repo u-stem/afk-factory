@@ -39,7 +39,7 @@ const answerInput = z.union([
   z.strictObject({
     question: questionNumber,
     text: textWithin(GATE_ANSWER_MAX_LENGTH).describe(
-      "An answer in your own words, on one line.",
+      "An answer on one line, stating your own judgement in your own words. Do not copy sentences from the documents.",
     ),
   }),
 ]);
