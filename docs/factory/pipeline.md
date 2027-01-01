@@ -11716,7 +11716,10 @@ VM は、作業のフォルダを持つ実行ごとに1台である。
   - 利用者が「やり直す」か「中止」を選んだ（下の「やり直す」と「PR の確認待ちからの中止」）
   - 任せたエージェントが、MCP の入口で `close_pull_request` を呼んだ
     - 流れは、「やり直す」と「PR の確認待ちからの中止」と同じである
-    - 人か GitHub の依頼が待っている PR は、断る（`change_request_waiting`）
+    - 次の PR は、断る
+      - 人か GitHub の依頼が待っている（`change_request_waiting`）
+      - 承認済みである（`pull_request_approved`）
+      - 自動マージを設定してある（`auto_merge_enabled`）
     - 閉じた入口を、PR を作った実行に残す（`close_entry`）
   - PR のマージと、PR へのコメントは、しない
 

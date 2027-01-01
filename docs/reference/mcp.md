@@ -771,6 +771,7 @@ MCP の入口から足した、終わっていないタスクには、数の上�
     - `retry` は、タスクを着手待ちに戻し、最初からやり直します
   - 人の修正依頼か GitHub のコメントが待っていれば、`change_request_waiting` で断ります
     - 閉じると、待っている依頼を取り下げるためです
+  - 承認済みなら `pull_request_approved`、自動マージがあれば `auto_merge_enabled` で断ります
   - GitHub が閉じさせなかったときは、`close_failed` と `retryable` を返します
     - 何も変えていないので、あとで呼び直せます
   - 閉じたか分からないときは、`close_unconfirmed` を返します
