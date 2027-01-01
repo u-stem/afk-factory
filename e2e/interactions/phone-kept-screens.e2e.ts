@@ -42,6 +42,22 @@ const statsRead = (phone: Page) =>
     ),
   );
 
+// 「タスク」を開き直し、まだ開いていない「統計」の数字が届くまで待つ。
+// 登録の直後の画面も、「統計」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
+// 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
+async function openWithStatsRead(phone: Page): Promise<void> {
+  const url = phone.url();
+  await phone.goto("about:blank");
+  const read = statsRead(phone);
+  await phone.goto(url);
+  for (const response of await read) await response.finished();
+  await expect(titleOf(phone, "タスク")).toBeVisible();
+}
+
+// 統計の、数字と一緒に出るリンク。見出しは、数字を待つ間も出るので、読めているかの目印にならない。
+const numbersOf = (phone: Page) =>
+  phone.getByRole("link", { name: "品質を詳しく見る" });
+
 test("the two screens of the bar open at once on a phone, before the server answers", async ({
   factory,
   page,
@@ -49,22 +65,12 @@ test("the two screens of the bar open at once on a phone, before the server answ
 }) => {
   const { phone, close } = await openRegisteredPhone(factory, page, browser);
   try {
-    // 登録の直後の画面も、「統計」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
-    // 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
-    const url = phone.url();
-    await phone.goto("about:blank");
-    const read = statsRead(phone);
-    await phone.goto(url);
-    for (const response of await read) await response.finished();
-    await expect(titleOf(phone, "タスク")).toBeVisible();
+    await openWithStatsRead(phone);
     const release = await holdAnswers(phone);
     try {
       await tabOf(phone, "統計").click();
       await expect(titleOf(phone, "統計")).toBeVisible();
-      // 見出しは、数字を待つ間も出る。数字と一緒に出るリンクで、読めていることを確かめる。
-      await expect(
-        phone.getByRole("link", { name: "品質を詳しく見る" }),
-      ).toBeVisible();
+      await expect(numbersOf(phone)).toBeVisible();
       await tabOf(phone, "タスク").click();
       await expect(titleOf(phone, "タスク")).toBeVisible();
       await expect(
@@ -72,6 +78,32 @@ test("the two screens of the bar open at once on a phone, before the server answ
       ).toHaveCount(0);
     } finally {
       // 止めた答えを返してから閉じる。返さないと、閉じるのを待ち続ける。
+      release();
+      await phone.unrouteAll({ behavior: "wait" });
+    }
+  } finally {
+    await close();
+  }
+});
+
+// 触れた時点で読み始めると、その答えが届くまで、移れなくなる。前もって読んだだけで、まだ開いていない画面を、数字を使い回す1分が過ぎた後に押すと起きる。
+test("a finger that touches the statistics does not make them wait for the server", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, close } = await openRegisteredPhone(factory, page, browser);
+  try {
+    // 画面は、読み込んだときの時計を持ち続けるので、開き直す前に差し替える。
+    await phone.clock.install();
+    await openWithStatsRead(phone);
+    await phone.clock.setSystemTime(Date.now() + 2 * 60 * 1000);
+    const release = await holdAnswers(phone);
+    try {
+      await tabOf(phone, "統計").dispatchEvent("touchstart");
+      await tabOf(phone, "統計").click();
+      await expect(numbersOf(phone)).toBeVisible();
+    } finally {
       release();
       await phone.unrouteAll({ behavior: "wait" });
     }

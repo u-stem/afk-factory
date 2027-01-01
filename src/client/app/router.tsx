@@ -902,6 +902,7 @@ const statsOverviewRoute = createRoute({
 
 // 監査の数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
 // 読むのは、「品質」のタブを開いている間だけで、1回の問い合わせである。
+// デバイスでは、前に読めた数で先に開き、裏で読み直す(`keptScreens`)。
 // 範囲は、統計の数字と同じ両端の日付で決める。
 const loadAudits = reloadSafe(
   (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
