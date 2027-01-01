@@ -2,7 +2,7 @@
   "id": "/",
   "name": "afktory",
   "short_name": "afktory",
-  "description": "席を離れている間に開発が進む、ローカル完結のソフトウェアファクトリー。",
+  "description": "席を離れている間に開発が進む、Mac で動くソフトウェアファクトリー。",
   "lang": "ja",
   "start_url": "/",
   "scope": "/",

@@ -65,6 +65,7 @@ export PATH="$HOME/.local/bin:$PATH"
 mise trust mise.toml
 ```
 
+- 上端の「内部エラーが急に増えています」の知らせも、作り物です
 - 見本のタスクは、実際には進みません
   - 自動進行を有効にしても、動くのは偽の `claude` と `gh` です
 - 見本の PR や Issue は、実在しません
