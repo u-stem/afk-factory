@@ -1,7 +1,6 @@
 import { desc, eq, getTableColumns, or } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
-import { storedApprovalEntry } from "@/server/domain/approval-entry";
 import {
   canonicalDesignText,
   type NewRunDesign,
@@ -9,6 +8,7 @@ import {
 } from "@/server/domain/design";
 import { currentOverview } from "@/server/domain/design-overview";
 import { withAnswers, withoutAnswerMark } from "@/server/domain/gate-answers";
+import { storedGateEntry } from "@/server/domain/gate-entry";
 import { isCurrentRevisionOf } from "@/server/infrastructure/db/current-mockup-revision";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -173,7 +173,7 @@ export function createSqliteRunDesignRepository(
       createdAt: row.createdAt,
       approvedAt: row.approvedAt,
       approvedDigest: row.approvedDigest,
-      approvedEntry: storedApprovalEntry(row.approvedEntry),
+      approvedEntry: storedGateEntry(row.approvedEntry),
     };
   }
 

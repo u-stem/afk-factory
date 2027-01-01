@@ -1,8 +1,8 @@
 import { desc, eq, or } from "drizzle-orm";
 
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
-import { storedApprovalEntry } from "@/server/domain/approval-entry";
 import { withAnswers } from "@/server/domain/gate-answers";
+import { storedGateEntry } from "@/server/domain/gate-entry";
 import {
   canonicalRequirementsText,
   type RunRequirements,
@@ -70,7 +70,7 @@ export function createSqliteRunRequirementsRepository(
       createdAt: row.createdAt,
       approvedAt: row.approvedAt,
       approvedDigest: row.approvedDigest,
-      approvedEntry: storedApprovalEntry(row.approvedEntry),
+      approvedEntry: storedGateEntry(row.approvedEntry),
     };
   }
 

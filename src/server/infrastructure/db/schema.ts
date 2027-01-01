@@ -761,7 +761,7 @@ export const runRequirements = sqliteTable("run_requirements", {
   approvedDigest: text("approved_digest"),
   // 人が承認と一緒に答えた、この要件の決まっていない点の JSON 文字列。点の文と答えの並び。承認と一緒に1回だけ書く。NULL なら、答えていない。
   approvedAnswers: text("approved_answers"),
-  // 承認した入口(domain の `APPROVAL_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
+  // 承認した入口(domain の `GATE_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
   approvedEntry: text("approved_entry"),
 });
 

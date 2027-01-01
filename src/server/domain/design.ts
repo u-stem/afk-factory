@@ -1,4 +1,3 @@
-import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import {
   type DesignDecision,
   readDecision,
@@ -15,6 +14,7 @@ import {
   orderedSections,
 } from "@/server/domain/design-sections";
 import type { GivenAnswer } from "@/server/domain/gate-answers";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import {
   checkLines,
   clip,
@@ -451,7 +451,7 @@ export type RunDesign = Design & {
   /** 人が承認したときに見ていた設計の指紋。承認していなければ null。承認は1回だけ書き、書き換えない。 */
   readonly approvedDigest: string | null;
   /** 承認した入口。承認していないか、入口を残す前の承認なら null。 */
-  readonly approvedEntry: ApprovalEntry | null;
+  readonly approvedEntry: GateEntry | null;
   /**
    * 人が承認と一緒に答えた、決まっていない点。一緒に承認した要件の点も含む。答えていなければ、欄を持たない。
    *

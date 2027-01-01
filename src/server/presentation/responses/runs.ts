@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import type { ListedRun } from "@/server/application/list-runs";
-import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { RunDesign } from "@/server/domain/design";
@@ -17,6 +16,7 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import { answerTo } from "@/server/domain/gate-answers";
 import { documentApproved } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import {
   readsVerdict,
   rereviewsLeft,
@@ -149,7 +149,7 @@ function answeredQuestions(
 function approvalFields(
   document: Parameters<typeof documentApproved>[0] & {
     readonly approvedAt: Date | null;
-    readonly approvedEntry: ApprovalEntry | null;
+    readonly approvedEntry: GateEntry | null;
   },
 ) {
   const approved = documentApproved(document);
