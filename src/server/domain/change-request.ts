@@ -103,9 +103,6 @@ export type GithubEntryKind = (typeof GITHUB_ENTRY_KINDS)[number];
  */
 export const FACTORY_ENTRY_KINDS = ["auto_conflict"] as const;
 
-/** ファクトリーが人に代わって並べた、衝突の解消の依頼の中身の種別(`FACTORY_ENTRY_KINDS`)。 */
-export type FactoryEntryKind = (typeof FACTORY_ENTRY_KINDS)[number];
-
 /**
  * ファクトリーのレビューの指摘から並べた、依頼の中身の種別。
  *
@@ -129,17 +126,6 @@ export function isGithubEntryKind(
   kind: ChangeRequestEntryKind,
 ): kind is GithubEntryKind {
   return ENTRY_ORIGINS[kind] === "github";
-}
-
-/**
- * 依頼の中身の種別が、ファクトリーが人に代わって並べた衝突の解消の依頼(`auto_conflict`)かを答える。
- *
- * @param kind 依頼の中身の種別。
- */
-export function isFactoryEntryKind(
-  kind: ChangeRequestEntryKind,
-): kind is FactoryEntryKind {
-  return ENTRY_ORIGINS[kind] === "factory";
 }
 
 /**

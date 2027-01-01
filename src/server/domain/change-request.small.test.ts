@@ -22,7 +22,6 @@ import {
   isChangeRequestReplyKind,
   isCiEntryKind,
   isConflictEntryKind,
-  isFactoryEntryKind,
   isFindingEntryKind,
   isFindingOnly,
   isGithubEntryKind,
@@ -129,21 +128,6 @@ describe("isGithubEntryKind", () => {
     ["review_finding", false],
   ])("answers for %p", (kind, expected) => {
     expect(isGithubEntryKind(kind)).toBe(expected);
-  });
-});
-
-describe("isFactoryEntryKind", () => {
-  test.each<[ChangeRequestEntryKind, boolean]>([
-    ["screen", false],
-    ["conflict", false],
-    ["auto_conflict", true],
-    ["auto_ci", false],
-    ["review_comment", false],
-    ["review", false],
-    ["issue_comment", false],
-    ["review_finding", false],
-  ])("answers for %p", (kind, expected) => {
-    expect(isFactoryEntryKind(kind)).toBe(expected);
   });
 });
 
