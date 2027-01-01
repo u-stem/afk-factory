@@ -1682,7 +1682,7 @@ export const githubIssueNotices = sqliteTable(
 );
 
 // 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、サブタスクがすべて完了したときに、完了と同じトランザクションで足す。
-// PR のマージで完了した後に残った Issue を、人が閉じると選んだときも足す。あきらめた予定があれば、同じ行を入れ直す。
+// PR のマージで完了した後に残った Issue を、人か、任せたエージェントが閉じると選んだときも足す。あきらめた予定があれば、同じ行を入れ直す。
 // 人が閉じないと選んだときは、足さない。Issue の行は消さないので、この表の行も消さない。
 export const githubIssueClosures = sqliteTable("github_issue_closures", {
   // 閉じる Issue。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -1717,7 +1717,7 @@ export const githubIssueLeftovers = sqliteTable("github_issue_leftovers", {
   unreadableAt: integer("unreadable_at", { mode: "timestamp_ms" }),
   // 閉じていると読めた時刻。書いた後は、もう読まず、行を変えない。
   closedSeenAt: integer("closed_seen_at", { mode: "timestamp_ms" }),
-  // 人が、開いたまま残すと決めた時刻。書いた後は、もう読まず、知らせない。
+  // 人か、任せたエージェントが、開いたまま残すと決めた時刻。書いた後は、もう読まず、知らせない。
   keptAt: integer("kept_at", { mode: "timestamp_ms" }),
   // 残すと決めた入口。`kept_at` と一緒に書く。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。
   keptEntry: text("kept_entry"),

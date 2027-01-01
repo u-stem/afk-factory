@@ -29,16 +29,16 @@ export type IssueLeftoverRecord = {
   readonly unreadableAt: Date | null;
   /** 閉じていると読めた時刻。読めていなければ null。以後は、開き直されても、読まず、知らせない。 */
   readonly closedSeenAt: Date | null;
-  /** 人が、開いたまま残すと決めた時刻。決めていなければ null。以後は、読まず、知らせない。 */
+  /** 人か、任せたエージェントが、開いたまま残すと決めた時刻。決めていなければ null。以後は、読まず、知らせない。 */
   readonly keptAt: Date | null;
 };
 
-// もう読まず、知らせない記録か。閉じていると読めたか、人が残すと決めた。
+// もう読まず、知らせない記録か。閉じていると読めたか、残すと決めた。
 function isSettled(record: IssueLeftoverRecord): boolean {
   return record.closedSeenAt !== null || record.keptAt !== null;
 }
 
-/** 残っている元の Issue について、人が選ぶこと。`close` はファクトリーが閉じる。`keep` は開いたまま残し、もう知らせない。 */
+/** 残っている元の Issue について、人か、任せたエージェントが選ぶこと。`close` はファクトリーが閉じる。`keep` は開いたまま残し、もう知らせない。 */
 export const LEFTOVER_ISSUE_ACTIONS = ["close", "keep"] as const;
 
 /** `LEFTOVER_ISSUE_ACTIONS` の1つ。 */
@@ -58,8 +58,15 @@ export type LeftoverObservation = "open" | "closed" | "unreadable";
  * - `closing`: 閉じる予定が済んでいない
  * - `close_failed`: 期限を過ぎて閉じられず、最後の読み出しでも開いていた
  */
-export type IssueLeftoverState =
-  "open" | "unreadable" | "closing" | "close_failed";
+export type IssueLeftoverState = (typeof ISSUE_LEFTOVER_STATES)[number];
+
+/** `IssueLeftoverState` の一覧。MCP の入口の結果の形も、この配列から作る。 */
+export const ISSUE_LEFTOVER_STATES = [
+  "open",
+  "unreadable",
+  "closing",
+  "close_failed",
+] as const;
 
 /**
  * マージの後に残っている、元の Issue の状態を決める。
@@ -91,7 +98,7 @@ export function issueLeftoverStateOf(
 /**
  * 元の Issue の状態を、GitHub から読む必要があるか。
  *
- * 閉じたと読んだ Issue と、人が残すと決めた Issue と、閉じる予定が進行中か済んだ Issue は、読まない。
+ * 閉じたと読んだ Issue と、残すと決めた Issue と、閉じる予定が進行中か済んだ Issue は、読まない。
  * あきらめた予定の Issue は読む。人が GitHub で閉じたら、知らせを消すため。
  *
  * @param record 見張りの記録。まだ一度も読んでいなければ undefined。

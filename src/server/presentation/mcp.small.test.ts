@@ -498,6 +498,12 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
   const useCases: McpUseCases = {
     resultAnswersDelegated: () => true,
     workRequestsDelegated: () => true,
+    githubWritesDelegated: () => false,
+    closeAndCancelWorkItem: async () => ({ ok: true }),
+    closeAndRetryWorkItem: async () => ({ ok: true }),
+    requestReviewPost: async () => ({ ok: true }),
+    listLeftoverIssues: () => [],
+    decideLeftoverIssue: () => ({ ok: true }),
     requestChanges: (id, input) => {
       calls.push(["requestChanges", id, input]);
       return { ok: true };

@@ -153,7 +153,7 @@ export type Run = NewRun & {
   readonly pushAllowedSha: string | null;
   /** 人が承認した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
-  /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
+  /** PR をマージせずに閉じた理由。人が画面で選ぶか、閉じる操作が渡す。まだ選んでいないか、PR を閉じていなければ null。 */
   readonly closeReason: CloseReason | null;
   /** PR を閉じて中止かやり直しにした入口。ファクトリーが閉じていなければ null。 */
   readonly closeEntry: DecisionEntry | null;

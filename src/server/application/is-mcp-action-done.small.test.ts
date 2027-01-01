@@ -4,14 +4,26 @@ import {
   createIsMcpActionDone,
   type RepeatableAction,
 } from "@/server/application/is-mcp-action-done";
+import type { LeftoverDecision } from "@/server/application/ports/issue-leftover-store";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { InputRequest } from "@/server/domain/input-request";
-import type { PauseReason } from "@/server/domain/run";
+import type { CloseReason, PauseReason } from "@/server/domain/run";
 import {
   DESCRIPTION_MAX_LENGTH,
   type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
+
+// PR を作った実行。閉じていない。
+const OPENING_RUN = {
+  id: "run-1",
+  prNumber: 7,
+  closeReason: null,
+  closeEntry: null,
+  pauseReason: null,
+  resumeRequestedAt: null,
+} as const;
 
 type State = {
   /** undefined なら、タスクがないか消してある。 */
@@ -40,7 +52,13 @@ function done(action: RepeatableAction, state: State): boolean {
               runId: null,
             },
     },
-    runs: { listByWorkItem: () => [{ pauseReason, resumeRequestedAt }] },
+    leftovers: { decisionOf: () => undefined },
+    runs: {
+      listByWorkItem: () => [
+        { ...OPENING_RUN, pauseReason, resumeRequestedAt },
+      ],
+      closedPullRequestRunIds: () => new Set(),
+    },
   });
   return isDone(action, "item-1");
 }
@@ -159,7 +177,11 @@ describe("createIsMcpActionDone for an operation on what was read", () => {
                 ...state.last,
               },
       },
-      runs: { listByWorkItem: () => [] },
+      runs: {
+        listByWorkItem: () => [],
+        closedPullRequestRunIds: () => new Set(),
+      },
+      leftovers: { decisionOf: () => undefined },
       inputRequests: {
         listByWorkItem: () => [
           ...(state.newer === undefined ? [] : [{ ...STOP, ...state.newer }]),
@@ -271,4 +293,115 @@ describe("createIsMcpActionDone for an operation on what was read", () => {
       ).toBe(expected);
     },
   );
+});
+
+describe("createIsMcpActionDone for a pull request closed over MCP", () => {
+  type Closed = {
+    readonly status?: WorkItemStatus;
+    readonly prNumber?: number;
+    readonly closeReason?: CloseReason | null;
+    readonly closeEntry?: DecisionEntry | null;
+    readonly closedRunIds?: readonly string[];
+  };
+
+  const CANCEL = {
+    kind: "close_pull_request",
+    prNumber: 7,
+    closeReason: "approach",
+    next: "cancel",
+  } as const;
+
+  function isDone(action: RepeatableAction, state: Closed = {}) {
+    const done = createIsMcpActionDone({
+      workItems: {
+        findById: () => ({
+          status: state.status ?? "canceled",
+          source: "ui",
+        }),
+        lastStatusChange: () => undefined,
+      },
+      runs: {
+        listByWorkItem: () => [
+          {
+            ...OPENING_RUN,
+            prNumber: state.prNumber ?? 7,
+            closeReason:
+              state.closeReason === undefined ? "approach" : state.closeReason,
+            closeEntry:
+              state.closeEntry === undefined ? "mcp" : state.closeEntry,
+          },
+        ],
+        closedPullRequestRunIds: () => new Set(state.closedRunIds ?? ["run-1"]),
+      },
+      inputRequests: { listByWorkItem: () => [] },
+      closures: { findByWorkItem: () => undefined },
+      leftovers: { decisionOf: () => undefined },
+    });
+    return done(action, "item-1");
+  }
+
+  test("takes a close and cancel as done", () => {
+    expect(isDone(CANCEL)).toBe(true);
+  });
+
+  test.each<WorkItemStatus>(["todo", "running", "in_review", "done"])(
+    "takes a close and retry as done when the item is %s",
+    (status) => {
+      expect(isDone({ ...CANCEL, next: "retry" }, { status })).toBe(true);
+    },
+  );
+
+  test.each<[string, Closed]>([
+    ["the item is not canceled", { status: "todo" }],
+    ["the pull request is another one", { prNumber: 8 }],
+    ["another reason was recorded", { closeReason: "defect" }],
+    ["no reason was recorded", { closeReason: null }],
+    ["the user closed it on the screen", { closeEntry: "screen" }],
+    ["nothing records who closed it", { closeEntry: null }],
+    ["the run was not closed", { closedRunIds: [] }],
+  ])("does not take a close and cancel as done when %s", (_case, state) => {
+    expect(isDone(CANCEL, state)).toBe(false);
+  });
+
+  test("does not take a close and retry as done while the item stays canceled", () => {
+    expect(isDone({ ...CANCEL, next: "retry" })).toBe(false);
+  });
+});
+
+describe("createIsMcpActionDone for a left open Issue decided over MCP", () => {
+  function isDone(
+    action: "close" | "keep",
+    decision: LeftoverDecision | undefined,
+  ) {
+    const done = createIsMcpActionDone({
+      workItems: {
+        findById: () => ({ status: "done", source: "github_issue" }),
+        lastStatusChange: () => undefined,
+      },
+      runs: {
+        listByWorkItem: () => [],
+        closedPullRequestRunIds: () => new Set(),
+      },
+      inputRequests: { listByWorkItem: () => [] },
+      closures: { findByWorkItem: () => undefined },
+      leftovers: { decisionOf: () => decision },
+    });
+    return done({ kind: "decide_leftover_issue", action }, "item-1");
+  }
+
+  test.each(["close", "keep"] as const)(
+    "takes the same choice as done (%s)",
+    (action) => {
+      expect(isDone(action, { action, entry: "mcp" })).toBe(true);
+    },
+  );
+
+  test.each<[string, LeftoverDecision | undefined]>([
+    ["the other choice was made", { action: "keep", entry: "mcp" }],
+    ["the user made the choice", { action: "close", entry: "screen" }],
+    ["nothing records who made it", { action: "close", entry: null }],
+    ["nothing was chosen", undefined],
+  ])("does not take the choice to close as done when %s", (_case, decision) => {
+    expect(isDone("close", decision)).toBe(false);
+  });
 });

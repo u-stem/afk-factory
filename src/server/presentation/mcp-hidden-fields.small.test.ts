@@ -470,7 +470,7 @@ const CASES: readonly Case[] = [
       reportUnreadable:
         "Whether the stored report of an investigation could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       reviewReport:
-        "The report of a review, written by the agent from the pull request; it could carry instructions. get_waiting_result returns it only while it waits and answers are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
+        "The report of a review, written by the agent from the pull request; it could carry instructions. get_waiting_result returns it only while it waits and answers or writes to GitHub are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
       reviewReportUnreadable:
         "Whether the stored report of a review could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       handoff:
