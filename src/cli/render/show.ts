@@ -924,17 +924,6 @@ function requirementsBody(
   return [
     ...bordered(requirements.summary, "", env),
     ...listLines(
-      style.bold(REQUIREMENTS_SECTION_LABELS.acceptanceCriteria),
-      requirements.acceptanceCriteria,
-      env,
-    ),
-    ...listLines(
-      style.bold(REQUIREMENTS_SECTION_LABELS.constraints),
-      // 欄を持たない古いサーバーの応答では undefined である。
-      requirements.constraints ?? [],
-      env,
-    ),
-    ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.outOfScope),
       requirements.outOfScope,
       env,
@@ -942,6 +931,17 @@ function requirementsBody(
     ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.openQuestions),
       requirements.openQuestions,
+      env,
+    ),
+    ...numberedLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.acceptanceCriteria),
+      requirements.acceptanceCriteria,
+      env,
+    ),
+    ...numberedLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.constraints),
+      // 欄を持たない古いサーバーの応答では undefined である。
+      requirements.constraints ?? [],
       env,
     ),
   ];
@@ -1571,6 +1571,24 @@ function listLines(
   return items.length === 0
     ? []
     : ["", `  ${label}`, ...bulletLines(items, env)];
+}
+
+// 番号を付けた `listLines`。設計と反証が番号で指す、要件の条件に使う。番号は、桁をそろえる。
+function numberedLines(
+  label: string,
+  items: readonly string[],
+  env: RenderEnv,
+): string[] {
+  if (items.length === 0) return [];
+  const width = String(items.length).length;
+  return [
+    "",
+    `  ${label}`,
+    ...items.flatMap((item, index) => {
+      const mark = `    ${String(index + 1).padStart(width)}. `;
+      return sentence(toOneLine(item), env, mark, " ".repeat(mark.length));
+    }),
+  ];
 }
 
 // 調査内容の1件。見出し、本文、参照の順。

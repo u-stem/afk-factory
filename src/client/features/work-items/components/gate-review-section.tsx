@@ -318,7 +318,8 @@ export function GateReviewSection({
   const disclosure = useDesignDisclosure();
   const [display, setDisplay] = useState<MockupDisplay>();
   const overviewed = isOverviewed(gate);
-  const titled = requirements === undefined && !overviewed;
+  const titled =
+    gate.document === "design" && requirements === undefined && !overviewed;
   const headed = requirements !== undefined && !overviewed;
   const approval = useGateApproval(
     itemId,
@@ -340,7 +341,7 @@ export function GateReviewSection({
       inert={!present}
       className="pb-9"
     >
-      {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。要点を出すときは、上の知らせの帯が同じことを言うので、同じ。 */}
+      {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。要点を出すときと、要件だけを確かめるときは、上の知らせの帯が同じことを言うので、同じ。 */}
       <h2 id={headingId} className={titled ? "text-sm font-medium" : "sr-only"}>
         {requirements === undefined
           ? texts.heading
@@ -363,6 +364,7 @@ export function GateReviewSection({
         {headed && <h3 className="text-sm font-medium">{texts.label}</h3>}
         <GateDocumentContent
           {...gate}
+          atGate
           requirements={requirements?.content}
           questions={
             questions.length === 0 ? undefined : (

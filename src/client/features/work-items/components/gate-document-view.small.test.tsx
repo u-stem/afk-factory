@@ -498,17 +498,49 @@ describe("GateDocumentRow of requirements", () => {
     );
   });
 
-  test("names the five sections when it is open", () => {
+  test("puts what a person decides before the long lists", () => {
     const text = textOf(requirementsHtml(REQUIREMENTS, { open: true }));
+    const body = text.slice(text.indexOf("要約"));
     const names = [
       "要約",
+      "やらないこと",
+      "決まっていない点",
       "受け入れ条件",
       "守る条件",
-      "対象外",
-      "決まっていない点",
     ];
 
-    expect(names.filter((name) => text.includes(name))).toEqual(names);
+    expect(names.toSorted((a, b) => body.indexOf(a) - body.indexOf(b))).toEqual(
+      names,
+    );
+  });
+
+  test("numbers the criteria and the conditions to keep", () => {
+    expect(
+      requirementsHtml(REQUIREMENTS, { open: true }).match(/<ol /g)?.length,
+    ).toBe(2);
+  });
+
+  test("puts the advice of an open point on its own line", () => {
+    expect(
+      requirementsHtml(
+        { ...REQUIREMENTS, openQuestions: ["Which one?(The first one)"] },
+        { open: true },
+      ),
+    ).toMatch(/<\/p><p [^>]*><span[^>]*>The first/);
+  });
+
+  test("shows the answer that a person gave to an open point", () => {
+    expect(
+      textOf(
+        requirementsHtml(
+          {
+            ...REQUIREMENTS,
+            openQuestions: ["Who?(Us) → 人の答え: 「Who?」には「them」"],
+          },
+          { open: true },
+        ),
+      ),
+    ).toContain("人の答え: 「Who?」には「them」");
   });
 
   test("leaves out the section of the conditions to keep when there is none", () => {
@@ -524,7 +556,7 @@ describe("GateDocumentRow of requirements", () => {
       textOf(
         requirementsHtml({ ...REQUIREMENTS, outOfScope: [] }, { open: true }),
       ),
-    ).not.toContain("対象外");
+    ).not.toContain("やらないこと");
   });
 
   test("leaves out the section of the open points when there is none", () => {
@@ -822,5 +854,32 @@ describe("a design with an overview", () => {
     expect(content(approved)).toContain(
       "決めたことIgnore case?YesWho?未回答承認した後に",
     );
+  });
+});
+
+describe("the requirements at the gate", () => {
+  const atGate = (content: typeof REQUIREMENTS): string =>
+    textOf(
+      renderToStaticMarkup(
+        GateDocumentContent({
+          document: "requirements",
+          content,
+          atGate: true,
+          acceptanceCriteria: [],
+          disclosure: disclosureOf({}),
+        }),
+      ),
+    );
+
+  test("names the open points as what the person decides, with their number", () => {
+    expect(atGate(REQUIREMENTS)).toContain("あなたが決めること1");
+  });
+
+  test("gives the number of the criteria in their heading", () => {
+    expect(atGate(REQUIREMENTS)).toContain("受け入れ条件2");
+  });
+
+  test("starts with the summary, without a heading", () => {
+    expect(atGate(REQUIREMENTS)).toMatch(/^Readers can search the posts/);
   });
 });

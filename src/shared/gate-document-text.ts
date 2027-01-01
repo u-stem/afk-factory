@@ -2,6 +2,7 @@ import type { Run } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 import { formatDateTime } from "@/shared/date-format";
+import { withoutAnswer } from "@/shared/open-point";
 import { decidedAnswers } from "@/shared/question-conditions";
 
 /** 実行の要件。API の実行の `requirements` である。 */
@@ -275,9 +276,7 @@ export function pointsOutside(
   questions: readonly { readonly points: readonly string[] }[],
 ): readonly string[] {
   const asked = new Set(questions.flatMap((question) => question.points));
-  return points.filter(
-    (point) => !asked.has(point.replace(/ → 人の答え: .*$/s, "")),
-  );
+  return points.filter((point) => !asked.has(withoutAnswer(point)));
 }
 
 /**
@@ -400,7 +399,7 @@ export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",
   acceptanceCriteria: "受け入れ条件",
   constraints: "守る条件",
-  outOfScope: "対象外",
+  outOfScope: DESIGN_OVERVIEW_TEXTS.notDoing,
   openQuestions: "決まっていない点",
 } as const;
 
