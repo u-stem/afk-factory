@@ -63,10 +63,11 @@ async function serverOf(page: Page, update: Factory["update"]) {
 }
 
 // 呼んでから、文が一度でも出たかを覚える。返す関数で、出なかったことを確かめる。
-async function watchFor(page: Page, unwanted: string) {
-  await page.evaluate((text) => {
+async function watchFor(page: Page, ...unwanted: readonly string[]) {
+  await page.evaluate((texts) => {
     const seen = () => {
-      if (document.body.textContent.includes(text)) {
+      const shown = document.body.textContent;
+      if (texts.some((text) => shown.includes(text))) {
         document.documentElement.dataset["sawUnwanted"] = "";
       }
     };
@@ -226,7 +227,11 @@ test.describe("while an update stops the server", () => {
     await expect(page.getByRole("progressbar")).toBeVisible();
     await page.clock.fastForward(GIVES_UP_MS);
     await expect(heading(page)).toHaveText(ERROR);
-    const neverEmpty = await watchFor(page, "作業ログはまだありません");
+    const neverEmpty = await watchFor(
+      page,
+      "作業ログはまだありません",
+      "作業ログはありません",
+    );
 
     await page.getByRole("button", { name: "再読み込み" }).click();
     await page.waitForTimeout(700);

@@ -420,20 +420,37 @@ describe("shouldStickToBottom", () => {
 });
 
 describe("emptyNoticeOf", () => {
-  test("says nothing when there are entries", () => {
-    expect(emptyNoticeOf({ entryCount: 2, headCut: false })).toBeNull();
-  });
+  test.each([true, false])(
+    "says nothing when there are entries (headCut %p)",
+    (headCut) => {
+      expect(
+        emptyNoticeOf({ entryCount: 2, headCut, result: "failed" }),
+      ).toBeNull();
+    },
+  );
 
-  test("says nothing when there are entries, even if the head was cut", () => {
-    expect(emptyNoticeOf({ entryCount: 2, headCut: true })).toBeNull();
-  });
+  test.each([undefined, "running", "paused"] as const)(
+    "says that there is nothing yet while entries can still come (%p)",
+    (result) => {
+      expect(emptyNoticeOf({ entryCount: 0, headCut: false, result })).toBe(
+        "empty",
+      );
+    },
+  );
 
-  test("says empty when there is no entry", () => {
-    expect(emptyNoticeOf({ entryCount: 0, headCut: false })).toBe("empty");
-  });
+  test.each(["succeeded", "failed", "canceled"] as const)(
+    "does not say yet of a run that has ended (%p)",
+    (result) => {
+      expect(emptyNoticeOf({ entryCount: 0, headCut: false, result })).toBe(
+        "none",
+      );
+    },
+  );
 
   test("says too long, not empty, when the head was cut and no entry could be read", () => {
-    expect(emptyNoticeOf({ entryCount: 0, headCut: true })).toBe("too_long");
+    expect(
+      emptyNoticeOf({ entryCount: 0, headCut: true, result: "failed" }),
+    ).toBe("tooLong");
   });
 });
 

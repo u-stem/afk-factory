@@ -49,6 +49,7 @@ import {
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import { commentIntakeNotice } from "@/shared/request-entry-text";
+import { failureAdviceOf } from "@/shared/run-failure-text";
 import { bandShowsStopReason, continuationHoldOf } from "@/shared/run-labels";
 import { shownStatusOf } from "@/shared/shown-status";
 
@@ -203,6 +204,7 @@ export function DetailRunsTab({
       <StallNotice
         status={shownStatusOf(item.status, currentRunOf(item.status, runs))}
         text={stallText}
+        advice={failureAdviceOf({ ...item, run: facts.run })}
         label={stallLabel}
         items={configIssueItems}
         omittedText={omittedIssuesText}

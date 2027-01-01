@@ -837,7 +837,8 @@ export function WorkLogView({
 }) {
   const entries = log?.entries ?? [];
   const headCut = log?.headCut ?? false;
-  const running = run?.result === "running";
+  const result = run?.result;
+  const running = result === "running";
   const runId = run?.id ?? "";
   const pending = pendingToolIndexes(entries, running);
   const linkedId = linkedStatementId({ stop, run, entries });
@@ -883,7 +884,11 @@ export function WorkLogView({
     tailCollapsed:
       lastSection !== undefined && !openSections.has(lastSection.launch.id),
   });
-  const emptyNotice = emptyNoticeOf({ entryCount: entries.length, headCut });
+  const emptyNotice = emptyNoticeOf({
+    entryCount: entries.length,
+    headCut,
+    result,
+  });
   const rowsOf = (members: readonly SectionMember[]) => {
     const layouts = rowLayoutsOf(members);
     return members.map(({ entry, index }, position) => {
@@ -922,9 +927,7 @@ export function WorkLogView({
       )}
       {emptyNotice !== null && (
         <p className="text-read text-muted-foreground">
-          {emptyNotice === "too_long"
-            ? WORK_LOG_TEXTS.tooLong
-            : WORK_LOG_TEXTS.empty}
+          {WORK_LOG_TEXTS[emptyNotice]}
         </p>
       )}
       {showsHeadCutNote({ entryCount: entries.length, headCut }) && (

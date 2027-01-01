@@ -31,10 +31,10 @@ function LimitSettingGroups({ factory }: { factory: Factory }) {
 
   return (
     <>
-      <SettingGroup title="1つの作業の上限">
+      <SettingGroup title="実行とやり直し">
         <NumberSettingRow
           title="1回の実行の上限"
-          description="金額は API の料金に換算した目安で、請求される額ではありません。"
+          description="やり直すと、新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
           fields={LIMIT_FIELDS}
           initial={settings}
           notes={stageStartTexts(typed, typed, factory.limitDefaults.starts)}

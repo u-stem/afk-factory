@@ -1,5 +1,6 @@
 import type {
   Run,
+  RunResult,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { attemptText, runResultLabelOf } from "@/shared/run-labels";
@@ -7,6 +8,7 @@ import { attemptText, runResultLabelOf } from "@/shared/run-labels";
 /** 作業ログのタブに出す、ファクトリーが書いた文。エージェントの文とは混ぜない。 */
 export const WORK_LOG_TEXTS = {
   empty: "作業ログはまだありません。",
+  none: "作業ログはありません。",
   headCut: "長いため前の部分を省いています。",
   cut: "長いため後ろを省いています。",
   omitted: "（途中を省いています）",
@@ -587,22 +589,34 @@ export function shouldStickToBottom(metrics: ScrollMetrics): boolean {
 }
 
 /** 件がないときに、画面が書く1文の種類。 */
-export type LogEmptyNotice = "empty" | "too_long";
+export type LogEmptyNotice = "empty" | "none" | "tooLong";
+
+// まだ件が足されうる実行の結果。
+const UNFINISHED_RESULTS: ReadonlySet<RunResult> = new Set([
+  "running",
+  "paused",
+]);
 
 /**
  * 件がないときに書く文を決める。
  *
  * 大きいために先頭を読んでおらず、1行も読めなかったときは、「まだありません」とは言わず、長くて見せられないことを書く。
  *
- * @param log 見せる作業ログの、件の数と、先頭を読んでいないか。
+ * 終えた実行には、もう足されないので、「まだ」とは言わない(`none`)。一時停止の実行は、続きが始まれば、また足される。
+ *
+ * @param log 見せる作業ログの、件の数と、先頭を読んでいないか、実行の結果。実行がなければ undefined。
  * @returns 件があれば null。
  */
 export function emptyNoticeOf(log: {
   readonly entryCount: number;
   readonly headCut: boolean;
+  readonly result: RunResult | undefined;
 }): LogEmptyNotice | null {
   if (log.entryCount > 0) return null;
-  return log.headCut ? "too_long" : "empty";
+  if (log.headCut) return "tooLong";
+  return log.result === undefined || UNFINISHED_RESULTS.has(log.result)
+    ? "empty"
+    : "none";
 }
 
 /**

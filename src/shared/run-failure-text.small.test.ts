@@ -3,13 +3,20 @@ import { describe, expect, test } from "bun:test";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX as SERVER_BUDGET_USED_UP_DETAIL_PREFIX,
   DECISION_PAUSE_REASONS,
+  FAILURE_KINDS,
   FIX_NOT_STARTED_DETAIL_PREFIX as SERVER_FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL,
   PAUSE_REASONS,
 } from "@/server/domain/run";
+import type {
+  FailureKind,
+  WorkItemKind,
+  WorkItemSource,
+} from "@/shared/api-types";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX,
   FAILURE_TEXTS,
+  failureAdviceOf,
   FIX_NOT_STARTED_DETAIL_PREFIX,
   isDecisionPauseReason,
   NO_COMMITS_DETAIL,
@@ -73,5 +80,87 @@ describe("isDecisionPauseReason", () => {
 
   test("is false for a word that is not a reason", () => {
     expect(isDecisionPauseReason("toString")).toBe(false);
+  });
+});
+
+describe("failureAdviceOf", () => {
+  test("tells what to do for every failure that stops an item", () => {
+    const silent = FAILURE_KINDS.filter(
+      (failureKind) =>
+        failureAdviceOf({
+          kind: "feature",
+          source: "ui",
+          status: "failed",
+          run: { failureKind },
+        }) === undefined,
+    );
+
+    // 修正の実行だけが持つ失敗で、タスクは確認待ちのまま残る。
+    expect(silent).toEqual([
+      "branch_diverged",
+      "head_changed",
+      "conflict_unsupported",
+      "conflict_unresolved",
+      "review_state_unsafe",
+    ]);
+  });
+
+  // 種別と追加元ごとの文。
+  const adviceFor = (
+    kind: WorkItemKind,
+    source: WorkItemSource,
+    failureKind: FailureKind,
+  ) =>
+    failureAdviceOf({ kind, source, status: "failed", run: { failureKind } });
+
+  test.each([
+    ["a review", "review", "github_pull_request"],
+    ["an audit", "investigation", "audit"],
+  ] as const)(
+    "does not ask to rewrite the description of %s, which the person did not write",
+    (_case, kind, source) => {
+      expect(adviceFor(kind, source, "no_result")).toBe("やり直してください。");
+    },
+  );
+
+  test("asks to rewrite the description of an investigation that the person asked for", () => {
+    expect(adviceFor("investigation", "ui", "no_result")).toBe(
+      "何を知りたいか分かるように説明を書き直してから、やり直してください。",
+    );
+  });
+
+  test.each([
+    ["a review", "review", "github_pull_request"],
+    ["an audit", "investigation", "audit"],
+    ["the setup of a repository", "setup", "ui"],
+  ] as const)(
+    "does not ask to split %s, which cannot be split",
+    (_case, kind, source) => {
+      expect(adviceFor(kind, source, "budget_exceeded")).toBe(
+        "上限を上げてから、やり直してください。",
+      );
+    },
+  );
+
+  test("asks to reissue a leaked value before anything else", () => {
+    expect(adviceFor("feature", "ui", "leak_found")).toStartWith(
+      "本物の値なら、すぐに発行し直してください。",
+    );
+  });
+
+  test("asks to split other items that reached a limit", () => {
+    expect(adviceFor("feature", "ui", "time_exceeded")).toBe(
+      "タスクを小さく分けるか、上限を上げてから、やり直してください。",
+    );
+  });
+
+  test.each([
+    ["waits for an input", "awaiting_input", { failureKind: "no_commits" }],
+    ["failed without a reason", "failed", { failureKind: null }],
+    ["failed without a run", "failed", null],
+  ] as const)("says nothing for an item that %s", (_case, status, run) => {
+    expect(
+      failureAdviceOf({ kind: "feature", source: "ui", status, run }),
+    ).toBeUndefined();
   });
 });

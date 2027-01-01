@@ -115,10 +115,7 @@ import { HistoryPage } from "@/client/features/work-items/components/history-pag
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import { WorkListPage } from "@/client/features/work-items/components/work-list-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
-import {
-  hasDescription,
-  leavesResult,
-} from "@/client/features/work-items/lib/investigation-result";
+import { leavesResult } from "@/client/features/work-items/lib/investigation-result";
 import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
 import { RECENT_COUNT } from "@/client/features/work-items/lib/list-sections";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
@@ -163,6 +160,7 @@ import {
   scheduledCheckPageId,
 } from "@/shared/scheduled-check-path";
 import { serverVersionText } from "@/shared/version-text";
+import { hasDescription } from "@/shared/work-item-description";
 import { sectionFactory } from "@/shared/work-item-sections";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。

@@ -71,7 +71,7 @@ export const ITEM_OVERVIEW_LIMITS = {
  * 要点を作るタスクか。説明が長く、画面が説明を見せるタスクだけに作る。
  *
  * レビューのタスクは説明が空で、監査のタスクの説明は、ファクトリーが書いた、エージェントへの頼みである。
- * 画面は、どちらの説明も見せない(client の `hasDescription`)。
+ * 画面は、どちらの説明も見せない(`src/shared/work-item-description.ts` の `hasDescription`)。
  *
  * @param item タスク。
  */

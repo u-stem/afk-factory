@@ -60,6 +60,7 @@ function SettingsWay({ target }: { target: SettingsTarget }) {
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
  * 変更不要で完了にしたタスクと、PR が終わって完了にしたレビューのタスクでは、完了の理由の文(`doneReasonText`)を出す。
  * 再レビューを待つタスクでは、待っていることの文(`rereviewPendingText`)を出す。
+ * `advice` があれば、文の下に、控えめな色で1行足す。失敗したタスクで、人がすること(`failureAdviceOf`)に使う。
  * 読み上げの名前(`label`)は、文の種類で変える。「進まない理由」「完了の理由」「再レビューの待ち」のどれかである。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
@@ -76,6 +77,7 @@ function SettingsWay({ target }: { target: SettingsTarget }) {
 export function StallNotice({
   status,
   text,
+  advice,
   label,
   items,
   omittedText,
@@ -84,6 +86,7 @@ export function StallNotice({
 }: {
   status: WorkItemStatus;
   text: string | undefined;
+  advice: string | undefined;
   label: string;
   items: readonly (readonly TextPart[])[];
   omittedText: string | undefined;
@@ -105,7 +108,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""} ${rereviewItemId ?? ""}`}
+                swapKey={`${status} ${text} ${advice ?? ""} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""} ${rereviewItemId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文とタスクの並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
@@ -120,6 +123,11 @@ export function StallNotice({
                       <Phrases text={text} breakPaths />
                     </span>
                   </p>
+                  {advice !== undefined && (
+                    <p className="mt-1 ml-6.5 text-pretty text-muted-foreground">
+                      <Phrases text={advice} />
+                    </p>
+                  )}
                   {items.length > 0 && (
                     // 並びの左端は、文の左端に揃える(アイコンと隙間の分、16px + 10px だけ右)。黒丸はその左端から始まる。
                     <div className="mt-2 ml-6.5">

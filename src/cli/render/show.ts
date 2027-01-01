@@ -148,6 +148,7 @@ import {
 } from "@/shared/review-report-text";
 import {
   failedCheckHeader,
+  failureAdviceOf,
   NO_COMMITS_DETAIL,
 } from "@/shared/run-failure-text";
 import {
@@ -372,8 +373,10 @@ function attributes(
           env,
         ) ??
         doneReasonText(detail));
-  if (note !== undefined) {
-    pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
+  // 失敗したタスクでは、画面の知らせの帯と同じく、理由の下に、人がすることを続ける。
+  const advice = failureAdviceOf({ ...detail, run });
+  for (const text of [note, advice].filter((line) => line !== undefined)) {
+    pairs.push([{ text: "" }, { text, paint: style.dim }]);
   }
   // サーバーが頼めると決めた(`rereviewRequestable`)ときだけ、完了の理由の下に、省いた再レビューを頼むコマンドを添える。
   if (detail.rereviewRequestable) {
