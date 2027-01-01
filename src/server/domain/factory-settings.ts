@@ -19,6 +19,10 @@ import {
   DEFAULT_LIMIT_SETTINGS,
   type LimitSettings,
 } from "@/server/domain/limit-overrides";
+import {
+  type CanceledWorkDays,
+  isCanceledWorkDays,
+} from "@/server/domain/retention";
 import { STAGE_LIMIT_RULES } from "@/server/domain/stage-limits";
 import type { FieldError, Result } from "@/server/domain/validation";
 
@@ -165,6 +169,12 @@ export type FactorySettings = LimitSettings & {
    * 下げても、動いている実行は止めない。変えても、もうある VM の大きさは変わらない。
    */
   readonly parallelDockerRuns: ParallelDockerRuns;
+  /**
+   * 利用者が中止したタスクの、作業のフォルダとブランチを残す日数。過ぎると片付け、中止を「元に戻す」で続けられなくなる。
+   * 変えると、前に中止したものにも効く。タスクそのものと、作業ログは消さない。
+   * MCP の入口からは変えられない。エージェントが、人の残した作業を消せないようにするため。
+   */
+  readonly canceledWorkDays: CanceledWorkDays;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
@@ -227,6 +237,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   parallelRuns: 1,
   parallelWrites: 1,
   parallelDockerRuns: 1,
+  canceledWorkDays: 30,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
   auditItemDestination: null,
   agentModel: null,
@@ -294,6 +305,7 @@ const LISTED_FIELDS = [
   "parallelRuns",
   "parallelWrites",
   "parallelDockerRuns",
+  "canceledWorkDays",
   "autoUpdateIntervalHours",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
@@ -471,6 +483,7 @@ const LISTED_CHECKS: {
   parallelRuns: isParallelRuns,
   parallelWrites: isParallelWrites,
   parallelDockerRuns: isParallelDockerRuns,
+  canceledWorkDays: isCanceledWorkDays,
   autoUpdateIntervalHours: isAutoUpdateIntervalHours,
 };
 

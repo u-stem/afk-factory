@@ -90,6 +90,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   parallelRuns: written("auto-run", "| 同時に進める数 "),
   parallelWrites: written("auto-run", "| 同じリポジトリで書く数 "),
   parallelDockerRuns: written("auto-run", "| Docker を使う作業の数 "),
+  canceledWorkDays: written("data", "「中止した作業を残す期間」"),
   agentModel: written("auto-run", "「基本」を選ぶと"),
   planModel: written("auto-run", "| 要件と設計 "),
   reviewModel: written("auto-run", "| レビュー "),

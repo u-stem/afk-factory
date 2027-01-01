@@ -10,6 +10,7 @@ const LOCATION: DataLocation = {
   database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data", lastBytes: null },
   freeBytes: 418_000_000_000,
+  canceledWorkAt: [],
 };
 
 const MEASURED: WorkspaceUsage = { kind: "measured", bytes: 4_400_000_000 };

@@ -106,6 +106,7 @@ const CAUSE_ACTORS = {
   investigation_backlog: "person",
   predecessor_unmerged: "factory",
   ci_running: "factory",
+  repository_unsynced: "factory",
   repository_busy: "factory",
   pull_request_busy: "factory",
   docker_busy: "factory",

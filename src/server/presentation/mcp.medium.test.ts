@@ -195,6 +195,7 @@ beforeEach(async () => {
     onIssueIntakeChanged: () => {},
     onPullRequestReviewChanged: () => {},
     onMergedAuditEnabled: () => {},
+    onCanceledWorkShortened: () => {},
   });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });

@@ -13,14 +13,16 @@ function locationWith(lastBytes: number | null) {
   return createGetDataLocation({
     source: { read: () => Promise.resolve(LOCATION) },
     store: { read: () => Promise.resolve(lastBytes) },
+    cleanups: { listCanceledAt: () => [new Date(1000), new Date(2000)] },
   })();
 }
 
 describe("createGetDataLocation", () => {
-  test("returns what the source read, with the last measured size of the folder", async () => {
+  test("returns what the source read, with the last measured size of the folder and the kept work", async () => {
     expect(await locationWith(4_400_000_000)).toEqual({
       ...LOCATION,
       workspace: { path: "/data", lastBytes: 4_400_000_000 },
+      canceledWorkAt: [new Date(1000), new Date(2000)],
     });
   });
 
