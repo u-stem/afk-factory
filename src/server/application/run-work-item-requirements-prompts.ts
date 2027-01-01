@@ -5,6 +5,7 @@ import {
   type PlannedDocument,
   redoLines,
   type RedoMaterial,
+  type RedoNote,
   redoNoteParts,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
@@ -127,7 +128,7 @@ export function requirementsReportPrompt(
     // 依頼とぶつかる制限の理由: 守る条件に書くと、人が承認したときに、頼んだことをしない約束になるため。どちらを取るかは、人が決める。
     // 人の注文の制限の理由: レビューには注文が渡らないので、ここに書かないと、守ったかを確かめられないため。
     `- \`constraints\`: 守る条件。この変更で壊してはいけないことと、量、速さ、扱う情報、使えるものの制限です。タスクの説明に書かれておらず、リポジトリを読んで分かったものだけを、1件を1文で書きます。1件は、${limits.constraint}文字までです。${limits.constraints}件までです。なければ、空にしてください。`,
-    "  - 要件のやり直しでは、人が注文に書いた制限も、ここに書いてください。",
+    "  - 要件のやり直しでは、注文に書かれた制限も、ここに書いてください。",
     "  - タスクが頼んだことと、ぶつかる制限は、ここに書かず、どちらを取るかを `openQuestions` に書いてください。",
     `- \`outOfScope\`: 今回はしないこと。1件を1文にします。1件は、${limits.outOfScopeItem}文字までです。${limits.outOfScope}件までです。なければ、空にしてください。説明にないことを、足さないでください。`,
     `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion}文字までです。${limits.openQuestions}件までです。なければ、空にしてください。`,
@@ -194,7 +195,7 @@ export const REQUIREMENTS_FIELD_LABELS = {
  * @param requirements 実行の要件。人の注文(`notes`)を添えてよい。
  */
 export function requirementsParts(
-  requirements: Requirements & { readonly notes?: readonly string[] },
+  requirements: Requirements & { readonly notes?: readonly RedoNote[] },
 ): UntrustedPart[] {
   return [
     ...approvedNoteParts("requirements", requirements.notes ?? []),
@@ -237,7 +238,7 @@ export function requirementsParts(
  */
 export type PlannedRequirements = Requirements & {
   readonly approved?: boolean;
-  readonly notes?: readonly string[];
+  readonly notes?: readonly RedoNote[];
 };
 
 /**
@@ -352,7 +353,7 @@ function requirementsForDesignLines(
           "人は、まだ、この要件を承認していません。受け入れ条件は、実装が満たすべきことなので、設計は、そのすべてを満たす方法を決めてください。",
         ]),
     "要件を書き直したり、広げたりしないでください。満たせない条件があるときは、設計の決まっていない点に、どれをなぜ満たせないかを書いてください。その点にも、勧める選択肢と、勧める理由を、同じ文の中に書いてください。",
-    `人の注文や、ほかの指示が、要件の受け入れ条件や、今回はしないことと食い違うときは、どちらかを黙って選ばないでください。要件を満たせる範囲で設計を書き、食い違いを、設計の決まっていない点に1件書いてください。その1件には、食い違う受け入れ条件か、しないことと、食い違う注文を挙げてください。勧める選択肢は、${agreed}のとおりに進めることにしてください。同じ文の中に、注文のとおりに進めるには、要件をやり直す必要があることも書いてください。人は、設計の確認で、その1件を見て、承認するか、要件からやり直すかを決めます。決まっていない点の件数の上限を超えるときは、この1件を残し、ほかの点を、まとめるか、大事でないものを減らして、上限の内側に収めてください。`,
+    `注文や、ほかの指示が、要件の受け入れ条件や、今回はしないことと食い違うときは、どちらかを黙って選ばないでください。要件を満たせる範囲で設計を書き、食い違いを、設計の決まっていない点に1件書いてください。その1件には、食い違う受け入れ条件か、しないことと、食い違う注文を挙げてください。勧める選択肢は、${agreed}のとおりに進めることにしてください。同じ文の中に、注文のとおりに進めるには、要件をやり直す必要があることも書いてください。人は、設計の確認で、その1件を見て、承認するか、要件からやり直すかを決めます。決まっていない点の件数の上限を超えるときは、この1件を残し、ほかの点を、まとめるか、大事でないものを減らして、上限の内側に収めてください。`,
     ...(requirements.constraints.length === 0
       ? []
       : [

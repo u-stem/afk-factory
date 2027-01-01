@@ -64,17 +64,19 @@ export function mockupPlan(
  * 設計のやり直しに渡す、前の設計の見本の場所。
  *
  * @param file 前の見本の HTML の絶対パス。書けなかったときは undefined。
+ * @param delegated 今の注文を、利用者が判断を任せたエージェントが書いたか。そのエージェントは、見本を読んでいないことがある。
  * @returns 頼みの後ろに足す行。見本がなければ空。
  */
 export function previousMockupLines(
   file: string | undefined,
+  delegated: boolean,
 ): readonly string[] {
   return file === undefined
     ? []
     : [
         // 理由: 人は、見本も見て注文を書くので、渡さないと、注文が指す所が分からないため。
         // 消してよい条件: 人の注文に、見本のどこを指すかを、画面が添えるようになったとき。
-        `前の設計には、画面のモックアップがありました。人は、このモックアップも見て注文を書いています。\`${file}\` を読んでください。${STATES}${READ_ONLY}モックアップは、設計を書き直した後に、改めて頼みます。${DATA}`,
+        `前の設計には、画面のモックアップがありました。${delegated ? "" : "人は、このモックアップも見て注文を書いています。"}\`${file}\` を読んでください。${STATES}${READ_ONLY}モックアップは、設計を書き直した後に、改めて頼みます。${DATA}`,
       ];
 }
 

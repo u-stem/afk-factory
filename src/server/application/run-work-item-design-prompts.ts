@@ -5,6 +5,7 @@ import {
   type PlannedDocument,
   redoLines,
   type RedoMaterial,
+  type RedoNote,
   redoNoteParts,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
@@ -457,7 +458,7 @@ function previousSplitParts(split: DesignSplit | undefined): UntrustedPart[] {
  * @param design 実行の設計。
  */
 export function designParts(
-  design: Design & { readonly notes?: readonly string[] },
+  design: Design & { readonly notes?: readonly RedoNote[] },
 ): UntrustedPart[] {
   return [
     ...approvedNoteParts("design", design.notes ?? []),
@@ -542,7 +543,7 @@ function detailsParts(details: DesignDetails): UntrustedPart[] {
  */
 export type PlannedDesign = Design & {
   readonly approved?: boolean;
-  readonly notes?: readonly string[];
+  readonly notes?: readonly RedoNote[];
 };
 
 /**

@@ -72,6 +72,7 @@ import {
   designPlan,
   designPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import type { RedoNote } from "@/server/application/run-work-item-gate-prompts";
 import { UNREADABLE_PARENT_PLAN } from "@/server/application/run-work-item-parent-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
@@ -135,6 +136,9 @@ import type {
   WorkItemStatus,
 } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
+
+// 画面で送った注文。
+const person = (note: string) => ({ note, entry: "screen" }) as const;
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -7951,7 +7955,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: PREVIOUS,
-            notes: ["Include the empty state."],
+            notes: [person("Include the empty state.")],
           }),
         );
       });
@@ -7997,7 +8001,7 @@ describe("createRunWorkItem", () => {
               ...REQUIREMENTS,
               summary: "Search the posts by title and tag",
               approved: true,
-              notes: ["Include the empty state."],
+              notes: [person("Include the empty state.")],
             }),
           ]),
         );
@@ -8878,7 +8882,7 @@ describe("createRunWorkItem", () => {
           designPrompt(
             ITEM,
             () => NONCE,
-            { previous: PREVIOUS, notes: ["Keep the API as it is."] },
+            { previous: PREVIOUS, notes: [person("Keep the API as it is.")] },
             undefined,
             undefined,
             METHODS,
@@ -8930,7 +8934,7 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...SECOND,
               approved: true,
-              notes: ["Keep the API as it is."],
+              notes: [person("Keep the API as it is.")],
             }),
           ]),
         );
@@ -8961,7 +8965,10 @@ describe("createRunWorkItem", () => {
             () => NONCE,
             {
               previous: middle,
-              notes: ["Do not touch the server.", "Keep the API as it is."],
+              notes: [
+                person("Do not touch the server."),
+                person("Keep the API as it is."),
+              ],
             },
             undefined,
             undefined,
@@ -8991,7 +8998,10 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...SECOND,
               approved: true,
-              notes: ["Do not touch the server.", "Keep the API as it is."],
+              notes: [
+                person("Do not touch the server."),
+                person("Keep the API as it is."),
+              ],
             }),
           ]),
         );
@@ -9161,7 +9171,7 @@ describe("createRunWorkItem", () => {
               designPlan({
                 ...DESIGN,
                 summary: "The redone design",
-                notes: ["Keep the API as it is."],
+                notes: [person("Keep the API as it is.")],
               }),
             ],
           ),
@@ -9630,7 +9640,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: PREVIOUS,
-            notes: ["Include the empty state."],
+            notes: [person("Include the empty state.")],
           }),
         );
       });
@@ -9678,7 +9688,7 @@ describe("createRunWorkItem", () => {
             requirementsForDesign({
               ...REQUIREMENTS,
               approved: true,
-              notes: ["Include the empty state."],
+              notes: [person("Include the empty state.")],
             }),
             SPLIT_CONTEXT,
             METHODS,
@@ -9718,7 +9728,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           requirementsPrompt(ITEM, () => NONCE, {
             previous: OF_FLOW,
-            notes: ["Name the file docs/how-to-use.md."],
+            notes: [person("Name the file docs/how-to-use.md.")],
           }),
         );
       });
@@ -9815,7 +9825,7 @@ describe("createRunWorkItem", () => {
         entry: null,
         createdAt: NOW,
       });
-      const IMPLEMENTING = (notes?: readonly string[]) =>
+      const IMPLEMENTING = (notes?: readonly RedoNote[]) =>
         implementPrompt(ITEM, () => NONCE, [
           requirementsPlan({ ...REQUIREMENTS, approved: true }),
           designPlan({
@@ -9847,7 +9857,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          IMPLEMENTING(["Name the file docs/usage.md."]),
+          IMPLEMENTING([person("Name the file docs/usage.md.")]),
         );
       });
     });
@@ -9912,7 +9922,7 @@ describe("createRunWorkItem", () => {
           designPrompt(
             ITEM,
             () => NONCE,
-            { previous: PREVIOUS, notes: ["Keep the API as it is."] },
+            { previous: PREVIOUS, notes: [person("Keep the API as it is.")] },
             requirementsForDesign({ ...REQUIREMENTS, approved: true }),
             SPLIT_CONTEXT,
             METHODS,
@@ -9966,7 +9976,7 @@ describe("createRunWorkItem", () => {
             designPlan({
               ...DESIGN,
               approved: true,
-              notes: ["Keep the API as it is."],
+              notes: [person("Keep the API as it is.")],
             }),
           ]),
         );

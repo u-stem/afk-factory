@@ -236,7 +236,7 @@ function requirementsOf({ word, body }: Sample) {
   return noneOrOne(word).flatMap((constraints) =>
     noneOrOne(word).flatMap((outOfScope) =>
       noneOrOne(word).flatMap((openQuestions) =>
-        noneOrOne(body).flatMap((notes) =>
+        approvedNotesOf(body).flatMap((notes) =>
           BOTH.map((approved) => ({
             summary: word,
             acceptanceCriteria: [word],
@@ -273,7 +273,7 @@ const detailsOf = ({ word, body }: Pick<Sample, "word" | "body">) => [
 function designsOf({ word, body }: Sample) {
   return noneOrOne(word).flatMap((files) =>
     noneOrOne(word).flatMap((openQuestions) =>
-      noneOrOne(body).flatMap((notes) =>
+      approvedNotesOf(body).flatMap((notes) =>
         detailsOf({ word, body }).flatMap((details) =>
           BOTH.map((approved) => ({
             summary: word,
@@ -345,8 +345,19 @@ const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
   ];
 };
 
-// 人のやり直しの注文。前の注文がないときと、あるとき。
-const redoNotesOf = ({ body }: Sample) => [[body], [body, body]];
+// 注文は、人のものと、利用者が判断を任せたエージェントのもので、渡し方が違う。
+// 注文が多いほうが長くなるので、人の注文だけの組み合わせと、混ざる組み合わせだけを測る。組み合わせを増やすと、測る時間が延びる。
+const personNote = (note: string) => ({ note, entry: "screen" }) as const;
+const delegatedNote = (note: string) => ({ note, entry: "mcp" }) as const;
+const approvedNotesOf = (body: string) => [
+  [personNote(body)],
+  [delegatedNote(body), personNote(body)],
+];
+// 人のやり直しの注文。前の注文があるものを測る。
+const redoNotesOf = ({ body }: Sample) => [
+  [personNote(body), personNote(body)],
+  [delegatedNote(body), personNote(body), delegatedNote(body)],
+];
 
 function findingOf(
   { word, body, number }: Sample,
@@ -785,7 +796,10 @@ function* designs(sample: Sample): Iterable<string> {
           ),
           redo === undefined
             ? undefined
-            : objectionsDocument(objectionsOf(sample)),
+            : objectionsDocument(
+                objectionsOf(sample),
+                redo.notes.some(({ entry }) => entry === "mcp"),
+              ),
           METHODS,
         );
       }
@@ -1337,7 +1351,8 @@ export const PROMPT_TARGETS = {
       requirementsReportPrompt(true, exceededRequirements(sample), answer),
     ]),
   designPrompt: designs,
-  previousMockupLines: () => previousMockupLines(MOCKUP),
+  previousMockupLines: () =>
+    BOTH.flatMap((delegated) => previousMockupLines(MOCKUP, delegated)),
   designReportPrompt: designReports,
   refutationPrompt: refutations,
   refutationReportPrompt: refutationReports,
@@ -1358,7 +1373,7 @@ export const PROMPT_TARGETS = {
     ),
   mockupRevisionPrompt: (sample) => {
     const instruction = {
-      note: sample.body,
+      ...personNote(sample.body),
       places: [
         {
           number: 1,
@@ -1370,23 +1385,26 @@ export const PROMPT_TARGETS = {
         },
       ],
     };
-    return [[], [instruction]].flatMap((earlier) =>
-      [instruction, { ...instruction, places: null }].flatMap((current) =>
-        ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
-          (method) =>
-            mockupRevisionPrompt(
-              {
-                screen: sample.body,
-                file: MOCKUP,
-                openPoints: [sample.body],
-                earlier,
-                current,
-              },
-              sampleNonce,
-              method,
+    const ofAgent = { ...instruction, entry: "mcp" } as const;
+    return [[], [instruction], [ofAgent], [instruction, ofAgent]].flatMap(
+      (earlier) =>
+        [instruction, ofAgent, { ...instruction, places: null }].flatMap(
+          (current) =>
+            ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
+              (method) =>
+                mockupRevisionPrompt(
+                  {
+                    screen: sample.body,
+                    file: MOCKUP,
+                    openPoints: [sample.body],
+                    earlier,
+                    current,
+                  },
+                  sampleNonce,
+                  method,
+                ),
             ),
         ),
-      ),
     );
   },
   investigationPrompt: (sample) =>

@@ -12,7 +12,7 @@ const FILE = "/data/runs/run-1/mockup.html";
 const linesOf = {
   implementation: (file: string | undefined, shared = false) =>
     mockupPlan(file, shared).flatMap(({ lines }) => lines("n1")),
-  redo: (file: string | undefined) => previousMockupLines(file),
+  redo: (file: string | undefined) => previousMockupLines(file, false),
   review: (file: string | undefined, shared = false) =>
     mockupReviewLines(file, shared),
 };

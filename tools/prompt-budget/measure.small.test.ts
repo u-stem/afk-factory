@@ -28,6 +28,15 @@ describe("factoryLength", () => {
     );
   });
 
+  test("leaves out what is inside a fence whose name has a number", () => {
+    const { text } = fenceUntrusted(
+      [{ label: "note-2", text: "line 1\nline 2" }],
+      sampleNonce,
+    );
+
+    expect(lengthOf(text)).toBe("<note-2->\n</note-2->".length - 2);
+  });
+
   test("counts the note that the factory writes before a fence", () => {
     const part = { label: "body", text: "data" };
     const plain = fenceUntrusted([part], sampleNonce).text;

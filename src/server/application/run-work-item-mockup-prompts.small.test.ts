@@ -91,7 +91,7 @@ describe("mockupRevisionPrompt", () => {
     file: "/data/mockup.html",
     openPoints: [],
     earlier: [],
-    current: { note: "Move it.", places: [] },
+    current: { note: "Move it.", entry: "screen" as const, places: [] },
   };
   const inFence = (label: string, prompt: string) =>
     prompt.split(`<${label}-n1>\n`).at(-1)?.split(`\n</${label}-n1>`)[0];
@@ -101,7 +101,11 @@ describe("mockupRevisionPrompt", () => {
       {
         ...MATERIAL,
         openPoints: ["Which?"],
-        current: { note: "Move it.", places: [PLACE] },
+        current: {
+          note: "Move it.",
+          entry: "screen" as const,
+          places: [PLACE],
+        },
       },
       nonce,
       undefined,
@@ -137,12 +141,16 @@ describe("mockupRevisionPrompt", () => {
       {
         ...MATERIAL,
         earlier: [
-          { note: "Shorten 4.", places: [PLACE] },
+          { note: "Shorten 4.", entry: "screen" as const, places: [PLACE] },
           // 注文の中に区切りのような行があっても、どの注文の場所かは変わらない。
-          { note: "No place.\n\n---\n\nReally.", places: [] },
-          { note: "Widen 4.", places: [second] },
+          {
+            note: "No place.\n\n---\n\nReally.",
+            entry: "screen" as const,
+            places: [],
+          },
+          { note: "Widen 4.", entry: "screen" as const, places: [second] },
         ],
-        current: { note: "Move 4.", places: [now] },
+        current: { note: "Move 4.", entry: "screen" as const, places: [now] },
       },
       nonce,
       undefined,
@@ -185,8 +193,10 @@ describe("mockupRevisionPrompt", () => {
       const prompt = mockupRevisionPrompt(
         {
           ...MATERIAL,
-          earlier: [{ note: "Shorten 4.", places: before }],
-          current: { note: "Move it.", places: now },
+          earlier: [
+            { note: "Shorten 4.", entry: "screen" as const, places: before },
+          ],
+          current: { note: "Move it.", entry: "screen" as const, places: now },
         },
         nonce,
         undefined,
@@ -200,7 +210,12 @@ describe("mockupRevisionPrompt", () => {
 
   test("tells that the place of an earlier note may have changed or gone since", () => {
     const prompt = mockupRevisionPrompt(
-      { ...MATERIAL, earlier: [{ note: "Remove 4.", places: [PLACE] }] },
+      {
+        ...MATERIAL,
+        earlier: [
+          { note: "Remove 4.", entry: "screen" as const, places: [PLACE] },
+        ],
+      },
       nonce,
       undefined,
     );
@@ -218,7 +233,10 @@ describe("mockupRevisionPrompt", () => {
     "tells that the numbers of an earlier note are not of the current mockup when its place %s",
     (_name, places) => {
       const prompt = mockupRevisionPrompt(
-        { ...MATERIAL, earlier: [{ note: "Shorten 4.", places }] },
+        {
+          ...MATERIAL,
+          earlier: [{ note: "Shorten 4.", entry: "screen" as const, places }],
+        },
         nonce,
         undefined,
       );
@@ -241,8 +259,10 @@ describe("mockupRevisionPrompt", () => {
       const prompt = mockupRevisionPrompt(
         {
           ...MATERIAL,
-          earlier: [{ note: "Shorten 4.", places: [PLACE] }],
-          current: { note: "Move 4.", places },
+          earlier: [
+            { note: "Shorten 4.", entry: "screen" as const, places: [PLACE] },
+          ],
+          current: { note: "Move 4.", entry: "screen" as const, places },
         },
         nonce,
         undefined,

@@ -15,6 +15,9 @@ import {
   OBJECTION_SUBJECTS,
 } from "@/server/domain/design-refutation";
 
+// 画面で送った注文。
+const person = (note: string) => ({ note, entry: "screen" }) as const;
+
 const ITEM = { title: "Add search", description: "Search the posts." };
 
 const DESIGN: Design = {
@@ -96,8 +99,18 @@ describe("refutationPrompt", () => {
     ).not.toContain("守る条件は");
   });
 
+  test("fences the notes apart once one of them is of a delegated agent", () => {
+    expect(
+      promptOf({
+        notes: [person("Keep it."), { note: "Shrink it.", entry: "mcp" }],
+      }),
+    ).toContain(
+      "利用者が判断を任せたエージェントの注文(古い順の2件目)\n\n<design-delegated-note-2-n1>\nShrink it.",
+    );
+  });
+
   test("hands the notes of a redo", () => {
-    expect(promptOf({ notes: ["Keep it small."] })).toContain(
+    expect(promptOf({ notes: [person("Keep it small.")] })).toContain(
       "<design-notes-n1>\nKeep it small.",
     );
   });
@@ -266,7 +279,7 @@ describe("objectionsDocument", () => {
     answer: DecidedObjection["answer"],
   ): DecidedObjection => ({ ...OBJECTION, title, answer });
   const textOf = (objections: readonly DecidedObjection[]) =>
-    objectionsDocument(objections)?.parts[0]?.text;
+    objectionsDocument(objections, false)?.parts[0]?.text;
 
   test("keeps the numbers that the person saw, with every answer", () => {
     const text = textOf([
@@ -282,13 +295,13 @@ describe("objectionsDocument", () => {
 
   test("names the fence of the objections", () => {
     expect(
-      objectionsDocument([answered("First", null)])
+      objectionsDocument([answered("First", null)], false)
         ?.lines("n1")
         .join(""),
     ).toContain("<design-objections-n1>");
   });
 
   test("hands nothing when there was no objection", () => {
-    expect(objectionsDocument([])).toBeUndefined();
+    expect(objectionsDocument([], false)).toBeUndefined();
   });
 });
