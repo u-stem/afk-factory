@@ -108,9 +108,9 @@ test("the items of the bar and the tabs of a screen change in place", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "メニュー" }),
   ).toBeVisible();
-  await bar(page).getByRole("link", { name: "提案" }).click();
+  await bar(page).getByRole("link", { name: "統計" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "提案" }),
+    page.getByRole("heading", { level: 1, name: "統計" }),
   ).toBeVisible();
 
   expect((await recorded(page)).types).toEqual([]);
@@ -193,16 +193,16 @@ test("a dialog that closes on the way does not ride on the move", async ({
 }) => {
   await openScreen(page, "/menu", "メニュー");
   await page.getByRole("button", { name: "検索と操作" }).click();
-  await page.keyboard.type("統計");
+  await page.keyboard.type("点検");
   // 移る先の読み込みを遅らせ、その間にダイアログを閉じ終わらせる。閉じ終わっていても、動かさない。
-  await page.route(/\/api\/metrics/, async (route) => {
+  await page.route(/\/api\/scheduled-checks/, async (route) => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await route.continue();
   });
 
-  await page.getByRole("option", { name: /^統計/ }).first().click();
+  await page.getByRole("option", { name: /^点検/ }).first().click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "統計" }),
+    page.getByRole("heading", { level: 1, name: "点検" }),
   ).toBeVisible();
 
   expect((await recorded(page)).types).toEqual([]);

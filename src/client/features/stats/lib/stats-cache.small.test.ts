@@ -71,6 +71,27 @@ describe("createStatsCache", () => {
     expect(state.calls).toBe(2);
   });
 
+  test("still knows a range after another one was read", async () => {
+    const { cache, read, state } = setup();
+    await cache.load(RANGE, read);
+    await cache.load({ ...RANGE, by: "week" }, read);
+    await cache.load(RANGE, read);
+    expect(state.calls).toBe(2);
+  });
+
+  test("forgets the range that was read first, once there are four", async () => {
+    const { cache, read, state } = setup();
+    for (const since of [
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+    ])
+      await cache.load({ ...RANGE, since }, read);
+    await cache.load({ ...RANGE, since: "2026-11-16" }, read);
+    expect(state.calls).toBe(5);
+  });
+
   test("does not keep a failed read", async () => {
     const { cache, clock } = setup();
     const failing = () => Promise.reject(new Error("down"));

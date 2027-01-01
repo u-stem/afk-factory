@@ -36,6 +36,8 @@ export type Io = {
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
   /** テキストを、利用者のエディタで編集してもらう。上限(バイト)を超える結果は、読み切らずに止める。 */
   readonly edit: (initial: string, maxBytes: number) => Promise<EditOutcome>;
+  /** 送れなかった文を、ファイルに残す。残したファイルの絶対パスを返し、書けなければ undefined を返す。 */
+  readonly keepText: (text: string) => Promise<string | undefined>;
   /** CLI の版を読む。 */
   readonly version: () => Promise<VersionInfo>;
   /** URL を、既定のブラウザで開く。 */
@@ -70,6 +72,7 @@ type CommandIo = Pick<
   | "readLine"
   | "readFile"
   | "edit"
+  | "keepText"
   | "openUrl"
   | "version"
   | "service"

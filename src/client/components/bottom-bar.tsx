@@ -4,13 +4,15 @@ import { LayoutGroup, m } from "motion/react";
 import { type MouseEvent, type Ref, useId } from "react";
 
 import { NAV_SCREENS } from "@/client/components/nav-screens";
-import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
+import { intentPreload } from "@/client/lib/intent-preload";
 import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
 import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
 import { drawnLocation } from "@/client/lib/navigation-state";
+import { belongsToStats, staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
 
@@ -23,24 +25,31 @@ const ITEM_CLASS =
 const scrollToTop = (reduceMotion: boolean) =>
   window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
 
-/** 画面へ移る項目。選ばれている地は、選んだ項目へ滑って移る。 */
+/**
+ * 画面へ移る項目。選ばれている地は、選んだ項目へ滑って移る。
+ * `readsAhead` の行き先は、触れたときに読み始める(`intentPreload`)。
+ */
 function BarLink({
   to,
   icon: Icon,
   label,
+  readsAhead = false,
   isActive,
   onClick,
 }: {
-  to: "/" | "/proposals" | "/menu";
+  to: "/" | "/stats" | "/menu";
   icon: LucideIcon;
   label: string;
+  readsAhead?: boolean;
   isActive: boolean;
   onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const onPhone = useOnPhone();
   return (
     <MotionLink
       to={to}
+      preload={intentPreload({ readsAhead, isActive, onPhone })}
       aria-current={isActive ? "page" : undefined}
       onClick={onClick}
       className={cn(ITEM_CLASS, isActive && "font-semibold text-primary-text")}
@@ -65,7 +74,7 @@ function BarLink({
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。
  *
- * 帯には、よく使う2つの画面と、ほかの画面への入口の「メニュー」(`MenuPage`)だけを置く。
+ * 帯には、「タスク」と「統計」と、ほかの画面への入口の「メニュー」(`MenuPage`)だけを置く。
  * どの画面にいても、その画面が属する項目を、選ばれた状態にする。
  * 質問は、帯の右隣の丸いボタンから開く。タスクの追加は、一覧の上の帯にある(`AddWorkItemButton`)。
  * 出すかどうかは CSS の幅だけで決める。スクリプトで決めると、開いた直後に一瞬遅れて出るため。
@@ -87,18 +96,14 @@ export function BottomBar({
     select: (state) => {
       const { pathname } = drawnLocation(state);
       if (isWorkItemsPath(pathname)) return "workItems";
+      if (belongsToStats(pathname)) return "stats";
       return isMenuPath(pathname) ? "menu" : undefined;
     },
   });
-  const onProposals = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
-  );
   const toTop = () => scrollToTop(reduceMotion);
   const stayOnList = useStayOnList("", toTop);
-  const stayOnProposals = useStayOn(
-    (resolved, target) => onProposals && resolved === target,
-    toTop,
-  );
+  // 提案の一覧と詳細で押したときは、上の階層の統計へ移る。
+  const stayOnStats = useStayOn(staysOnStats, toTop);
   // 「メニュー」の先の画面で押したときは、上の階層の「メニュー」へ移る(iOS のタブと同じ)。
   const stayOnMenu = useStayOn(
     (resolved, target) => target === MENU_SCREEN.href && resolved === target,
@@ -134,9 +139,9 @@ export function BottomBar({
             </li>
             <li>
               <BarLink
-                {...NAV_SCREENS.proposals}
-                isActive={onProposals}
-                onClick={stayOnProposals}
+                {...NAV_SCREENS.stats}
+                isActive={shown === "stats"}
+                onClick={stayOnStats}
               />
             </li>
             <li>

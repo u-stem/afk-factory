@@ -12,7 +12,7 @@ export const MAX_COMPLEXITY = 15;
 export const RECORDED: RecordedComplexity = {
   "src/cli/commands/add.ts": [22],
   "src/cli/commands/check.ts": [17],
-  "src/cli/commands/edit.ts": [27],
+  "src/cli/commands/edit.ts": [26],
   "src/cli/commands/list.ts": [18],
   "src/cli/commands/service.ts": [16],
   "src/cli/commands/wait.ts": [20],

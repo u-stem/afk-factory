@@ -4,6 +4,7 @@ import type { EditOutcome } from "@/cli/editor";
 import {
   cli,
   detail,
+  fakeKeeper,
   json,
   jsonWithoutRecording,
   jsonWithoutStartAfter,
@@ -132,6 +133,41 @@ describe("afktory edit --edit", () => {
     );
 
     expect(patchBody(result.calls)).toEqual({ description: "" });
+  });
+
+  test("keeps what was written when the server refuses it", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "新しい説明\n" });
+    const keeper = fakeKeeper("/tmp/a b/description.md");
+
+    await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...WITH_DESCRIPTION,
+        [`PATCH /api/work-items/${ITEM.id}`]: json(
+          { errors: [{ field: "description", code: "too_long", max: 10000 }] },
+          400,
+        ),
+      },
+      { ...overrides, keepText: keeper.keepText },
+    );
+
+    expect(keeper.kept).toEqual(["新しい説明"]);
+  });
+
+  test("keeps nothing when the description was not changed", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "今の説明\n" });
+    const keeper = fakeKeeper("/tmp/a b/description.md");
+
+    await cli(
+      ["edit", "16", "--edit", "--title", "新しいタイトル"],
+      {
+        ...WITH_DESCRIPTION,
+        [`PATCH /api/work-items/${ITEM.id}`]: json({}, 500),
+      },
+      { ...overrides, keepText: keeper.keepText },
+    );
+
+    expect(keeper.kept).toEqual([]);
   });
 
   test("gives the editor the description as it is stored, without cleaning it", async () => {
