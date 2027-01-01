@@ -13,7 +13,7 @@ import {
 } from "@/client/features/work-items/components/meta-line";
 import { FixReply } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
-import { titleText } from "@/client/features/work-items/lib/investigation-result";
+import { titleText } from "@/client/lib/title-parts";
 import { cn } from "@/client/lib/utils";
 import {
   type DesignRefutationView,

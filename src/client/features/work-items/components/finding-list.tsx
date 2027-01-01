@@ -13,8 +13,8 @@ import {
   SHOWN_FIX_LABELS,
   type ShownFixStatus,
 } from "@/client/features/work-items/lib/finding-list";
-import { titleText } from "@/client/features/work-items/lib/investigation-result";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { titleText } from "@/client/lib/title-parts";
 import { cn } from "@/client/lib/utils";
 import type { ReviewFinding } from "@/shared/api-types";
 import {

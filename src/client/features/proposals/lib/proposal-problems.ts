@@ -2,6 +2,7 @@ import {
   problemSourceOf,
   type ProblemSourceView,
 } from "@/client/features/proposals/lib/problem-source";
+import { titleText } from "@/client/lib/title-parts";
 import type { AuditProposalDetail } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { workItemRef } from "@/shared/work-item-ref";
@@ -9,6 +10,7 @@ import { workItemRef } from "@/shared/work-item-ref";
 /** 案を挙げた監査が見つけた、起きた問題1つ。 */
 export type ProblemView = ProblemSourceView & {
   readonly key: string;
+  /** 監査の指摘の題。名前を囲むバッククォートは、外してある。 */
   readonly title: string;
   /** 問題の説明。報告から読めなければ undefined。 */
   readonly body: string | undefined;
@@ -68,7 +70,7 @@ export function problemsOf(
     afterFix: finding.afterFix,
     view: {
       key: `${finding.workItemId} ${index}`,
-      title: finding.text?.title ?? UNREADABLE_PROBLEM_TEXT,
+      title: titleText(finding.text?.title ?? UNREADABLE_PROBLEM_TEXT),
       body: finding.text?.body,
       ...problemSourceOf(
         {

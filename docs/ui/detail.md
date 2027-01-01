@@ -4445,7 +4445,7 @@
        - 場所の行と違い、コードの字体にはしない
          - 何件も続く題の中で、字体が混ざると読みにくいため
        - 外す関数は、`titleText` である
-         - ファイルは `src/client/features/work-items/lib/investigation-result.ts` である
+         - ファイルは `src/client/lib/title-parts.ts` である
      - 本文は、Markdown として出す（`AgentMarkdown`）
        - 見出しは、題の下の段から始める
      - 渡した指摘には、印の後ろに、直し方の状態を出す
