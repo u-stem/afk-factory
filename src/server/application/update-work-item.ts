@@ -44,7 +44,7 @@ type UpdateWorkItemResult =
     }
   | { readonly ok: false; readonly reason: "not_found" };
 
-/** 変更を求めた入口。MCP の入口だけ、入力待ちのタスクの、タイトルと説明を変えられない。 */
+/** 変更を求めた入口。MCP の入口だけ、入力待ちのタスクの、タイトルと説明を変えられない。パターンは、作業の依頼を任せる間だけ選べる。 */
 type UpdateEntry = "human" | "mcp";
 
 export type UpdateWorkItem = (

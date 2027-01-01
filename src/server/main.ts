@@ -3205,7 +3205,7 @@ const apiUseCases: ApiUseCases = {
     requestIssues: issueIntakeSoon,
     requestPullRequests: pullRequestReviewSoon,
   }),
-  // 人が「監査する」を押したときだけ、完了したタスクの、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
+  // 人が「監査する」を押したときと、任せたエージェントが頼んだときに、完了したタスクの、マージした PR の監査を足す。MCP の入口には、作業の依頼を任せる間だけ、監査の数の上限を掛けて渡す。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
   requestMergedAudit: createRequestMergedAudit({
     workItems: repository,
     postMerge: postMergeWatchStore,
@@ -3223,7 +3223,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onRequested: pullRequestReviewSoon,
   }),
-  // 人が「もう一度レビューする」を押したときだけ、省いて完了にした再レビューを始める。MCP の入口には渡さない。費用のかかる再レビューを、人が選んで始める操作だからである。
+  // 人が「もう一度レビューする」を押したときと、任せたエージェントが頼んだときに、省いて完了にした再レビューを始める。MCP の入口には、作業の依頼を任せる間だけ渡す。費用のかかる再レビューを、任せていないエージェントに始めさせないためである。
   requestRereview: createRequestRereview({
     settings: settingsRepository,
     store: fixRereviewStore,

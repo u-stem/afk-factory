@@ -1821,34 +1821,40 @@
 
 ### change_request_entries
 
-| 列                   | 型      | 意味                                                                                                                                                  |
-| -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                 | text    | 主キー。NOT NULL                                                                                                                                      |
-| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                                                                                               |
-| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                                                                                            |
-| `kind`               | text    | 種別。NOT NULL。値は `screen`、`conflict`、`auto_conflict`、`auto_ci`、`review_finding`、`review_comment`、`review`、`issue_comment`                  |
-| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文。`conflict` と `auto_conflict` と `auto_ci` は、決まった文。`review_finding` は、指摘の本文 |
-| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。GitHub のコメントでない種別では NULL                                                                 |
-| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。GitHub のコメントでない種別では NULL                                                      |
-| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                                                                                  |
-| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                                                                                           |
-| `line`               | integer | コメントを付けた行。NULL を許す                                                                                                                       |
-| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                                                                                 |
-| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                                                                                               |
-| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                                                               |
-| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                                                                 |
-| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                                                                       |
-| `in_foreign_thread`  | integer | ほかの人が書いたコメントのあるスレッドへの返信か。0 か 1。NULL を許す。NULL は偽として読む                                                            |
-| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL                                                            |
-| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                                                                  |
-| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                                                                           |
-| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない                                                                               |
+| 列                   | 型      | 意味                                                                                                                                                                                         |
+| -------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                                                                                                                             |
+| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                                                                                                                                      |
+| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                                                                                                                                   |
+| `kind`               | text    | 種別。NOT NULL。値は `screen`、`conflict`、`auto_conflict`、`auto_ci`、`review_finding`、`review_comment`、`review`、`issue_comment`、`delegated`、`delegated_conflict`                      |
+| `body`               | text    | 人が書いた文。NOT NULL。`screen` と `delegated` は、前後の空白を除いた文。`conflict` と `delegated_conflict` と `auto_conflict` と `auto_ci` は、決まった文。`review_finding` は、指摘の本文 |
+| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。GitHub のコメントでない種別では NULL                                                                                                        |
+| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。GitHub のコメントでない種別では NULL                                                                                             |
+| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                                                                                                                         |
+| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                                                                                                                                  |
+| `line`               | integer | コメントを付けた行。NULL を許す                                                                                                                                                              |
+| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                                                                                                                        |
+| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                                                                                                                                      |
+| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                                                                                                      |
+| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                                                                                                        |
+| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                                                                                                              |
+| `in_foreign_thread`  | integer | ほかの人が書いたコメントのあるスレッドへの返信か。0 か 1。NULL を許す。NULL は偽として読む                                                                                                   |
+| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL                                                                                                   |
+| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                                                                                                         |
+| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                                                                                                                  |
+| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない                                                                                                                      |
 
 - 人が頼んだことを、1件1行で持つ
   - 画面と CLI で打った依頼は、`screen` の1行になる
   - 人が頼んだ衝突の解消の依頼は、`conflict` の1行になる
     - 文は、いつも同じ決まった文である
     - 失敗した実行の依頼から、次の依頼へは持ち越さない
+  - 利用者が判断を任せたエージェントが、MCP の入口から頼んだ依頼は、`delegated` の1行になる
+    - 文は、エージェントが打った文である
+    - 失敗した実行の依頼から、次の依頼へは持ち越さない
+  - 同じエージェントが頼んだ衝突の解消は、`delegated_conflict` の1行になる
+    - 文は、`conflict` と同じ決まった文である
+    - 人が「衝突の解消を依頼」を押すと、`conflict` に替える
   - ファクトリーが自分で並べた衝突の解消の依頼は、`auto_conflict` の1行になる
     - 文は、いつも同じ決まった文である
     - 失敗した実行の依頼から、次の依頼へは持ち越さない

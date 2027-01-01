@@ -46,7 +46,7 @@ export function withStartAfter<
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/reference/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと着手待ちにする。
 // `causedBy` は、原因のタスクの ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因のタスクを使わないため。
-// `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
+// `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、作業の依頼を任せる間だけ、パターンを選ばせる。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。
 // `recording` は、「録画を残す」の入切で、省くと切にする。足す前の確かめには持たせない。確かめは、録画を使わないため。
 // `docker` は、初期設定で Docker を使う設定を書くかで、省くと使わない。種別に合うかは domain が見る。
@@ -89,7 +89,7 @@ export const addWorkItemWithImagesBody = z.object({
 // 原因のタスク(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
 // 開始日時(`startAfter`)の null は「待たない」で、省くと今の値を残す。
 // 「録画を残す」(`recording`)は真偽値で、省くと今の値を残す。
-// 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
+// 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口と、作業の依頼を任せる間の MCP の入口が持つので、`updateWorkItemApiBody` が足す。
 const updateWorkItemFields = {
   title: z.string().optional(),
   kind: z.string().optional(),
@@ -120,9 +120,9 @@ export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
   },
 );
 
-// API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
+// API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口(と、作業の依頼を任せる間の MCP の入口)が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
 // `returnPatternToFactory` は、パターンの選びを外して、ファクトリーに選び直させる。真だけを受け、偽は受けない(省くのと同じ意味になるため)。
-// 受けられるタスクかは domain が見る。MCP の入口は、これを持たない。
+// 受けられるタスクかは domain が見る。MCP の入口がこれを持つのは、作業の依頼を任せる間だけである。
 export const updateWorkItemApiBody = z
   .object({
     ...updateWorkItemFields,

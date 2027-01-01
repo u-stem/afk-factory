@@ -169,7 +169,7 @@ export type WorkItemDetail = WorkItem & {
     | null;
   /**
    * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
-   * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。ファクトリーが並べた、衝突の解消だけか落ちた CI の修正だけの依頼は、レビューの指摘の扱いが決まるのを待つ間も偽にする。指摘だけの依頼は、設定かラベルのために始めない間も偽にする。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
+   * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。ファクトリーが並べた、衝突の解消だけか落ちた CI の修正だけの依頼は、レビューの指摘の扱いが決まるのを待つ間も偽にする。指摘だけの依頼は、設定かラベルのために始めない間も偽にする。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には、並んでいるかだけを出す(`changeRequestQueued`)。
    */
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
@@ -257,7 +257,7 @@ export type WorkItemDetail = WorkItem & {
   readonly childrenProgress: ChildrenProgress | null;
   /**
    * PR の確認待ちのタスクの PR が、既定のブランチと衝突しているか。調査のタスクは、PR を持たないので、常に偽。
-   * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
+   * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口の `get_work_item` も返す。
    */
   readonly pullRequestConflicting: boolean;
   /**
@@ -393,14 +393,14 @@ export type WorkItemDetail = WorkItem & {
    * 人が「監査する」で、このタスクのマージした PR の監査を頼めるか(`judgeAuditRequest`)。
    * タスクが完了で、マージした PR を持ち、まだ監査しておらず、PR のリポジトリが、生きているプロダクトの、ちょうど1つのリポジトリに当たるときだけ真である。
    * 設定の「マージした PR の監査」には従わない。人が押すことが、この1件の同意だからである。
-   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口の `get_work_item` も返す。
    */
   readonly auditRequestable: boolean;
   /**
    * 人が「もう一度レビューする」で、省いた再レビューを頼めるか。
    * 直しが軽くて再レビューを省き、完了にしたままのタスク(`doneReason` が `review_nits_fixed`)で、PR の今のレビューで、「PR のレビュー」と「指摘の自動修正」が入っていて、PR の終わりを記録していないときだけ真である。
    * 記録だけから決める。PR の今の姿は、頼まれたときに GitHub で確かめる(`createRequestRereview`)。
-   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口の `get_work_item` も返す。
    */
   readonly rereviewRequestable: boolean;
   /**
