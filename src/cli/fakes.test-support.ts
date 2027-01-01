@@ -330,6 +330,7 @@ export function summary(
     children: null,
     splitParent: false,
     inputState: null,
+    stopKind: null,
     findingFixWait: null,
     continuationWait: null,
     findingFixOrigin: null,
@@ -470,6 +471,7 @@ export function inputRequest(
     note: null,
     answeredAt: null,
     completable: false,
+    stopKind: null,
     ...overrides,
   };
 }

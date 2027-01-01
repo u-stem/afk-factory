@@ -1,4 +1,4 @@
-import type { InputBrief } from "@/server/domain/input-brief";
+import type { BriefKind, InputBrief } from "@/server/domain/input-brief";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
 import {
@@ -252,6 +252,33 @@ export function wasUntouchedAtStop(
     facts.uncommitted.paths.length === 0 &&
     facts.uncommitted.omitted === 0
   );
+}
+
+/**
+ * 止まりの種類を、要点と、ファクトリーが確かめた事実から決める。一覧の行の、次にすることと、詳細のカードの操作が使う。
+ *
+ * 要点は、エージェントの最後の文だけから作るので、「もう済んでいた」(`settled`)は、事実と合うときだけ信じる。
+ * コミットがいらないと決めて終えた(`no_commits`)、手つかずの止まり(`wasUntouchedAtStop`)である。上限に達した止まりは、手つかずでも、作業の途中のことがある。
+ * 合わなければ、`stuck` とする。
+ *
+ * @param request 止まりの、要点と、失敗の種類と、事実。
+ * @param startSha 止まった実行の、着手のコミット。決まっていなければ null。
+ * @returns 止まりの種類。要点がなければ null。
+ */
+export function stopKindOf(
+  request: {
+    readonly brief: Pick<InputBrief, "kind"> | null;
+    readonly failureKind: FailureKind;
+    readonly facts: Parameters<typeof wasUntouchedAtStop>[0];
+  },
+  startSha: string | null,
+): BriefKind | null {
+  const kind = request.brief?.kind ?? null;
+  if (kind !== "settled") return kind;
+  return request.failureKind === "no_commits" &&
+    wasUntouchedAtStop(request.facts, startSha)
+    ? kind
+    : "stuck";
 }
 
 /**

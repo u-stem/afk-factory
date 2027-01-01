@@ -78,6 +78,7 @@ function stopWith(
     note: null,
     answeredAt: null,
     completable: false,
+    stopKind: null,
   };
 }
 
@@ -381,6 +382,7 @@ describe("bandSaysFixLimit", () => {
           note: null,
           answeredAt: null,
           completable: false,
+          stopKind: null,
         },
       }),
       undefined,

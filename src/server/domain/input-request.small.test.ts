@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { BriefKind } from "@/server/domain/input-brief";
 import {
   INPUT_REQUEST_LIMITS,
   inputOutcome,
@@ -7,6 +8,7 @@ import {
   isUntouchedWork,
   judgeComplete,
   judgeContinue,
+  stopKindOf,
   toAgentMessage,
   validateInputNote,
   wasUntouchedAtStop,
@@ -293,6 +295,59 @@ describe("isUntouchedWork", () => {
     ["a HEAD that is on another branch", { currentBranch: "scratch" }],
   ])("refuses %s", (_case, change) => {
     expect(isUntouchedWork({ ...UNTOUCHED, ...change })).toBe(false);
+  });
+});
+
+describe("stopKindOf", () => {
+  const START = "a".repeat(40);
+  const UNTOUCHED = { headSha: START, uncommitted: { paths: [], omitted: 0 } };
+  const briefOf = (kind: BriefKind) => ({
+    kind,
+    headline: "止まった",
+    facts: [],
+    questions: [],
+  });
+
+  test.each(["decide", "settled", "stuck"] as const)(
+    "keeps what the brief says of a stop without a commit that left the work untouched: %s",
+    (kind) => {
+      expect(
+        stopKindOf(
+          {
+            brief: briefOf(kind),
+            failureKind: "no_commits",
+            facts: UNTOUCHED,
+          },
+          START,
+        ),
+      ).toBe(kind);
+    },
+  );
+
+  test.each([
+    ["reached a limit", "budget_exceeded", UNTOUCHED],
+    [
+      "left a change",
+      "no_commits",
+      { ...UNTOUCHED, uncommitted: { paths: ["a.ts"], omitted: 0 } },
+    ],
+    ["has facts that could not be read", "no_commits", null],
+  ] as const)(
+    "does not call the work done when the stop %s",
+    (_case, failureKind, facts) => {
+      expect(
+        stopKindOf({ brief: briefOf("settled"), failureKind, facts }, START),
+      ).toBe("stuck");
+    },
+  );
+
+  test("knows no kind without a brief", () => {
+    expect(
+      stopKindOf(
+        { brief: null, failureKind: "no_commits", facts: UNTOUCHED },
+        START,
+      ),
+    ).toBeNull();
   });
 });
 

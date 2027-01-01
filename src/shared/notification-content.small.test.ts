@@ -70,7 +70,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title: "PR の確認待ちが2件、入力待ちが1件あるため待っています",
-      body: "PR を確認するか、入力待ちに回答すると次のタスクに着手します",
+      body: "PR を確認するか、入力待ちに対応すると次のタスクに着手します",
       tag: "idle:review_backlog",
       url: "/",
     });

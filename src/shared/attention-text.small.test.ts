@@ -54,7 +54,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "PR の確認待ちが2件、入力待ちが1件あるため待っています",
-      "PR を確認するか、入力待ちに回答すると次のタスクに着手します",
+      "PR を確認するか、入力待ちに対応すると次のタスクに着手します",
     ],
     [
       "full review backlog of stops only",
@@ -66,7 +66,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "入力待ちが3件あるため待っています",
-      "入力待ちに回答すると次のタスクに着手します",
+      "入力待ちに対応すると次のタスクに着手します",
     ],
     [
       "full review backlog of designs that wait for a check",
@@ -90,7 +90,7 @@ describe("attentionText", () => {
         gateReviewCount: 1,
       },
       "PR の確認待ちが1件、入力待ちが1件、要件と設計の確認待ちが1件あるため待っています",
-      "PR を確認するか、入力待ちに回答するか、要件と設計を確認すると次のタスクに着手します",
+      "PR を確認するか、入力待ちに対応するか、要件と設計を確認すると次のタスクに着手します",
     ],
     [
       "nothing counted",

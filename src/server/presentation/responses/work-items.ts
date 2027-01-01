@@ -78,6 +78,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     splitParent: item.splitParent,
     // 入力待ちのタスクの、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の状態が使う。MCP の入口には出さない。
     inputState: item.inputState,
+    // 人の答えを待っている止まりの種類。要点の中身は、一覧には載せない。一覧の行の、次にすることが使う。MCP の入口には出さない。
+    stopKind: item.stopKind,
     // 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由。枠を待つだけなら null。一覧の行の理由が使う。MCP の入口には出さない。
     continuationWait: item.continuationWait,
     // 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、タスクを置く区切りと、行の状態を決める。MCP の入口には出さない。
@@ -224,6 +226,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
             // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
             completable: item.inputRequest.completable,
+            // 止まりの種類。一覧の行と同じ決めである。画面が、終えるための操作を先に出すかを決める。
+            stopKind: item.inputRequest.stopKind,
           },
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,

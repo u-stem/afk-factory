@@ -100,7 +100,9 @@ async function hideBrief(page: Page): Promise<() => Promise<void>> {
     const body = await response.text();
     await route.fulfill({
       response,
-      body: body.replace(/"brief":\{.*?\}(?=,"askedAt")/s, '"brief":null'),
+      body: body
+        .replace(/"brief":\{.*?\}(?=,"askedAt")/s, '"brief":null')
+        .replace(/"stopKind":"\w+"/, '"stopKind":null'),
     });
   });
   return () => page.unroute(detail);
