@@ -594,6 +594,8 @@ describe("post_review", () => {
     "under the GitHub account of the user",
     "reviewPostState",
     "withdraws the post",
+    "written as an unsent draft that the user has to send",
+    "posted and posted_draft both mean that it was written",
   ])("tells in its description: %s", async (words) => {
     const { useCases } = setUp();
 
@@ -655,6 +657,34 @@ describe("list_leftover_issues", () => {
     expect(await listed(useCases)).toMatchObject({
       items: [{ omissions: null }],
     });
+  });
+
+  test("returns an empty array when no part was left out", async () => {
+    const { useCases } = setUp({
+      overrides: {
+        listLeftoverIssues: () => [
+          {
+            ...LEFTOVER,
+            leftover: {
+              ...LEFTOVER.leftover,
+              omissions: { kind: "listed", parts: [] },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(await listed(useCases)).toMatchObject({
+      items: [{ omissions: [] }],
+    });
+  });
+
+  test("tells null apart from an empty array in its description", async () => {
+    const { useCases } = setUp();
+
+    expect(await descriptionOf(useCases, "list_leftover_issues")).toContain(
+      "omissions is null only when they could not be read, and an empty array when no part was left out",
+    );
   });
 
   test("keeps the digest while only the state changes", async () => {
