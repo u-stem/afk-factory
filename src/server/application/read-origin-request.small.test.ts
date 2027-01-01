@@ -39,6 +39,7 @@ const REQUIREMENTS: RunRequirements = {
   createdAt: AT,
   approvedAt: AT,
   approvedDigest: DIGEST,
+  approvedEntry: null,
 };
 
 const SCREENSHOTS: RunScreenshots = {
@@ -180,6 +181,7 @@ describe("the original request of a pull request", () => {
           ...REQUIREMENTS,
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
         },
       }).request,
     ).toMatchObject({

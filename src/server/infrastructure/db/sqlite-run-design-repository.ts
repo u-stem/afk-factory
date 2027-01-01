@@ -1,6 +1,7 @@
 import { desc, eq, getTableColumns, or } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import { storedApprovalEntry } from "@/server/domain/approval-entry";
 import {
   canonicalDesignText,
   type NewRunDesign,
@@ -172,6 +173,7 @@ export function createSqliteRunDesignRepository(
       createdAt: row.createdAt,
       approvedAt: row.approvedAt,
       approvedDigest: row.approvedDigest,
+      approvedEntry: storedApprovalEntry(row.approvedEntry),
     };
   }
 

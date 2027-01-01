@@ -36,6 +36,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
   split: null,
   refutation: null,
@@ -52,6 +53,7 @@ const REQUIREMENTS: NonNullable<Run["requirements"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
 };
 

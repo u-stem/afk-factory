@@ -178,6 +178,7 @@ function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
     runKey: PARENT_RUN,
     approval: {
       document: "requirements",
+      entry: "screen",
       digest: approvedRequirements.digest,
     },
   });
@@ -241,7 +242,7 @@ function approveSplitGate(
       actor: "human",
       reason: "design_split",
       runId,
-      approval: { document: "design", digest: design.digest },
+      approval: { document: "design", digest: design.digest, entry: "screen" },
       run: {
         result: "succeeded",
         finishedAt: approvedAt,

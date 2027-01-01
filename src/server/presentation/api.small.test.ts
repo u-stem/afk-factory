@@ -7514,6 +7514,7 @@ describe("GET /api/work-items/:id/runs", () => {
       createdAt: CREATED,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     const REFUTED = {
@@ -7574,6 +7575,7 @@ describe("GET /api/work-items/:id/runs", () => {
                 activeMs: 4000,
                 createdAt: "2026-12-04T09:10:00.000Z",
                 approvedAt: null,
+                approvedEntry: null,
               },
             },
           ],
@@ -7832,6 +7834,7 @@ describe("GET /api/work-items/:id/runs", () => {
       createdAt: CREATED,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     function requirementsOf(requirements: ListedRun["requirements"]) {
@@ -7858,6 +7861,7 @@ describe("GET /api/work-items/:id/runs", () => {
                 digest: "d".repeat(64),
                 createdAt: "2026-12-04T09:10:00.000Z",
                 approvedAt: null,
+                approvedEntry: null,
               },
             },
           ],
@@ -7876,6 +7880,35 @@ describe("GET /api/work-items/:id/runs", () => {
         body: {
           items: [{ requirements: { approvedAt: "2026-12-04T09:30:00.000Z" } }],
         },
+      });
+    });
+
+    test.each(["screen", "phone", "mcp"] as const)(
+      "returns that the approval of the requirements came from %s",
+      async (approvedEntry) => {
+        const result = await requirementsOf({
+          ...REQUIREMENTS,
+          approvedAt: APPROVED,
+          approvedDigest: REQUIREMENTS.digest,
+          approvedEntry,
+        });
+
+        expect(result).toMatchObject({
+          body: { items: [{ requirements: { approvedEntry } }] },
+        });
+      },
+    );
+
+    test("returns no entry for an approval of another text of the requirements", async () => {
+      const result = await requirementsOf({
+        ...REQUIREMENTS,
+        approvedAt: APPROVED,
+        approvedDigest: "e".repeat(64),
+        approvedEntry: "mcp",
+      });
+
+      expect(result).toMatchObject({
+        body: { items: [{ requirements: { approvedEntry: null } }] },
       });
     });
 
@@ -10532,7 +10565,9 @@ describe.each(["requirements", "design"] as const)(
 
       await send(useCases, PATH, post(BODY));
 
-      expect(calls).toEqual([[document, ID, RUN_ID, { digest: DIGEST }]]);
+      expect(calls).toEqual([
+        [document, ID, RUN_ID, { digest: DIGEST, entry: "screen" }],
+      ]);
     });
 
     test.each([
@@ -10706,7 +10741,11 @@ describe("the digest of the requirements in an approval", () => {
         "design",
         ID,
         RUN_ID,
-        { digest: "d".repeat(64), requirementsDigest: "c".repeat(64) },
+        {
+          digest: "d".repeat(64),
+          requirementsDigest: "c".repeat(64),
+          entry: "screen",
+        },
       ],
     ]);
   });

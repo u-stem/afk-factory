@@ -274,6 +274,7 @@ export function seedGates(context: ShowcaseContext): void {
     runKey: "design-first-1",
     approval: {
       document: "design",
+      entry: "screen",
       digest: firstDesign.digest,
       answers: APPROVED_ANSWERS,
     },
@@ -340,7 +341,11 @@ export function seedGates(context: ShowcaseContext): void {
     actor: "human",
     agoMinutes: 60 * 3 - 15,
     runKey: "design-gate-1",
-    approval: { document: "requirements", digest: gateRequirements.digest },
+    approval: {
+      document: "requirements",
+      digest: gateRequirements.digest,
+      entry: "screen",
+    },
   });
   // 分けない設計は、分けない理由を書く。門の画面に、理由の段落が出る。
   recordRefuted(

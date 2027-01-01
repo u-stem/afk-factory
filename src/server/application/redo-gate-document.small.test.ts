@@ -99,6 +99,7 @@ const RECORDED: Recorded = {
 function asRequirements(recorded: Recorded): RunRequirements {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Search the posts by title",
     acceptanceCriteria: ["The list narrows to matching titles"],
@@ -114,6 +115,7 @@ function asRequirements(recorded: Recorded): RunRequirements {
 function asDesign(recorded: Recorded): RunDesign {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Add a search box",
     approach: "Filter the posts by title.",

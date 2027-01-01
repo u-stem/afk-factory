@@ -26,6 +26,7 @@ function requirementsOf(attempt: number, createdAt = EARLIER) {
     activeMs: 0,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt,
     attempt,
   } satisfies InFlow<RunRequirements>;
@@ -43,6 +44,7 @@ function designOf(attempt: number, createdAt = EARLIER) {
     activeMs: 0,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt,
     attempt,
   } satisfies InFlow<RunDesign>;

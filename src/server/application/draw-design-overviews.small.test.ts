@@ -94,6 +94,7 @@ const designOf = (id: string, changed: Partial<RunDesign> = {}): RunDesign => ({
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
   ...changed,
 });
 
@@ -110,6 +111,7 @@ const requirementsOf = (id: string): RunRequirements => ({
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 });
 
 function setUp(

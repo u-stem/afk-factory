@@ -336,6 +336,7 @@ const RECORDED_REQUIREMENTS: RunRequirements = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 // エージェントが形に沿って返した、設計。偽の読み方は、この値だけを読める。
@@ -358,6 +359,7 @@ const RECORDED_DESIGN: RunDesign = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 // 要点も記録済みの設計。
@@ -7581,6 +7583,7 @@ describe("createRunWorkItem", () => {
       ...RECORDED_REQUIREMENTS,
       approvedAt: NOW,
       approvedDigest: RECORDED_REQUIREMENTS.digest,
+      approvedEntry: null,
     };
     const DEFINING: Run = {
       ...RESUMED,
@@ -7738,6 +7741,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     });
 
@@ -7956,6 +7960,7 @@ describe("createRunWorkItem", () => {
               summary: "Search the posts by title and tag",
               digest: "digest of the second requirements",
               approvedDigest: "digest of the second requirements",
+              approvedEntry: null,
             },
           ],
           outcomes: IMPLEMENT_OUTCOMES,
@@ -8097,6 +8102,7 @@ describe("createRunWorkItem", () => {
       ...RECORDED_DESIGN,
       approvedAt: NOW,
       approvedDigest: RECORDED_DESIGN.digest,
+      approvedEntry: null,
     };
     const DESIGNING: Run = {
       ...RESUMED,
@@ -8255,6 +8261,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     });
 
@@ -8433,6 +8440,7 @@ describe("createRunWorkItem", () => {
                 ...RECORDED_DESIGN,
                 approvedAt: NOW,
                 approvedDigest: "digest of another design",
+                approvedEntry: null,
               },
             ],
           });
@@ -8811,6 +8819,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
         approvedAt: NOW,
         approvedDigest: "digest of the second design",
+        approvedEntry: null,
       };
       const AFTER_REDO_APPROVAL = {
         ...REDOING_SETUP,
@@ -9201,11 +9210,13 @@ describe("createRunWorkItem", () => {
       ...RECORDED_REQUIREMENTS,
       approvedAt: NOW,
       approvedDigest: RECORDED_REQUIREMENTS.digest,
+      approvedEntry: null,
     };
     const APPROVED_DESIGN: RunDesign = {
       ...RECORDED_DESIGN,
       approvedAt: NOW,
       approvedDigest: RECORDED_DESIGN.digest,
+      approvedEntry: null,
     };
     // 要件の段階で止まって、人が承認した後に再開した実行と、設計の段階で止まって、人が承認した後に再開した実行。
     const DEFINING: Run = {
@@ -9839,6 +9850,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         approvedAt: NOW,
         approvedDigest: RECORDED_DESIGN.digest,
+        approvedEntry: null,
       };
 
       test("writes the design again with the requirements of the flow, the previous design and the note", async () => {

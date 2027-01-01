@@ -13,6 +13,7 @@ import { TRAILER } from "@/server/application/run-work-item-context.test-support
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
+import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import type { DesignDraft } from "@/server/domain/design";
 import type { OverviewDraft } from "@/server/domain/design-overview";
 import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
@@ -582,13 +583,21 @@ function world(setup: Setup = {}) {
     });
   };
   // 画面が、設計の確認で送る指紋。
-  const shown = () => {
+  const shown = (): {
+    readonly digest: string;
+    readonly requirementsDigest: string;
+    readonly entry: ApprovalEntry;
+  } => {
     const design = designs.findLatestOfFlow("run-1");
     const written = requirements.findLatestOfFlow("run-1");
     if (design === undefined || written === undefined) {
       throw new Error("no documents");
     }
-    return { digest: design.digest, requirementsDigest: written.digest };
+    return {
+      digest: design.digest,
+      requirementsDigest: written.digest,
+      entry: "screen",
+    };
   };
   const state = () => ({
     status: items.findById("item-1")?.status,
@@ -1098,6 +1107,7 @@ describe("a large item from an Issue that the factory routes", () => {
     const refused = await approve("design", "item-1", "run-1", {
       digest: shown().digest,
       requirementsDigest: "e".repeat(64),
+      entry: "screen",
     });
 
     expect([refused, approvals()]).toEqual([
@@ -1118,10 +1128,16 @@ describe("a large item whose pattern a human chose", () => {
     const digest =
       createSqliteRunRequirementsRepository(db).findByRun("run-1")?.digest ??
       "";
-    await approve("requirements", "item-1", latest().id, { digest });
+    await approve("requirements", "item-1", latest().id, {
+      digest,
+      entry: "screen",
+    });
     await resume();
     const second = state().pause;
-    await approve("design", "item-1", "run-1", { digest: shown().digest });
+    await approve("design", "item-1", "run-1", {
+      digest: shown().digest,
+      entry: "screen",
+    });
     await resume();
 
     expect([first, second, state().status]).toEqual([

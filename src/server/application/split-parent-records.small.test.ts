@@ -23,6 +23,7 @@ const RECORD = {
   activeMs: 1000,
   approvedAt: NOW,
   approvedDigest: "digest",
+  approvedEntry: null,
   createdAt: NOW,
 };
 
@@ -83,6 +84,7 @@ function find(options: Options = {}) {
                 parentId: "parent-1",
                 runId: "run-2",
                 approvedDigest: options.approvedDigest ?? "digest",
+                approvedEntry: null,
                 createdAt: NOW,
               },
         listChildren: () => [
@@ -214,6 +216,7 @@ describe("findApprovedMeasure", () => {
           runId: run.id,
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
         },
       ]),
     ).toEqual(NO_MEASURE);

@@ -2227,6 +2227,7 @@ describe("tools/call: results", () => {
           runId: "run-1",
           approvedAt: new Date(STARTED_AT),
           approvedDigest: "SECRET-digest",
+          approvedEntry: null,
         },
         children: [child(21, 1), child(22, 2), child(23, 3, true)],
       }),
@@ -2676,6 +2677,7 @@ describe("tools/call: results", () => {
       createdAt: STARTED_AT,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     const designed = (designRefutation: ListedRun["designRefutation"] = null) =>
@@ -2732,6 +2734,7 @@ describe("tools/call: results", () => {
               ...DESIGN,
               approvedAt: STARTED_AT,
               approvedDigest: DESIGN.digest,
+              approvedEntry: null,
             },
           },
         ],
@@ -2753,6 +2756,7 @@ describe("tools/call: results", () => {
               ...DESIGN,
               approvedAt: STARTED_AT,
               approvedDigest: "e".repeat(64),
+              approvedEntry: null,
             },
           },
         ],
@@ -2910,6 +2914,7 @@ describe("tools/call: results", () => {
       createdAt: STARTED_AT,
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     };
 
     const written = () =>
@@ -2942,6 +2947,7 @@ describe("tools/call: results", () => {
               ...REQUIREMENTS,
               approvedAt: STARTED_AT,
               approvedDigest: REQUIREMENTS.digest,
+              approvedEntry: null,
             },
           },
         ],

@@ -1286,6 +1286,7 @@
 | `approved_at`      | integer | 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
 | `approved_digest`  | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
 | `approved_answers` | text    | 要件の点への人の答えの JSON 文字列。NULL なら答えがない                     |
+| `approved_entry`   | text    | 承認した入口。NULL なら、承認していないか、列を足す前の承認                 |
 
 - 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
   - 要件を通る実行（パターンが `requirements_first` か `requirements_design_first`）だけが、行を持つ
@@ -1309,7 +1310,13 @@
   - 要件と設計の門をまとめた流れは、設計の承認と一緒に、要件の承認を書く（`approval.requirements`）
     - 「この設計で進める」か「分けて進める」で書くので、要件の行の `approved_at` は、その時刻になる
     - 設計を書き直した実行の承認では、前の実行の要件の行に書く
-  - まとめた門で止まらずに進んだ実行の要件と設計は、承認の2列が NULL のままである
+  - まとめた門で止まらずに進んだ実行の要件と設計は、承認の列が NULL のままである
+- `approved_entry` は、承認と同じ更新で、1回だけ書く
+  - 値は、domain の `APPROVAL_ENTRIES` の `screen`、`phone`、`mcp` である
+  - 一緒に承認する要件の行にも、設計の行と同じ値を書く
+  - 読み戻した値が一覧になければ、null として読む
+    - 承認が有効かは指紋で決まるので、承認は残る
+  - HTTP の API は `screen`、デバイスの入口は `phone`、MCP の入口は `mcp` にする
 - `cost_usd` と `active_ms` は、要件の役割のセッション（`run_sessions` の `requirements`）の値である
 - 流れのいちばん新しい要件は、書いた実行の回（`runs.attempt`）が最も大きい行である
   - 記録した時刻（`created_at`）は、人に見せる値で、新旧には使わない
@@ -1348,6 +1355,7 @@
 | `approved_at`      | integer | 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない   |
 | `approved_digest`  | text    | 人が承認したときに見ていた設計の指紋。NULL なら承認していない                 |
 | `approved_answers` | text    | 人の答えの JSON 文字列。一緒に承認した要件の点の分も含む。NULL なら答えがない |
+| `approved_entry`   | text    | 承認した入口。形は `run_requirements` の同じ名前の列と同じ                    |
 
 - 設計（[pipeline.md](../factory/pipeline.md) の「設計」）の記録を持つ
   - 設計を通る実行（パターンが `design_first` か `requirements_design_first`）だけが、行を持つ
@@ -1361,8 +1369,9 @@
 - 設計の内容の列は、足すだけで、書き換えない
   - 同じ実行の設計を、もう一度書こうとすると、実行の ID を添えて例外を投げる
   - 人が確かめた設計と、実装が読んだ設計を、ずらさないため
-- 承認の3列（`approved_at`、`approved_digest`、`approved_answers`）だけは、後から1回、書く
-  - 人が承認したときに、3列を同じ更新で書く
+- 承認の列だけは、後から1回、書く
+  - 列は、`approved_at`、`approved_digest`、`approved_answers`、`approved_entry` である
+  - 人が承認したときに、4列を同じ更新で書く
     - タスクの状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
     - 承認だけが書けて、履歴と要求が書けない状態を残さないため
   - 書いたら、変えない

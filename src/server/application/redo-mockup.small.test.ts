@@ -42,6 +42,7 @@ const DESIGN: RunDesign = {
   createdAt: AT,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 const { mockup: _mockup, ...WITHOUT_MOCKUP } = DESIGN;

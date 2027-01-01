@@ -7181,6 +7181,7 @@ describe("publishing a conflict resolution", () => {
       createdAt: NOW,
       approvedAt: NOW,
       approvedDigest: "d".repeat(64),
+      approvedEntry: null,
     };
 
     test("keeps the line that a person approved the design of the pull request", async () => {
@@ -7219,6 +7220,7 @@ describe("publishing a conflict resolution", () => {
             createdAt: NOW,
             approvedAt: NOW,
             approvedDigest: "r".repeat(64),
+            approvedEntry: null,
           },
         ],
         attempts: { "run-1": 1, "run-3": 2 },
@@ -7252,6 +7254,7 @@ describe("publishing a conflict resolution", () => {
             createdAt: NOW,
             approvedAt: NOW,
             approvedDigest: "r".repeat(64),
+            approvedEntry: null,
           },
         ],
         attempts: { "run-1": 1, "run-3": 2 },
@@ -9428,6 +9431,7 @@ describe("the material that a revision run hands to the agent", () => {
     createdAt: NOW,
     approvedAt: NOW,
     approvedDigest: "r".repeat(64),
+    approvedEntry: null,
   };
 
   test("has the uses of the names that the pull request changed, at its head", async () => {

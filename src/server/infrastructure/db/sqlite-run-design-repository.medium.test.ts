@@ -105,6 +105,7 @@ describe("createSqliteRunDesignRepository", () => {
       digest: digestOfDesign(DESIGN),
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     });
   });
 
@@ -191,7 +192,12 @@ describe("createSqliteRunDesignRepository", () => {
           actor: "human",
           reason: "design_approved",
           runId,
-          approval: { document: "design", digest, answers },
+          approval: {
+            document: "design",
+            digest,
+            entry: "mcp",
+            answers,
+          },
         },
       );
     }
@@ -238,6 +244,31 @@ describe("createSqliteRunDesignRepository", () => {
       error.mockRestore();
 
       expect([found, logged]).toEqual([undefined, 1]);
+    });
+
+    test("reads back the entry that the approval came from", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      approve(digestOfDesign(DESIGN), AT);
+
+      expect(repository.findByRun("run-1")?.approvedEntry).toBe("mcp");
+    });
+
+    test("reads an entry that it does not know as none, and keeps the approval", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      approve(digestOfDesign(DESIGN), AT);
+
+      db.run(sql`UPDATE run_designs SET approved_entry = 'robot'`);
+
+      expect(repository.findByRun("run-1")).toEqual(
+        expect.objectContaining({
+          approvedAt: AT,
+          approvedDigest: digestOfDesign(DESIGN),
+          approvedEntry: null,
+        }),
+      );
     });
 
     test("does not change an approval that is already written", () => {
@@ -287,7 +318,11 @@ describe("createSqliteRunDesignRepository", () => {
           actor: "human",
           reason: "design_approved",
           runId: "run-1",
-          approval: { document: "design", digest: "d1" },
+          approval: {
+            document: "design",
+            digest: "d1",
+            entry: "screen",
+          },
         },
       );
 

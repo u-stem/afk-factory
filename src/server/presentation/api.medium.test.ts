@@ -1600,7 +1600,11 @@ describe("assembled API", () => {
         actor: "human",
         reason: "design_split",
         runId: "run-1",
-        approval: { document: "design", digest: "digest-1" },
+        approval: {
+          document: "design",
+          digest: "digest-1",
+          entry: "screen",
+        },
         run: { result: "succeeded", finishedAt: at, pauseReason: null },
       },
     });

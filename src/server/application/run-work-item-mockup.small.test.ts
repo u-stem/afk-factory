@@ -47,6 +47,7 @@ const DESIGN: RunDesign = {
   createdAt: NOW,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 const { details: _details, ...WITHOUT_DETAILS } = DESIGN;

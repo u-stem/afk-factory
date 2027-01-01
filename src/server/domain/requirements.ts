@@ -1,3 +1,4 @@
+import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import {
   checkLines,
   type ExceededField,
@@ -184,10 +185,12 @@ export type RunRequirements = Requirements & {
   readonly approvedAt: Date | null;
   /** 人が承認したときに見ていた要件の指紋。承認していなければ null。承認は1回だけ書き、書き換えない。 */
   readonly approvedDigest: string | null;
+  /** 承認した入口。承認していないか、入口を残す前の承認なら null。 */
+  readonly approvedEntry: ApprovalEntry | null;
 };
 
 /** 記録する要件。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
 export type NewRunRequirements = Omit<
   RunRequirements,
-  "digest" | "approvedAt" | "approvedDigest"
+  "digest" | "approvedAt" | "approvedDigest" | "approvedEntry"
 >;

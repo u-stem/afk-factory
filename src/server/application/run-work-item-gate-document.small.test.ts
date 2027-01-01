@@ -221,6 +221,7 @@ function setUp(document: GateDocument, options: Options = {}) {
               costUsd: 0,
               activeMs: 0,
               createdAt: NOW,
+              approvedEntry: null,
               ...options.existing,
             },
           ]
@@ -239,6 +240,7 @@ function setUp(document: GateDocument, options: Options = {}) {
               costUsd: 0,
               activeMs: 0,
               createdAt: NOW,
+              approvedEntry: null,
               ...options.existing,
             },
           ]
@@ -521,6 +523,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
         digest: `digest of ${found.summary}`,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
         costUsd: 0.4,
         activeMs: 3000,
         createdAt: NOW,
@@ -1120,6 +1123,7 @@ const APPROVED_REQUIREMENTS: RunRequirements = {
   digest: "r1",
   approvedAt: NOW,
   approvedDigest: "r1",
+  approvedEntry: null,
   costUsd: 0,
   activeMs: 0,
   createdAt: NOW,
@@ -1382,6 +1386,7 @@ describe("the design after the requirements, in the pattern that has both", () =
           digest: "d0",
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
           costUsd: 0,
           activeMs: 0,
           createdAt: NOW,
@@ -1568,6 +1573,7 @@ describe("the refutation around the design", () => {
     activeMs: 1000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
   const LEFT: DesignRefutation = {

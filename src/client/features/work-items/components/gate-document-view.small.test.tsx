@@ -32,6 +32,7 @@ const DESIGN: DesignView = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
   split: null,
   refutation: null,
@@ -292,6 +293,7 @@ const REQUIREMENTS: RequirementsView = {
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
 };
 

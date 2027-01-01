@@ -169,6 +169,7 @@ export const REQUIREMENTS_TEXT: Readonly<
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
+  approvedEntry: { kind: "shown", why: FACTORY },
   redoable: { kind: "shown", why: FACTORY },
 };
 
@@ -221,6 +222,7 @@ export const DESIGN_TEXT: Readonly<
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
+  approvedEntry: { kind: "shown", why: FACTORY },
   redoable: { kind: "shown", why: FACTORY },
 };
 

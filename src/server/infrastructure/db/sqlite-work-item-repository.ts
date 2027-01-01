@@ -337,6 +337,7 @@ export function recordStatusChange(
       approvedAt: change.at,
       approvedDigest: change.approval.digest,
       approvedAnswers: stringifyAnswers(change.approval.answers),
+      approvedEntry: change.approval.entry,
     };
     const runId = change.runId;
     byDocument(change.approval.document, {
@@ -368,6 +369,7 @@ export function recordStatusChange(
           approvedAt: change.at,
           approvedDigest: together.digest,
           approvedAnswers: stringifyAnswers(together.answers),
+          approvedEntry: change.approval.entry,
         })
         .where(
           and(

@@ -180,6 +180,7 @@ function setUp(initial: Options = {}) {
               createdAt: NOW,
               approvedAt: null,
               approvedDigest: null,
+              approvedEntry: null,
             }
           : undefined,
     },
@@ -199,6 +200,7 @@ function setUp(initial: Options = {}) {
               createdAt: NOW,
               approvedAt: null,
               approvedDigest: null,
+              approvedEntry: null,
             }
           : undefined,
     },

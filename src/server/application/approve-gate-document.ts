@@ -14,6 +14,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
+import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import {
   type GivenAnswer,
   givenAnswersOf,
@@ -38,6 +39,8 @@ export type ApproveGateDocument = (
   runId: string,
   input: {
     readonly digest: string;
+    /** 承認した入口。承認と一緒に、文書の行に残す。 */
+    readonly entry: ApprovalEntry;
     /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
     readonly requirementsDigest?: string | undefined;
     /** 設計の門で、要点の問いに人が選んだ答え。省くと、答えがない。 */
@@ -62,7 +65,7 @@ type RequirementsToApprove = Pick<
 // 答えは、設計の行にすべてを、要件の行にその要件の点の分を書く。どちらの文書だけを読む所にも、答えが届くようにするため。
 function approvalOf<D extends GateDocument>(
   document: D,
-  digest: string,
+  { digest, entry }: { readonly digest: string; readonly entry: ApprovalEntry },
   requirements: RequirementsToApprove | undefined,
   answers: readonly GivenAnswer[],
 ): ApprovalChange & { readonly document: D } {
@@ -72,6 +75,7 @@ function approvalOf<D extends GateDocument>(
   return {
     document,
     digest,
+    entry,
     ...(answers.length === 0 ? {} : { answers }),
     ...(requirements === undefined
       ? {}
@@ -98,7 +102,7 @@ const SPLIT_PATTERN_REASON =
  * 作業のフォルダがなければ `conflict` にする。再開しても `worktree_missing` で失敗するため。
  * 承認と「再開」を押した時刻がすでにあれば、何もせずに成功にする(2回押しても同じ)。
  * 作業のフォルダを確かめた後に、タスクと実行と文書を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`。
- * 承認したら、承認した指紋と時刻を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
+ * 承認したら、承認した指紋と時刻と入口(`entry`)を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
  * 同じトランザクションで「再開」を押した時刻も書く(押してあれば残す)。着手の確かめが、ほかの再開と同じく再開する。
  * 要件と設計の門をまとめた流れでは、設計の門に着いたときに、要件の承認がまだない。
  * そのときは、画面が見せた要件の指紋(`requirementsDigest`)も受け取り、設計の承認と同じトランザクションで、要件も承認する。
@@ -314,7 +318,7 @@ export function createApproveGateDocument(deps: {
           item,
           first.run,
           children,
-          approvalOf("design", input.digest, first.requirements, first.answers),
+          approvalOf("design", input, first.requirements, first.answers),
         );
       }
     }
@@ -341,7 +345,7 @@ export function createApproveGateDocument(deps: {
         : {
             approval: approvalOf(
               document,
-              input.digest,
+              input,
               again.requirements,
               again.answers,
             ),

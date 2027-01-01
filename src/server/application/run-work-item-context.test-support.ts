@@ -549,6 +549,7 @@ export function createFakeRunDesigns(
         digest: `digest of ${design.summary}`,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     },
     rows: () => stored,
@@ -799,6 +800,7 @@ export function createFakeRunRequirements(
         digest: `digest of ${requirements.summary}`,
         approvedAt: null,
         approvedDigest: null,
+        approvedEntry: null,
       });
     },
     rows: () => stored,

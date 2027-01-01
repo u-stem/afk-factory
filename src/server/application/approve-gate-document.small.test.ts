@@ -6,6 +6,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import type { RunDesign } from "@/server/domain/design";
 import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { QuestionAnswer } from "@/server/domain/gate-answers";
@@ -81,6 +82,7 @@ type Recorded = {
 function asRequirements(recorded: Recorded): RunRequirements {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Search the posts by title",
     acceptanceCriteria: ["The list narrows to matching titles"],
@@ -96,6 +98,7 @@ function asRequirements(recorded: Recorded): RunRequirements {
 function asDesign(recorded: Recorded): RunDesign {
   return {
     ...recorded,
+    approvedEntry: null,
     runId: "run-1",
     summary: "Add a search box",
     approach: "Filter the posts by title.",
@@ -202,8 +205,8 @@ function setUpFor(
   const approve = (
     workItemId: string,
     runId: string,
-    input: { readonly digest: string },
-  ) => use(document, workItemId, runId, input);
+    input: { readonly digest: string; readonly entry?: ApprovalEntry },
+  ) => use(document, workItemId, runId, { entry: "screen", ...input });
   return { approve, changes, worktrees, started };
 }
 
@@ -228,8 +231,23 @@ describe.each(GATE_DOCUMENT_NAMES)(
 
       await approve("item-1", "run-1", { digest: DIGEST });
 
-      expect(changes[0]?.[2].approval).toEqual({ document, digest: DIGEST });
+      expect(changes[0]?.[2].approval).toEqual({
+        document,
+        digest: DIGEST,
+        entry: "screen",
+      });
     });
+
+    test.each(["mcp", "phone"] as const)(
+      "writes that the approval came from %s",
+      async (entry) => {
+        const { approve, changes } = setUp();
+
+        await approve("item-1", "run-1", { digest: DIGEST, entry });
+
+        expect(changes[0]?.[2].approval?.entry).toBe(entry);
+      },
+    );
 
     test("writes the approval, the history and the resume request in one change of the status", async () => {
       const { approve, changes } = setUp();
@@ -246,7 +264,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
             reason: GATE_DOCUMENTS[document].approved,
             runId: "run-1",
             run: { resumeRequestedAt: NOW } satisfies RunChanges,
-            approval: { document, digest: DIGEST },
+            approval: { document, digest: DIGEST, entry: "screen" },
           },
         ],
       ]);
@@ -506,6 +524,7 @@ describe("createApproveGateDocument with a split", () => {
                 createdAt: AT,
                 approvedAt: AT,
                 approvedDigest: "r",
+                approvedEntry: null,
               },
       },
       splits: {
@@ -528,7 +547,10 @@ describe("createApproveGateDocument with a split", () => {
       },
     });
     const approve = () =>
-      use("design", ITEM.id, "run-1", { digest: RECORDED.digest });
+      use("design", ITEM.id, "run-1", {
+        digest: RECORDED.digest,
+        entry: "screen",
+      });
     return { approve, written, started };
   }
 
@@ -589,7 +611,11 @@ describe("createApproveGateDocument with a split", () => {
       reason: "design_split",
       actor: "human",
       runId: "run-1",
-      approval: { document: "design", digest: RECORDED.digest },
+      approval: {
+        document: "design",
+        digest: RECORDED.digest,
+        entry: "screen",
+      },
       run: expect.objectContaining({ result: "succeeded", finishedAt: NOW }),
     });
   });
@@ -732,6 +758,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       answers?: readonly QuestionAnswer[],
     ) =>
       use("design", ITEM.id, "run-1", {
+        entry: "mcp",
         digest: DIGEST,
         ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
         answers,
@@ -748,6 +775,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       {
         document: "design",
         digest: DIGEST,
+        entry: "mcp",
         requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
       },
     ]);
@@ -762,6 +790,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       {
         document: "design",
         digest: DIGEST,
+        entry: "mcp",
         requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
       },
     ]);
@@ -779,6 +808,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
   const ANSWERED = {
     document: "design",
     digest: DIGEST,
+    entry: "mcp",
     answers: [
       LICENCE_ANSWER,
       { question: "Which?", points: ["Who?"], answer: "Us" },
@@ -877,7 +907,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       await approve(digest);
 
       expect(changes.map((change) => change.approval)).toEqual([
-        { document: "design", digest: DIGEST },
+        { document: "design", digest: DIGEST, entry: "mcp" },
       ]);
     },
   );

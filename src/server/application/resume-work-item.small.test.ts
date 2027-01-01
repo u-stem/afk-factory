@@ -93,6 +93,7 @@ const DESIGN: RunDesign = {
   createdAt: EARLIER,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 const REQUIREMENTS: RunRequirements = {
@@ -108,6 +109,7 @@ const REQUIREMENTS: RunRequirements = {
   createdAt: EARLIER,
   approvedAt: null,
   approvedDigest: null,
+  approvedEntry: null,
 };
 
 type Options = {

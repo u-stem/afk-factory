@@ -486,6 +486,7 @@ export const REQUIREMENTS_SAMPLE: NonNullable<Run["requirements"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T00:20:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
 };
 
@@ -507,6 +508,7 @@ export const DESIGN_SAMPLE: NonNullable<Run["design"]> = {
   activeMs: 4000,
   createdAt: "2026-12-04T00:20:00.000Z",
   approvedAt: null,
+  approvedEntry: null,
   redoable: false,
   split: null,
   refutation: null,

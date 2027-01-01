@@ -45,7 +45,7 @@ type PhoneApiOptions = {
 
 const API_PREFIX = "/api";
 
-// タスクの追加元を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものを、後から見分けるためである。
+// タスクの追加元と、承認の入口を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものや承認されたものを、後から見分けるためである。
 function fromPhone(useCases: ApiUseCases): ApiUseCases {
   return {
     ...useCases,
@@ -55,6 +55,11 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
       useCases.addWorkItemWithImages(input, images, {
         ...options,
         source: "phone",
+      }),
+    approveGateDocument: (document, workItemId, runId, input) =>
+      useCases.approveGateDocument(document, workItemId, runId, {
+        ...input,
+        entry: "phone",
       }),
   };
 }

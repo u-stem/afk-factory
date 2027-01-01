@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ListedRun } from "@/server/application/list-runs";
+import type { ApprovalEntry } from "@/server/domain/approval-entry";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { RunDesign } from "@/server/domain/design";
@@ -142,6 +143,25 @@ function answeredQuestions(
 }
 
 // 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。
+// 要件か設計の、承認の欄。今の文書の指紋で承認したときだけ持つ。承認していないか、別の指紋の承認は、どちらも null。
+// `approvedAt` は、人が「この要件で進める」「この設計で進める」を押した時刻である。
+// `approvedEntry` は、承認した入口(`screen`、`phone`、`mcp`)で、入口を残す前の承認は null である。画面と `afktory show` が、MCP からの承認を見分ける。MCP の入口の結果には出さない。
+function approvalFields(
+  document: Parameters<typeof documentApproved>[0] & {
+    readonly approvedAt: Date | null;
+    readonly approvedEntry: ApprovalEntry | null;
+  },
+) {
+  const approved = documentApproved(document);
+  return {
+    approvedAt:
+      approved && document.approvedAt !== null
+        ? document.approvedAt.toISOString()
+        : null,
+    approvedEntry: approved ? document.approvedEntry : null,
+  };
+}
+
 function toDesignResponse(run: ListedRun) {
   const { design } = run;
   return design === null
@@ -159,11 +179,7 @@ function toDesignResponse(run: ListedRun) {
         costUsd: design.costUsd,
         activeMs: design.activeMs,
         createdAt: design.createdAt.toISOString(),
-        // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
-        approvedAt:
-          documentApproved(design) && design.approvedAt !== null
-            ? design.approvedAt.toISOString()
-            : null,
+        ...approvalFields(design),
         // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
         redoable: run.designRedoable,
         // 設計の分ける案。サブタスク(題、説明、受け持つ受け入れ条件の番号、順番、ブロック元の順番)と、分けない理由。サブタスクの題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることとサブタスクの数だけを出す。
@@ -349,12 +365,7 @@ export function toRunResponse(run: ListedRun) {
             costUsd: run.requirements.costUsd,
             activeMs: run.requirements.activeMs,
             createdAt: run.requirements.createdAt.toISOString(),
-            // 人が「この要件で進める」を押した時刻。今の要件の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
-            approvedAt:
-              documentApproved(run.requirements) &&
-              run.requirements.approvedAt !== null
-                ? run.requirements.approvedAt.toISOString()
-                : null,
+            ...approvalFields(run.requirements),
             // 要件の確認で、人がもう1回、要件のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
             redoable: run.requirementsRedoable,
           },

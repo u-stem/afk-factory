@@ -761,6 +761,8 @@ export const runRequirements = sqliteTable("run_requirements", {
   approvedDigest: text("approved_digest"),
   // 人が承認と一緒に答えた、この要件の決まっていない点の JSON 文字列。点の文と答えの並び。承認と一緒に1回だけ書く。NULL なら、答えていない。
   approvedAnswers: text("approved_answers"),
+  // 承認した入口(domain の `APPROVAL_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
+  approvedEntry: text("approved_entry"),
 });
 
 // 要件のやり直し。人が、要件の確認で、注文を添えて要件を書き直させたことを残す。
@@ -810,6 +812,8 @@ export const runDesigns = sqliteTable("run_designs", {
   approvedDigest: text("approved_digest"),
   // 人が承認と一緒に答えた点の JSON 文字列。形は `run_requirements` の同じ名前の列と同じ。一緒に承認した要件の点への答えも含む。
   approvedAnswers: text("approved_answers"),
+  // 承認した入口。形は `run_requirements` の同じ名前の列と同じ。
+  approvedEntry: text("approved_entry"),
 });
 
 // 設計に添える、画面のモックアップ。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。

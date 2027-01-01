@@ -120,6 +120,7 @@ describe("createSqliteRunRequirementsRepository", () => {
       digest: digestOfRequirements(REQUIREMENTS),
       approvedAt: null,
       approvedDigest: null,
+      approvedEntry: null,
     });
   });
 
@@ -183,7 +184,12 @@ describe("createSqliteRunRequirementsRepository", () => {
           actor: "human",
           reason: "requirements_approved",
           runId,
-          approval: { document: "requirements", digest, answers },
+          approval: {
+            document: "requirements",
+            digest,
+            entry: "mcp",
+            answers,
+          },
         },
       );
     }
@@ -248,6 +254,7 @@ describe("createSqliteRunRequirementsRepository", () => {
           approval: {
             document: "design",
             digest: digestOfDesign(design),
+            entry: "mcp",
             requirements: {
               runId: "run-1",
               digest: digestOfRequirements(REQUIREMENTS),
@@ -273,6 +280,41 @@ describe("createSqliteRunRequirementsRepository", () => {
       error.mockRestore();
 
       expect([found, logged]).toEqual([undefined, 1]);
+    });
+
+    test("reads back the entry that the approval came from", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+
+      approve(digestOfRequirements(REQUIREMENTS), AT);
+
+      expect(repository.findByRun("run-1")?.approvedEntry).toBe("mcp");
+    });
+
+    test("reads no entry for an approval that has none", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      approve(digestOfRequirements(REQUIREMENTS), AT);
+
+      db.run(sql`UPDATE run_requirements SET approved_entry = NULL`);
+
+      expect(repository.findByRun("run-1")?.approvedEntry).toBeNull();
+    });
+
+    test("reads an entry that it does not know as none, and keeps the approval", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      approve(digestOfRequirements(REQUIREMENTS), AT);
+
+      db.run(sql`UPDATE run_requirements SET approved_entry = 'robot'`);
+
+      expect(repository.findByRun("run-1")).toEqual(
+        expect.objectContaining({
+          approvedAt: AT,
+          approvedDigest: digestOfRequirements(REQUIREMENTS),
+          approvedEntry: null,
+        }),
+      );
     });
 
     test("does not change an approval that is already written", () => {
@@ -322,7 +364,11 @@ describe("createSqliteRunRequirementsRepository", () => {
           actor: "human",
           reason: "requirements_approved",
           runId: "run-1",
-          approval: { document: "requirements", digest: "d1" },
+          approval: {
+            document: "requirements",
+            digest: "d1",
+            entry: "screen",
+          },
         },
       );
 
@@ -345,6 +391,7 @@ describe("createSqliteRunRequirementsRepository", () => {
           approval: {
             document: "design",
             digest: "design-digest",
+            entry: "mcp",
             requirements: { runId: "run-1", digest: "d1" },
           },
         },
@@ -353,6 +400,7 @@ describe("createSqliteRunRequirementsRepository", () => {
       expect(repository.findByRun("run-1")).toEqual(
         expect.objectContaining({
           approvedAt: AT,
+          approvedEntry: "mcp",
           approvedDigest: "d1",
         }),
       );

@@ -486,6 +486,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
+      approvedEntry: null,
       redoable: false,
     };
 
@@ -603,6 +604,7 @@ describe("renderDetail", () => {
               activeMs: 1,
               createdAt: "2026-12-04T00:20:00.000Z",
               approvedAt: null,
+              approvedEntry: null,
               redoable: false,
               split: null,
               refutation: null,
@@ -637,6 +639,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
+      approvedEntry: null,
       redoable: false,
       split: null,
       refutation: null,

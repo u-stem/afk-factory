@@ -391,6 +391,7 @@ describe("createListRuns and the requirements", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
   const REDO = {
@@ -419,6 +420,7 @@ describe("createListRuns and the requirements", () => {
                     ...REQUIREMENTS,
                     approvedAt: AT,
                     approvedDigest: REQUIREMENTS.digest,
+                    approvedEntry: null,
                   }
                 : REQUIREMENTS,
             ],
@@ -1880,6 +1882,7 @@ describe("createListRuns and the design", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
 
@@ -1973,6 +1976,7 @@ describe("createListRuns and the redo of the design", () => {
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: NOW,
   };
   const REDO = {
@@ -2001,6 +2005,7 @@ describe("createListRuns and the redo of the design", () => {
                     ...DESIGN_OF_GATE,
                     approvedAt: AT,
                     approvedDigest: DESIGN_OF_GATE.digest,
+                    approvedEntry: null,
                   }
                 : DESIGN_OF_GATE,
             ],
@@ -2130,6 +2135,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     activeMs: 4000,
     approvedAt: AT,
     approvedDigest: "f".repeat(64),
+    approvedEntry: null,
     createdAt: AT,
   };
   const DESIGN: RunDesign = {
@@ -2143,6 +2149,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     activeMs: 4000,
     approvedAt: null,
     approvedDigest: null,
+    approvedEntry: null,
     createdAt: LATER,
   };
   const redo = (attempt: number) => ({
@@ -2244,6 +2251,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
           ...REQUIREMENTS,
           approvedAt: null,
           approvedDigest: null,
+          approvedEntry: null,
         },
       })?.map((run) => run.requirementsRedoDigestAtDesign),
     ).toEqual([null, null]);

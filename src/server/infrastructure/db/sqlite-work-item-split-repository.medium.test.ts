@@ -103,6 +103,7 @@ function approve(requirements?: {
       approval: {
         document: "design",
         digest: "digest-1",
+        entry: "mcp",
         ...(requirements === undefined ? {} : { requirements }),
       },
       run: { result: "succeeded", finishedAt: NOW, pauseReason: null },
@@ -177,9 +178,9 @@ describe("approveSplit", () => {
 
     expect(
       db.values(
-        sql`SELECT approved_digest FROM run_requirements WHERE run_id = 'run-1'`,
+        sql`SELECT approved_digest, approved_entry FROM run_requirements WHERE run_id = 'run-1'`,
       ),
-    ).toEqual([["digest-r"]]);
+    ).toEqual([["digest-r", "mcp"]]);
   });
 
   test("writes the approval, the children, the split and the parent in one go", () => {
@@ -192,7 +193,7 @@ describe("approveSplit", () => {
       listed: splits.listChildren("parent"),
       parentOf: splits.findParentOf("child-2"),
       approved: db.values(
-        sql`SELECT approved_digest FROM run_designs WHERE run_id = 'run-1'`,
+        sql`SELECT approved_digest, approved_entry FROM run_designs WHERE run_id = 'run-1'`,
       ),
       run: createSqliteRunRepository(db).findById("run-1")?.result,
       last: items.lastStatusChange("parent"),
@@ -222,7 +223,7 @@ describe("approveSplit", () => {
         },
       ],
       parentOf: "parent",
-      approved: [["digest-1"]],
+      approved: [["digest-1", "mcp"]],
       run: "succeeded",
       last: {
         from: "paused",

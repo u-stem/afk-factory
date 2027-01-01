@@ -388,6 +388,31 @@ describe("a registered phone", () => {
     expect(sources).toEqual(["phone"]);
   });
 
+  test("marks what it approves", async () => {
+    const entries: string[] = [];
+    const { api } = setUp({
+      approveGateDocument: async (_document, _id, _runId, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+    });
+
+    await api.request(`/api/work-items/${ID}/runs/${ID}/design-approval`, {
+      method: "POST",
+      headers: {
+        Host: "localhost",
+        "X-Forwarded-Host": HOST,
+        "Tailscale-User-Login": LOGIN,
+        Origin: `https://${HOST}`,
+        Authorization: `Bearer ${KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ digest: "d".repeat(64) }),
+    });
+
+    expect(entries).toEqual(["phone"]);
+  });
+
   test("marks what it adds with images", async () => {
     const sources: unknown[] = [];
     const { api } = setUp({
