@@ -213,3 +213,26 @@ export async function editInEditor(
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+/**
+ * エディタで書いた文を、送れなかったときに、後から読めるファイルに残す。
+ *
+ * この利用者だけが読み書きできるフォルダ(0700)の中に、0600 で作る。CLI は、残したファイルを消さない。
+ *
+ * @param text 残す文。
+ * @param parent フォルダを作る場所の絶対パス。
+ * @returns 残したファイルの絶対パス。書けなければ undefined。
+ */
+export async function keepText(
+  text: string,
+  parent: string,
+): Promise<string | undefined> {
+  try {
+    const directory = await mkdtemp(join(parent, `${COMMAND_NAME}-kept-`));
+    const path = join(directory, "description.md");
+    await writeFile(path, text, { mode: 0o600, flag: "wx" });
+    return path;
+  } catch {
+    return undefined;
+  }
+}

@@ -36,7 +36,7 @@ test("Escape closes the palette and returns focus to the previous element", asyn
 }) => {
   const link = page
     .getByRole("navigation", { name: "メイン" })
-    .getByRole("link", { name: "提案" });
+    .getByRole("link", { name: "点検" });
   await link.focus();
 
   await page.keyboard.press("Control+k");

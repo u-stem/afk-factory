@@ -159,6 +159,7 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     readLine: async () => undefined,
     readFile: async () => ({ kind: "unreadable" }),
     edit: async () => ({ kind: "ok", text: "" }),
+    keepText: async () => undefined,
     version: async () => ({
       version: "1.2.3",
       tag: undefined,
@@ -175,6 +176,23 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     ...overrides,
   };
   return { io, stdout: () => out, stderr: () => err };
+}
+
+/**
+ * 送れなかった説明を残す、偽の口を作る。
+ *
+ * @param path 残したことにするファイルのパス。undefined なら、残せなかったことにする。
+ * @returns 口と、渡された文の記録。
+ */
+export function fakeKeeper(path: string | undefined) {
+  const kept: string[] = [];
+  return {
+    kept,
+    keepText: async (text: string) => {
+      kept.push(text);
+      return path;
+    },
+  };
 }
 
 /** 偽のサーバーの接続先。 */
@@ -216,6 +234,7 @@ export function fakeContext(
       readLine: io.readLine,
       readFile: io.readFile,
       edit: io.edit,
+      keepText: io.keepText,
       openUrl: io.openUrl,
       version: io.version,
       service: io.service,

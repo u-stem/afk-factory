@@ -13,6 +13,7 @@ import {
   editOption,
   fieldErrorsFailure,
   itemNotFound,
+  keepingWritten,
   KIND_CHOICES,
   parseKind,
   parsePattern,
@@ -208,11 +209,17 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       return;
     }
   }
-  const result = await context.api.updateWorkItem(item.id, input);
-  if (result.kind === "invalid") {
-    throw fieldErrorsFailure(toSafe(result.errors));
-  }
-  if (result.kind === "not_found") throw itemNotFound();
+  await keepingWritten(
+    context,
+    edit ? input.description : undefined,
+    async () => {
+      const result = await context.api.updateWorkItem(item.id, input);
+      if (result.kind === "invalid") {
+        throw fieldErrorsFailure(toSafe(result.errors));
+      }
+      if (result.kind === "not_found") throw itemNotFound();
+    },
+  );
   printSuccess(
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,

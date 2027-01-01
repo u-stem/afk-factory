@@ -1,5 +1,5 @@
 /**
- * 統計の「品質」のタブで、変更の分け方を選ぶ操作と、狭い幅に収まることを確かめる。
+ * 統計の「品質」のタブで、変更の分け方を選ぶ操作と、提案の一覧への行き来と、狭い幅に収まることを確かめる。
  *
  * 決まりの SSOT は docs/ui/stats.md の「品質のタブ」にある。
  */
@@ -45,6 +45,26 @@ test("the split stays when the period changes", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/stats\/quality\?period=7d$/);
   await expect(chosen).toBeChecked();
+});
+
+test("the proposals open from what was missed, and going back returns to the link", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/quality", "統計");
+  const proposals = page.getByRole("link", { name: "監査の提案を見る" });
+  await proposals.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "提案" }),
+  ).toBeFocused();
+  await expect(
+    page
+      .getByRole("navigation", { name: "メイン" })
+      .getByRole("link", { name: "統計" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("link", { name: "統計に戻る" }).click();
+
+  await expect(proposals).toBeFocused();
 });
 
 test.describe("on a phone", () => {

@@ -236,7 +236,7 @@ export const serviceCommand: CommandSpec = {
     port: {
       type: "string",
       value: "ポート",
-      description: "install: サーバーが待ち受けるポート（既定は 23500）",
+      description: "install: 待ち受けるポート（初めて入れるときは 23500）",
     },
     now: {
       type: "boolean",

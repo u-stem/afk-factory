@@ -6,7 +6,6 @@ export const MENU_SCREEN: ScreenLink = { title: "メニュー", href: "/menu" };
 // 「メニュー」から開く画面の、パスの最初の区切り。その下のタブとページも含む。
 const BEHIND_MENU: ReadonlySet<string> = new Set([
   "menu",
-  "stats",
   "scheduled-checks",
   "products",
   "settings",

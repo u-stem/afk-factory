@@ -10,7 +10,7 @@ let changes = 0;
  * 2つの時点で同じなら、その間に、この画面は何も変えていない。前に読めた内容を、使ってよいかの判断に使う(`createKeptScreens`)。
  * 数えないのは、次の2つである。
  * - ほかの画面、CLI、ファクトリーによる変化
- * - 通知の送り先のように、デバイスが自分から送る要求(`uncountedApiFetch`)。タスクと提案の内容は、変わらないため
+ * - 通知の送り先のように、デバイスが自分から送る要求(`uncountedApiFetch`)。タスクと統計の内容は、変わらないため
  */
 export function apiChanges(): number {
   return changes;

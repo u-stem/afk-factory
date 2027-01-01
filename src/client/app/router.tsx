@@ -82,6 +82,7 @@ import { FailureSections } from "@/client/features/stats/components/failure-sect
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
 import { QualitySections } from "@/client/features/stats/components/quality-sections";
+import { SectionLink } from "@/client/features/stats/components/section-link";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import { StatsSkeleton } from "@/client/features/stats/components/stats-skeleton";
@@ -223,7 +224,7 @@ function aheadOf(routeId: string): ScreenLoad {
   };
 }
 
-// デバイスでは、「タスク」と「提案」を、前に読めた内容ですぐ開き、裏で読み直す(docs/ui/principles.md の「前に読めた内容で開く画面」)。
+// デバイスでは、「タスク」と「統計」を、前に読めた内容ですぐ開き、裏で読み直す(docs/ui/principles.md の「前に読めた内容で開く画面」)。
 const keptScreens = createKeptScreens({
   enabled: isPhoneEntry(window.location.hostname),
   changes: apiChanges,
@@ -762,6 +763,13 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
+// 期間ごとに読む loader の引数。
+type PeriodLoad = ScreenLoad & {
+  readonly deps: { readonly period: StatsPeriod };
+};
+
+const periodOf = ({ deps }: PeriodLoad): string => deps.period;
+
 // 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
@@ -785,13 +793,23 @@ const SKELETON_TIMING = {
 // 統計の数字を読むルート。URL には出ない。
 // 数字は、ここで1回だけ読む。どのタブも、同じ数字を、別の組で見せる。タブを移っても、数字を読み直さない。
 // 「品質」のタブだけは、期間の監査の数を、自分の loader で足して読む(`statsQualityRoute`)。
+// デバイスでは、前に読めた期間なら、その数字で先に開く(`keptScreens`)。開く前には、既定の期間だけを読んでおく。
 const statsDataRoute = createRoute({
   getParentRoute: () => statsRoute,
   id: "data",
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: (context) => loadStats(context.deps.period, context),
+  loader: keptScreens.keep(
+    (context: PeriodLoad) => loadStats(context.deps.period, context),
+    {
+      keyOf: periodOf,
+      ahead: () => ({
+        ...aheadOf("/stats/data"),
+        deps: { period: DEFAULT_STATS_PERIOD },
+      }),
+    },
+  ),
   pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
 });
@@ -885,6 +903,7 @@ const statsOverviewRoute = createRoute({
 
 // 監査の数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
 // 読むのは、「品質」のタブを開いている間だけで、1回の問い合わせである。
+// デバイスでは、前に読めた数で先に開き、裏で読み直す(`keptScreens`)。
 // 範囲は、統計の数字と同じ両端の日付で決める。
 const loadAudits = reloadSafe(
   (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
@@ -903,6 +922,14 @@ function StatsQualityRoute() {
           rootRoute.useLoaderData<typeof router>().factory?.settings
             .mergedAudit !== false
         }
+        proposalsLink={
+          // 提案は、期間で絞らないので、期間は引き継がない。
+          <SectionLink
+            link={linkOptions({ to: "/proposals" })}
+            text="監査の提案を見る"
+            arrivalFocus="/proposals"
+          />
+        }
       />
     </StatsBody>
   );
@@ -914,7 +941,10 @@ const statsQualityRoute = createRoute({
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: (context) => loadAudits(context.deps.period, context),
+  loader: keptScreens.keep(
+    (context: PeriodLoad) => loadAudits(context.deps.period, context),
+    { keyOf: periodOf },
+  ),
   component: StatsQualityRoute,
   pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
@@ -966,7 +996,6 @@ const statsFailuresRoute = createRoute({
 
 // 提案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。扱いを変えた直後の読み直しで、前の扱いを返さないため。
-// デバイスでは、何も変えていなければ、前に読めた内容で先に開く(`keptScreens`)。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
@@ -1005,10 +1034,7 @@ function MenuRoute() {
 const proposalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/proposals",
-  loader: keptScreens.keep(
-    (context: ScreenLoad) => loadProposals(undefined, context),
-    { ahead: () => aheadOf("/proposals") },
-  ),
+  loader: (context) => loadProposals(undefined, context),
   component: ProposalsRoute,
 });
 
@@ -1740,7 +1766,7 @@ export const router = createRouter({
 // どの画面の `router.invalidate()` も、変えた後のデータを読むようにする。
 router.invalidate = createFreshInvalidate(router);
 screenMoves.watch(router);
-// 読み終わるたびに、まだ開いていない「タスク」か「提案」を、前もって読む。デバイスでだけ読む。
+// 読み終わるたびに、まだ開いていない「タスク」か「統計」を、前もって読む。デバイスでだけ読む。
 router.subscribe("onResolved", () => {
   keptScreens.readAhead();
 });
