@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
@@ -25,6 +23,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -215,7 +214,7 @@ export function createGhMergeChecks(options: {
         ...variables.flatMap(([key, value]) => ["-f", `${key}=${value}`]),
       ],
       {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env,
         timeoutMs: options.timeoutMs,
         registry: options.registry,

@@ -1,6 +1,5 @@
-import { tmpdir } from "node:os";
-
 import type { SandboxOutcome } from "@/server/application/ports/run-sandbox";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
@@ -52,7 +51,7 @@ export function createSbxCall(options: SbxOptions) {
     const result = await runCommandResult(
       [options.command, "--no-input", ...args],
       {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env: childEnv(options.env, DISK_ENV),
         timeoutMs,
         registry: how.untracked === true ? undefined : options.registry,

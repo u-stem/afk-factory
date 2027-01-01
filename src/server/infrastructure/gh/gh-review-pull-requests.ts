@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -40,6 +38,7 @@ import {
   judgeRest,
   judgeRestText,
 } from "@/server/infrastructure/gh/gh-rest-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -360,7 +359,7 @@ export function createGhReviewPullRequests(options: {
   async function run(argv: readonly string[]) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...argv], {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       env,
       timeoutMs: options.timeoutMs,
       registry: options.registry,

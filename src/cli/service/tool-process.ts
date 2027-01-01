@@ -1,12 +1,11 @@
-import { tmpdir } from "node:os";
-
 import type { ToolResult } from "@/cli/service/host";
 import { killGroup } from "@/cli/service/kill-group";
 
 /**
  * 道具を動かして、終わりを待つ。
  *
- * 作業のフォルダは、`cwd` を渡さなければ、一時フォルダにする。呼んだ場所のリポジトリや設定を、道具に読ませないため。
+ * 作業のフォルダは、`cwd` を渡さなければ、`/` にする。呼んだ場所のリポジトリや設定を、道具に読ませないため。
+ * 一時フォルダにはしない。囲いの中のコマンドも書けるので、そこに置かれた設定を、道具が読むため。
  * 時間内に終わらなければ、SIGKILL で止める。標準エラーは、`captureStderr` がなければ捨てる。
  * 標準入力は閉じる。ログインを問う道具が、答えを待ち続けないため。
  *
@@ -33,7 +32,7 @@ export async function runTool(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const child = Bun.spawn([...command], {
-      cwd: options.cwd ?? tmpdir(),
+      cwd: options.cwd ?? "/",
       env: { ...options.env },
       stdin: "ignore",
       stdout: "pipe",

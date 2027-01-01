@@ -1,5 +1,4 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -29,6 +28,7 @@ import {
   gitEnv,
   REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -223,7 +223,7 @@ export function createGhPullRequests(options: {
     registry: ProcessRegistry | undefined = options.registry,
   ) {
     return {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       ...(stdin === undefined ? {} : { stdin }),
       env: childEnv(options.env, {
         ...ghLoginEnv(options.env),
@@ -273,7 +273,7 @@ export function createGhPullRequests(options: {
   ): Promise<{ ok: true; value: string } | { ok: false; detail: string }> {
     const outcome = await git(
       [`--git-dir=${clone}`, "rev-parse", ...args],
-      tmpdir(),
+      privateTemp(),
       gitEnv(options.env, false),
     );
     return outcome?.exitCode === 0
@@ -342,7 +342,7 @@ export function createGhPullRequests(options: {
     watch: ReturnType<typeof watchedRegistry>,
   ): Promise<Created | CreateFailure> {
     // 本文は引数に載せず、本人だけが読める一時フォルダのファイルで渡す。長さや特殊な文字に左右されないため。
-    const work = mkdtempSync(join(tmpdir(), "afk-pr-"));
+    const work = mkdtempSync(join(privateTemp(), "afk-pr-"));
     try {
       const bodyFile = join(work, "body.md");
       await Bun.write(bodyFile, input.body);
@@ -442,7 +442,7 @@ export function createGhPullRequests(options: {
       // エージェントは実行の間に複製を書き換えられるので、sync のときだけでなく、送る前にも確かめる。
       if (hasAlternates(common))
         return { ok: false, detail: ALTERNATES_DETAIL };
-      const work = mkdtempSync(join(tmpdir(), "afk-push-"));
+      const work = mkdtempSync(join(privateTemp(), "afk-push-"));
       try {
         // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
         // 複製と同じオブジェクトの形式で作る。利用者の設定の `init.defaultObjectFormat` に従うと、借りたオブジェクトを読めないことがあるため。
@@ -455,7 +455,7 @@ export function createGhPullRequests(options: {
             `--object-format=${objectFormat}`,
             work,
           ],
-          tmpdir(),
+          privateTemp(),
           gitEnv(options.env, false),
         );
         if (init?.exitCode !== 0) {

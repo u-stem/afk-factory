@@ -6,7 +6,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type {
@@ -23,6 +22,7 @@ import {
   gitEnv,
   REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
@@ -258,7 +258,7 @@ export function createGitExtensionTemplate(options: {
     let work: string | undefined;
     try {
       // mkdtemp は、本人だけが読み書きできる(0700)フォルダを作る。
-      work = mkdtempSync(join(tmpdir(), "afk-template-"));
+      work = mkdtempSync(join(privateTemp(), "afk-template-"));
       writeFiles(work, files);
       const failure = await publish(
         work,

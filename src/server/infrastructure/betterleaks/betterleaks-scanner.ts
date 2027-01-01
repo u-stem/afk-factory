@@ -1,5 +1,4 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -34,6 +33,7 @@ import {
   writeIsolatedView,
 } from "@/server/infrastructure/git/isolated-view";
 import { gitEnv } from "@/server/infrastructure/git/remote-auth";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   runCommand,
@@ -292,7 +292,7 @@ export function createBetterleaksScanner(options: {
   return {
     async available() {
       const outcome = await runCommand([options.command, "version"], {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env,
         timeoutMs: options.checkTimeoutMs,
         registry: options.registry,
@@ -314,7 +314,7 @@ export function createBetterleaksScanner(options: {
         };
       }
       const clone = cloneDir(options.reposDir, fullName);
-      const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
+      const work = mkdtempSync(join(privateTemp(), "afk-leak-scan-"));
       try {
         const view = join(work, "view.git");
         writeIsolatedView(view, clone);
@@ -444,7 +444,7 @@ export function createBetterleaksScanner(options: {
     },
 
     async scanText({ title, body, signal }) {
-      const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
+      const work = mkdtempSync(join(privateTemp(), "afk-leak-scan-"));
       try {
         const segments: readonly [PrSegment, ...PrSegment[]] = [
           { field: "title", text: title },

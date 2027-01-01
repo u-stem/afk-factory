@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type {
@@ -15,6 +13,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -193,7 +192,7 @@ export function createGhRepositories(options: {
     const env = ghQueryEnv(process.env);
     const answer = judgeGraphql(
       await runCommandResult([options.command, "api", "graphql", ...args], {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env,
         timeoutMs,
         registry: options.registry,

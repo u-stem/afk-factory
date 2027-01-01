@@ -1,9 +1,8 @@
-import { tmpdir } from "node:os";
-
 import type {
   AwakeMode,
   SleepGuard,
 } from "@/server/application/ports/sleep-guard";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -58,7 +57,7 @@ export function createCaffeinateSleepGuard(options: {
     // 作業フォルダは、どこでもよい。サーバーを起動したフォルダを、子に持たせないため、一時フォルダにする。
     const child = startCommand(
       [options.command, MODE_FLAGS[mode], "-w", String(options.pid)],
-      { cwd: tmpdir(), env: childEnv(options.env, {}) },
+      { cwd: privateTemp(), env: childEnv(options.env, {}) },
     );
     if (child === undefined) return;
     let untrack = () => {};

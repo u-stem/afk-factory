@@ -1,8 +1,7 @@
-import { tmpdir } from "node:os";
-
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { RunPlace } from "@/server/domain/run-place";
 import type { ConfinedCommands } from "@/server/infrastructure/confinement/confinement";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -74,7 +73,7 @@ export function createShellCommandRunner(options: {
     const untrack = registry?.trackWait(() => void inside.close());
     try {
       const { stdin } = inside;
-      const result = await start(tmpdir(), inside.argv, inside.env, {
+      const result = await start(privateTemp(), inside.argv, inside.env, {
         ...limits,
         stdin,
       });

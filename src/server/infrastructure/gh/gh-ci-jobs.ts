@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
@@ -20,6 +18,7 @@ import {
   headChecksFields,
   headChecksNodeSchema,
 } from "@/server/infrastructure/gh/gh-review-pull-requests";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -70,7 +69,7 @@ export function createGhCiJobs(options: {
     env: Readonly<Record<string, string>>,
   ) =>
     runCommandResult([options.command, "api", ...args], {
-      cwd: tmpdir(),
+      cwd: privateTemp(),
       env,
       timeoutMs: options.timeoutMs,
       maxStdoutBytes: options.maxStdoutBytes,

@@ -1,5 +1,4 @@
 import { appendFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { Subprocess } from "bun";
@@ -51,6 +50,7 @@ import {
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
 import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { forEachLine } from "@/server/infrastructure/process/for-each-line";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -322,7 +322,7 @@ function launchInSandbox(
     claudeArgs("claude", request),
   );
   if ("problem" in inside) return { kind: "sandbox_failed", ...inside };
-  return { argv: inside.argv, env: inside.env, cwd: tmpdir(), inside };
+  return { argv: inside.argv, env: inside.env, cwd: privateTemp(), inside };
 }
 
 // 起動した claude と、VM の中を止める口を返す。起動できなければ、その理由を返す。

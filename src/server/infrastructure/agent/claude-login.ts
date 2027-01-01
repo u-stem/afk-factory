@@ -1,10 +1,9 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
@@ -79,7 +78,7 @@ export function createClaudeLogin(options: {
       const outcome = await runCommand(
         [options.command, "auth", "status", "--json"],
         {
-          cwd: tmpdir(),
+          cwd: privateTemp(),
           env: childEnv(options.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
           timeoutMs,
           registry: options.registry,

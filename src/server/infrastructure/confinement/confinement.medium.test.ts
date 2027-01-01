@@ -49,6 +49,7 @@ beforeEach(() => {
     ["home/data/runs/r1/clone.git/worktrees/w/commondir", "../.."],
     ["home/data/repos/shared.git/config", "[core]"],
     ["home/data/repos/shared.git/objects/ab/cd", "object"],
+    ["home/data/tmp/afk-sync-1/config", "[core]"],
     ["home/data/runs/r1/home/file", "mine"],
     ["home/data/runs/r1/out/recording-script.ts", "script"],
     ["home/data/cache/bun/zod", "cached"],
@@ -143,6 +144,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the login of the factory", "/bin/cat $DATA/claude/login"],
     ["another run", "/bin/cat $DATA/runs/other/file"],
     ["the shared clone", "/bin/cat $DATA/repos/shared.git/objects/ab/cd"],
+    [
+      "the temporary files of the factory itself",
+      "/bin/cat $DATA/tmp/afk-sync-1/config",
+    ],
     ["a database that was moved", "/bin/cat ~/.moved/live.db"],
     ["the files next to that database", "/bin/cat ~/.moved/live.db-wal"],
     ["the backups of that database", "/bin/cat ~/.moved/backups/old.db"],
@@ -192,6 +197,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     [
       "the settings of the shared clone",
       "echo 1 > $DATA/repos/shared.git/config",
+    ],
+    [
+      "the temporary files of the factory itself",
+      "echo 1 > $DATA/tmp/afk-sync-1/config",
     ],
     ["another run", "echo 1 > $DATA/runs/other/file"],
     [

@@ -1,10 +1,11 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, uptime } from "node:os";
+import { uptime } from "node:os";
 import { join } from "node:path";
 
 import { isProcessAlive } from "@/server/infrastructure/db/database-lock";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { EXIT_OK } from "@/server/infrastructure/gh/gh-outcome";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
@@ -58,7 +59,7 @@ export function createGhLoginLender(options: {
     const result = await runCommandResult(
       [options.command, "auth", "token", "--hostname", GH_PINNED_ENV.GH_HOST],
       {
-        cwd: tmpdir(),
+        cwd: privateTemp(),
         env: childEnv(options.env, {
           ...ghLoginEnv(options.env),
           ...GH_PINNED_ENV,

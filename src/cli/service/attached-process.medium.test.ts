@@ -18,13 +18,11 @@ describe("runAttached", () => {
     expect(code).toBe(0);
   });
 
-  // 打ったフォルダにある設定を、道具に読ませないため。
-  test("does not run in the folder of the caller", async () => {
-    const command = ["sh", "-c", 'test "$(pwd -P)" != "$CALLER"'];
+  // 打ったフォルダと、ほかのプログラムが書けるフォルダにある設定を、道具に読ませないため。
+  test("runs in the root folder", async () => {
+    const command = ["sh", "-c", 'test "$(pwd -P)" = /'];
 
-    expect(await runAttached(command, { ...ENV, CALLER: process.cwd() })).toBe(
-      0,
-    );
+    expect(await runAttached(command, ENV)).toBe(0);
   });
 
   test("gives nothing when the command cannot start", async () => {

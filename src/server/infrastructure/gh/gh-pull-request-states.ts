@@ -1,5 +1,3 @@
-import { tmpdir } from "node:os";
-
 import { z } from "zod";
 
 import type {
@@ -26,6 +24,7 @@ import {
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import { statusOf } from "@/server/infrastructure/gh/gh-pull-request-status";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
@@ -219,7 +218,7 @@ export function createGhPullRequestStates(options: {
           ...chunk.flatMap((number, index) => ["-F", `n${index}=${number}`]),
         ],
         {
-          cwd: tmpdir(),
+          cwd: privateTemp(),
           env,
           timeoutMs: options.timeoutMs,
           maxStdoutBytes: MAX_STDOUT_BYTES,

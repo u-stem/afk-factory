@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { SandboxOutcome } from "@/server/application/ports/run-sandbox";
 import type { SandboxTemplates } from "@/server/application/ports/sandbox-templates";
+import { privateTemp } from "@/server/infrastructure/private-temp";
 import {
   createSbxCall,
   type SbxFailure,
@@ -124,7 +124,7 @@ export function createSbxTemplates(
   ): Promise<SandboxOutcome> {
     const name = `${BUILDER_PREFIX}${crypto.randomUUID().slice(0, 8)}`;
     // VM には、見せるフォルダが1つ要る。
-    const folder = mkdtempSync(join(tmpdir(), "afk-template-"));
+    const folder = mkdtempSync(join(privateTemp(), "afk-template-"));
     try {
       const made = await sandbox.create({
         name,

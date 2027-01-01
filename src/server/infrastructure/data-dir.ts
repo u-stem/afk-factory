@@ -52,6 +52,8 @@ type FactoryDirs = {
   readonly runs: string;
   /** 登録の前の確かめの、使い捨ての作業の場所を、確かめごとの `<ID>/` に置く。起動のときに空にする。 */
   readonly scratch: string;
+  /** サーバー自身の一時ファイルを置く。OS の一時フォルダには、囲いの中のコマンドも書けるため(`privateTemp`)。 */
+  readonly temp: string;
   /** 起動した子のプロセスの記録を、`<pid>.json` に置く。サーバーが強制終了で終わった後の起動が、残った子を止めるのに読む。 */
   readonly children: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
@@ -97,6 +99,7 @@ export function resolveFactoryDirs(
     repos: join(base, "repos"),
     runs: join(base, "runs"),
     scratch: join(base, "scratch"),
+    temp: join(base, "tmp"),
     children: join(base, "children"),
     cache: join(base, "cache"),
     login: join(dataHome, "claude"),
@@ -121,6 +124,7 @@ export function ensureFactoryDirs(
     dirs.repos,
     dirs.runs,
     dirs.scratch,
+    dirs.temp,
     dirs.children,
     dirs.cache,
     dirs.emptyGhConfig,
