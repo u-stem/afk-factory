@@ -169,6 +169,49 @@ describe("mockupRevisionPrompt", () => {
   });
 
   test.each([
+    ["neither note", [], [], false],
+    ["only the earlier note", [PLACE], [], true],
+    [
+      "only the earlier note, as the current one cannot be read back",
+      [PLACE],
+      null,
+      true,
+    ],
+    ["only the current note", [], [PLACE], true],
+    ["both notes", [PLACE], [PLACE], true],
+  ])(
+    "explains the fields of a place once when %s points to one",
+    (_name, before, now, explained) => {
+      const prompt = mockupRevisionPrompt(
+        {
+          ...MATERIAL,
+          earlier: [{ note: "Shorten 4.", places: before }],
+          current: { note: "Move it.", places: now },
+        },
+        nonce,
+        undefined,
+      );
+
+      expect(prompt.split("途中で切れていることがあります。").length - 1).toBe(
+        explained ? 1 : 0,
+      );
+    },
+  );
+
+  test("tells that the place of an earlier note may have changed or gone since", () => {
+    const prompt = mockupRevisionPrompt(
+      { ...MATERIAL, earlier: [{ note: "Remove 4.", places: [PLACE] }] },
+      nonce,
+      undefined,
+    );
+
+    expect([
+      prompt.includes("その注文で直す前の見本の写しなので"),
+      prompt.includes("似た要素に当てはめないでください。"),
+    ]).toEqual([true, true]);
+  });
+
+  test.each([
     ["has none", []],
     ["cannot be read back", null],
   ])(

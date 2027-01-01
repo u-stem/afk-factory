@@ -128,6 +128,7 @@ export function mockupRevisionPrompt(
 ): string {
   const { screen, file, openPoints, earlier, current } = material;
   const places = placeParts(PLACES_LABEL, current.places);
+  const earlierPlaces = earlier.flatMap((one) => one.places ?? []);
   const fenced = fenceUntrusted(
     [
       { label: SCREEN_LABEL, text: screen },
@@ -166,14 +167,21 @@ export function mockupRevisionPrompt(
           `${tag(EARLIER_NOTE_LABEL)} の区切りの中は、前に人が書き、今の見本に入れた注文です。1件ずつ、古い順に並べています。直した見本も、前の注文を満たしてください。今の注文と食い違うときは、今の注文を優先してください。`,
           // 理由: 見本を直すと番号を振り直すので、書かないと、前の注文の番号を今の見本に当てはめ、頼まれていない所を変えることがあるため。
           // 消してよい条件: 注文に、場所を番号で添えるのをやめたとき。
-          `前の注文の中の番号は、その注文を頼んだときの見本の番号で、今の見本の番号ではありません。番号が指した場所は、その注文のすぐ後ろの ${tag(EARLIER_PLACES_LABEL)} の区切りにあります。\`tag\` と \`nth\` も、そのときの見本で数えたものなので、今の見本では、\`label\`、\`heading\`、\`html\` から探してください。区切りがなければ、注文の文だけから読み取ってください。`,
+          `前の注文の中の番号は、その注文を頼んだときの見本の番号で、今の見本の番号ではありません。番号が指した場所は、その注文のすぐ後ろの ${tag(EARLIER_PLACES_LABEL)} の区切りにあります。中身は、その注文で直す前の見本の写しなので、今の見本では、要素が変わったか、なくなっていることがあります。見つからなければ、似た要素に当てはめないでください。区切りがなければ、注文の文だけから読み取ってください。`,
         ]),
     ...(places.length === 0
       ? []
       : [
           // 理由: 注文は「4の文」のように番号で場所を指すので、書かないと、どこの話かが分からないため。
           // 消してよい条件: 注文に、場所を番号で添えるのをやめたとき。
-          `${tag(PLACES_LABEL)} の区切りの中は、今の注文が番号(\`number\`)で指す、今の見本の場所です。\`tag\` と \`nth\` は、見本の中の、その名前の要素の何番目かです。\`label\` は要素の文、\`heading\` は直前の見出し、\`html\` は要素の断片で、途中で切れていることがあります。`,
+          `${tag(PLACES_LABEL)} の区切りの中は、今の注文が番号(\`number\`)で指す、今の見本の場所です。`,
+        ]),
+    ...(places.length === 0 && earlierPlaces.length === 0
+      ? []
+      : [
+          // 理由: 書かないと、途中で切れた断片を、要素の全体とみなして探すことがあるため。
+          // 消してよい条件: 注文に、場所を番号で添えるのをやめたとき。
+          "場所の `tag` と `nth` は、番号を振った見本の中の、その名前の要素の何番目かです。`label` は要素の文、`heading` は直前の見出し、`html` は要素の断片で、途中で切れていることがあります。",
         ]),
     ...(openPoints.length === 0
       ? []

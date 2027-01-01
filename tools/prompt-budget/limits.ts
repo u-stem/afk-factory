@@ -83,7 +83,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   mockupReportPrompt: 1_400,
   // 今の見本、人の今と前の注文、場所、決まっていない点の、それぞれの区切りの説明を含む。書かないと、注文と、エージェントが書いた見本の文を見分けられない。
   // 前の注文の番号が、今の見本の番号ではないことと、その場所の区切りの説明を足したので上げた。書かないと、前の注文を別の場所に当てはめることがある。
-  mockupRevisionPrompt: 1_400,
+  // 前の場所の中身が、直す前の写しだと伝える文も足したので上げた。書かないと、変わったか、なくなった要素の代わりに、似た要素を直すことがある。
+  mockupRevisionPrompt: 1_500,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。
   investigationPrompt: 1_100,
   INVESTIGATION_CONTINUE_PROMPT: 100,
