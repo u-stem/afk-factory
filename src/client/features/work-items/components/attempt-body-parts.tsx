@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   type AttemptFailure,
   STOP_MESSAGE_LINK_TEXT,
@@ -17,7 +17,7 @@ export function FailureBody({ failure }: { failure: AttemptFailure }) {
     <>
       {reason !== undefined && (
         <p className="text-sm font-medium text-pretty">
-          <Phrases text={reason} />
+          <WrappedText text={reason} />
         </p>
       )}
       {check !== null && (
@@ -32,7 +32,7 @@ export function FailureBody({ failure }: { failure: AttemptFailure }) {
       )}
       {output === "no_output" && (
         <p className="text-note text-pretty text-muted-foreground">
-          <Phrases text="検証は何も出力しませんでした。" />
+          <WrappedText text="検証は何も出力しませんでした。" />
         </p>
       )}
       {output !== null && output !== "no_output" && (

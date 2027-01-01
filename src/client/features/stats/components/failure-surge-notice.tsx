@@ -1,6 +1,6 @@
 import { InfoIcon } from "lucide-react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   INTERNAL_ERROR_SURGE_TITLE,
   internalErrorSurgeSinceText,
@@ -29,10 +29,10 @@ export function FailureSurgeNotice({
       />
       <div className="min-w-0">
         <p className="font-medium">
-          <Phrases text={INTERNAL_ERROR_SURGE_TITLE} />
+          <WrappedText text={INTERNAL_ERROR_SURGE_TITLE} />
         </p>
         <p className="text-muted-foreground">
-          <Phrases text={internalErrorSurgeSinceText(startedAt, now)} />
+          <WrappedText text={internalErrorSurgeSinceText(startedAt, now)} />
         </p>
       </div>
     </div>

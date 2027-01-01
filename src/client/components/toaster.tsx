@@ -2,8 +2,8 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { toast, Toaster as Sonner } from "sonner";
 
-import { Phrases } from "@/client/components/phrases";
 import { QuotedText } from "@/client/components/quoted-text";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { useTheme } from "@/client/hooks/use-theme";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { errorToastMs } from "@/client/lib/toast-duration";
@@ -85,7 +85,7 @@ export function Toaster({ place }: { place: ToastPlace }) {
 function ClampedText({ text }: { text: string }) {
   return (
     <span className="line-clamp-2">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </span>
   );
 }
@@ -108,7 +108,7 @@ export type ToastAction = {
 /**
  * 成功したことを、トーストで知らせる。
  *
- * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
+ * @param message 知らせる文。文字列は、ふつうに折り返す。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  * @param action トーストに置く操作。
  * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
  */
@@ -147,7 +147,7 @@ function undoAction(undo: () => void): ToastAction {
 /**
  * 取り消せる操作の結果を、「元に戻す」を持つトーストで知らせる。ほかのトーストより長く出す。
  *
- * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
+ * @param message 知らせる文。文字列は、ふつうに折り返す。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  * @param undo 「元に戻す」で呼ぶ関数。
  * @param note 文の下の行に、切らずに出す短い補足。文に続けると、長い名前のときに隠れるため、分ける。省くと、出さない。
  * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
@@ -158,7 +158,7 @@ export function notifyUndoable(
   note?: string,
 ): string | number {
   return toast.success(<ToastText message={message} />, {
-    description: note === undefined ? undefined : <Phrases text={note} />,
+    description: note === undefined ? undefined : <WrappedText text={note} />,
     action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });
@@ -167,7 +167,7 @@ export function notifyUndoable(
 /**
  * 操作の結果を、操作を持たないトーストで知らせる。戻す入口がなく、画面の変化だけでは足りないときに使う。
  *
- * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
+ * @param message 知らせる文。文字列は、ふつうに折り返す。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  */
 export function notifyDone(message: string | QuotedMessage): void {
   toast.success(<ToastText message={message} />);
@@ -176,11 +176,11 @@ export function notifyDone(message: string | QuotedMessage): void {
 /**
  * 通信かサーバーの失敗を、すぐ同じ操作を頼み直せる「もう一度試す」を持つトーストで知らせる。「元に戻す」と同じ長さで出す。
  *
- * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param message 知らせる文。
  * @param retry 「もう一度試す」で呼ぶ関数。
  */
 export function notifyRetryableError(message: string, retry: () => void): void {
-  toast.error(<Phrases text={message} />, {
+  toast.error(<WrappedText text={message} />, {
     action: {
       label: "もう一度試す",
       onClick: () => {
@@ -195,12 +195,12 @@ export function notifyRetryableError(message: string, retry: () => void): void {
 /**
  * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
  *
- * @param message 知らせる文。文節の切れ目でだけ改行し、切らずに最後まで出す。
+ * @param message 知らせる文。切らずに最後まで出す。
  * @param undo 「元に戻す」で呼ぶ関数。省くと、操作を置かず、文を読める時間だけ出す(`errorToastMs`)。
  */
 export function notifyError(message: string, undo?: () => void): void {
   toast.error(
-    <Phrases text={message} />,
+    <WrappedText text={message} />,
     undo === undefined
       ? { duration: errorToastMs(message) }
       : { action: undoAction(undo), duration: UNDO_TOAST_DURATION_MS },

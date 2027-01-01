@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   PlainList,
   type RowShared,
@@ -154,7 +154,7 @@ export function WorkSection({
         >
           {note !== undefined && (
             <p className="min-w-0 text-row-note text-muted-foreground">
-              <Phrases text={note} />
+              <WrappedText text={note} />
             </p>
           )}
           {aside}

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { AnswerSource } from "@/client/features/assistant/lib/conversation";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
@@ -29,7 +29,7 @@ function SourceLink({
         params={{ id: source.id }}
         className={LINK_CLASS_NAME}
       >
-        <Phrases text={`${workItemRef(source.number)} ${source.title}`} />
+        <WrappedText text={`${workItemRef(source.number)} ${source.title}`} />
       </Link>
     );
   }
@@ -40,7 +40,9 @@ function SourceLink({
       hash={source.heading ?? ""}
       className={LINK_CLASS_NAME}
     >
-      <Phrases text={docLabel(source.page, source.heading) ?? source.page} />
+      <WrappedText
+        text={docLabel(source.page, source.heading) ?? source.page}
+      />
     </Link>
   );
 }

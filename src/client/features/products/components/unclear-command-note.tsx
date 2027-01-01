@@ -1,4 +1,4 @@
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { hasUnclearCharacter } from "@/client/features/products/lib/command-parts";
 
 type Setting = { readonly enabled: boolean } | null;
@@ -25,7 +25,7 @@ export function UnclearCommandNote({
   if (!hasUnclearCharacter(command)) return null;
   return (
     <p className="mt-2 text-note text-pretty">
-      <Phrases
+      <WrappedText
         text={`見えない文字を符号で表示しています。心当たりがなければ、${adviceOf(setting)}設定ファイルを確認してください。`}
       />
     </p>

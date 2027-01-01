@@ -2,7 +2,6 @@ import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
-import { Phrases } from "@/client/components/phrases";
 import { SettingGroup } from "@/client/components/setting-group";
 import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
@@ -13,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { AuditItemDestinationRow } from "@/client/features/factory/components/audit-item-destination-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
@@ -94,7 +94,7 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
             "mt-2 text-note text-pretty text-muted-foreground",
           )}
         >
-          <Phrases text={draftDescription ?? ""} />
+          <WrappedText text={draftDescription ?? ""} />
         </p>
       </SettingRow>
       <SwitchSettingRow

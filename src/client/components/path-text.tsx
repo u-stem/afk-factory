@@ -1,6 +1,9 @@
 import { Fragment } from "react";
 
-import { breakAfterPathSlashes, splitAfterHyphens } from "@/client/lib/phrases";
+import {
+  breakAfterPathSlashes,
+  splitAfterHyphens,
+} from "@/client/lib/wrapped-text";
 
 /**
  * パスや名前を、途中で折らずに出す。
@@ -12,7 +15,7 @@ import { breakAfterPathSlashes, splitAfterHyphens } from "@/client/lib/phrases";
  */
 export function PathText({ text }: { text: string }) {
   // 同じ文字列からは、いつも同じ並びになるので、位置を key にしてよい。
-  return breakAfterPathSlashes([text]).map((segment, index) => (
+  return breakAfterPathSlashes(text).map((segment, index) => (
     <Fragment key={`${index}-${segment}`}>
       {index > 0 && <wbr />}
       {splitAfterHyphens(segment).map((piece, at) =>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { HastNode } from "@/client/lib/phrase-breaks";
+import type { HastNode } from "@/client/lib/hast-text";
 
 import { isCalloutKind, rehypeDocTree, transformDocTree } from "./doc-tree";
 

@@ -13,11 +13,11 @@ import {
   toSafeHref,
 } from "@/client/features/work-items/lib/markdown-links";
 import { isPlainClick } from "@/client/lib/click";
-import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
+import { rehypeKeptParts } from "@/client/lib/hast-text";
 import { rehypeSyntaxHighlight } from "@/client/lib/syntax-highlight";
 
 // 囲みコードの色分けは、描く前に済ませる(描いた後に色が替わって、ちらつかないようにするため)。
-const REHYPE_PLUGINS = [rehypePhraseBreaks, rehypeSyntaxHighlight];
+const REHYPE_PLUGINS = [rehypeKeptParts, rehypeSyntaxHighlight];
 
 /**
  * 説明の中のリンク。
@@ -59,7 +59,7 @@ const COMPONENTS: Components = {
  * 利用者が書いた説明を、Markdown(GFM)として出す。
  *
  * 生の HTML は解釈せず、文字として出す。リンクは `http:`、`https:`、同じオリジンだけを残す。
- * 文字は文節の切れ目でだけ改行する(`code` と `pre` を除く)。
+ * URL や、数と単位などは、途中で改行しない(`code` と `pre` を除く)。
  * 言語を書いた囲みコードは、一覧にある言語だけ色分けする(`rehypeSyntaxHighlight`)。
  */
 export function MarkdownBody({ source }: { source: string }) {

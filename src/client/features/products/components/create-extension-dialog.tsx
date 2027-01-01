@@ -7,10 +7,10 @@ import {
   FormAlert,
   SaveButton,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { useCreateExtensionForm } from "@/client/features/products/hooks/use-create-extension-form";
 import {
@@ -81,7 +81,7 @@ export function CreateExtensionDialog({
       }}
       title="拡張リポジトリを作る"
       description={
-        <Phrases text="GitHub に新しいリポジトリを作り、このプロダクトの拡張リポジトリに設定します。" />
+        <WrappedText text="GitHub に新しいリポジトリを作り、このプロダクトの拡張リポジトリに設定します。" />
       }
       {...form.dialogProps}
       losesInput={form.name !== defaultRepositoryName(product.name)}
@@ -143,7 +143,7 @@ export function CreateExtensionDialog({
           id={hintId}
           className="pt-2 text-note text-pretty text-muted-foreground"
         >
-          <Phrases text="組織に作るときは「組織の名前/リポジトリの名前」の形で入力します。" />
+          <WrappedText text="組織に作るときは「組織の名前/リポジトリの名前」の形で入力します。" />
         </p>
         <FieldError key={form.session} id={errorId} message={nameError} />
       </div>
@@ -154,7 +154,7 @@ export function CreateExtensionDialog({
         className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-note"
       >
         <p id={planId} className="font-medium">
-          <Phrases text="「GitHub に作成」を押すと次のことをします。" />
+          <WrappedText text="「GitHub に作成」を押すと次のことをします。" />
         </p>
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground marker:text-muted-foreground/60">
           {createPlan(form.name).map((parts, index) => (

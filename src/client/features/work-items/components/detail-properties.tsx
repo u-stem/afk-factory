@@ -3,7 +3,6 @@ import { AnimatePresence } from "motion/react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import {
   Property,
   PropertyList,
@@ -11,6 +10,7 @@ import {
 } from "@/client/components/property-list";
 import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import { RepositoryLink } from "@/client/components/repository-link";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { PatternProperty } from "@/client/features/work-items/components/pattern-property";
@@ -67,7 +67,7 @@ function ProductProperty({
           params={{ id: attribute.product.id }}
           className={`${INTERNAL_LINK} text-pretty`}
         >
-          <Phrases text={attribute.product.name} />
+          <WrappedText text={attribute.product.name} />
         </Link>
       )}
     </Property>
@@ -208,7 +208,7 @@ function PullRequestProperty({
       </span>
       <BelowFieldReveal show={openPoints !== undefined}>
         <p className="pb-1 text-pretty in-data-sheet:-mt-1.5 in-data-sheet:pb-3 in-data-sheet:text-sm in-data-sheet:text-muted-foreground">
-          {openPoints !== undefined && <Phrases text={openPoints} />}
+          {openPoints !== undefined && <WrappedText text={openPoints} />}
         </p>
       </BelowFieldReveal>
     </RevealedProperty>
@@ -262,7 +262,7 @@ function ReviewProperty({
         </Link>
         {note !== undefined && (
           <span className="min-w-0 text-pretty text-muted-foreground">
-            <Phrases text={note} />
+            <WrappedText text={note} />
           </span>
         )}
       </span>

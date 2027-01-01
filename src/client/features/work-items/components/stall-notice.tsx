@@ -5,10 +5,10 @@ import { AnimatePresence, m } from "motion/react";
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { RereviewButton } from "@/client/features/work-items/components/rereview-button";
@@ -27,7 +27,7 @@ function SettingsWay({ target }: { target: SettingsTarget }) {
   if (useOnPhone()) {
     return (
       <p className="font-medium max-sm:ml-6.5">
-        <Phrases text="Mac の画面で、プロダクトの設定を開いてください。" />
+        <WrappedText text="Mac の画面で、プロダクトの設定を開いてください。" />
       </p>
     );
   }
@@ -120,12 +120,12 @@ export function StallNotice({
                     />
                     {/* 理由の文は `.afktory/config.json` のようなパスを含むので、`/` の後で折る。 */}
                     <span className="min-w-0">
-                      <Phrases text={text} breakPaths />
+                      <WrappedText text={text} breakPaths />
                     </span>
                   </p>
                   {advice !== undefined && (
                     <p className="mt-1 ml-6.5 text-pretty text-muted-foreground">
-                      <Phrases text={advice} />
+                      <WrappedText text={advice} />
                     </p>
                   )}
                   {items.length > 0 && (

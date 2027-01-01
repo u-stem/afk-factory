@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   type FindingEntry,
@@ -42,7 +42,7 @@ function ReplyPostNote({
   return (
     <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
       <span>
-        <Phrases text={text} />
+        <WrappedText text={text} />
       </span>
       {link !== null && (
         <span className="whitespace-nowrap">
@@ -160,7 +160,7 @@ export function RequestContent({
               <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
                 {words !== null && <EntrySource words={words} />}
                 <p className="text-note leading-relaxed text-pretty whitespace-pre-wrap">
-                  <Phrases text={entryText(entry)} />
+                  <WrappedText text={entryText(entry)} />
                 </p>
                 {entry.reply !== null && <EntryReply reply={entry.reply} />}
               </div>
@@ -168,7 +168,7 @@ export function RequestContent({
           })}
           {withdrawNote && hasGithubEntry(entries) && (
             <p className="mt-3 text-xs text-muted-foreground text-pretty">
-              <Phrases text={WITHDRAW_GITHUB_NOTE} />
+              <WrappedText text={WITHDRAW_GITHUB_NOTE} />
             </p>
           )}
         </div>
@@ -200,7 +200,7 @@ export function HumanNote({
         {heading}
       </p>
       <p className="mt-1 text-note leading-relaxed text-pretty whitespace-pre-wrap">
-        <Phrases text={note} />
+        <WrappedText text={note} />
       </p>
     </div>
   );

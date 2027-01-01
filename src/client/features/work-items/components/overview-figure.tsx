@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ItemOverviewView } from "@/client/features/work-items/api/work-items-api";
 import { YouMark } from "@/client/features/work-items/components/overview-heading";
 import {
@@ -102,7 +102,7 @@ function Files({ figure }: { figure: FigureOf<"files"> }) {
             <PathText text={path} />
           </span>
           <span className="text-muted-foreground max-md:col-start-2">
-            <Phrases text={note} />
+            <WrappedText text={note} />
           </span>
         </li>
       ))}
@@ -162,7 +162,7 @@ function Flow({ figure }: { figure: FlowView }) {
                   <AddedMark />
                 </span>
               )}
-              <Phrases text={text} />
+              <WrappedText text={text} />
             </span>
           </li>
         ))}
@@ -175,10 +175,10 @@ function Flow({ figure }: { figure: FlowView }) {
               className="relative grid gap-x-4 border-b py-2.5 text-sm/6 before:absolute before:top-5.5 before:-left-6 before:w-4 before:border-t-2 before:border-border after:absolute after:top-0 after:-bottom-px after:-left-6 after:border-l-2 after:border-border last:border-b-0 last:after:bottom-auto last:after:h-5.5 md:grid-cols-[13rem_minmax(0,1fr)]"
             >
               <span className="min-w-0 wrap-anywhere text-muted-foreground">
-                <Phrases text={when} />
+                <WrappedText text={when} />
               </span>
               <span className="min-w-0 wrap-anywhere">
-                <Phrases text={action} />
+                <WrappedText text={action} />
               </span>
             </li>
           ))}
@@ -238,7 +238,7 @@ function Cases({ figure }: { figure: TableView }) {
                       {head[index]}
                     </span>
                   )}
-                  <Phrases text={cell} />
+                  <WrappedText text={cell} />
                 </td>
               ))}
             </tr>
@@ -275,12 +275,12 @@ export function OverviewFigure({ figure }: { figure: FigureView }) {
   return (
     <figure>
       <figcaption className="mb-1.5 text-xs text-muted-foreground">
-        <Phrases text={`${figure.title}${allNew ? TEXTS.allNew : ""}`} />
+        <WrappedText text={`${figure.title}${allNew ? TEXTS.allNew : ""}`} />
       </figcaption>
       {figureBody(figure)}
       {figure.omits && (
         <p className="mt-1.5 text-xs text-muted-foreground">
-          <Phrases
+          <WrappedText
             text={figure.kind === "files" ? TEXTS.omitsFiles : TEXTS.omits}
           />
         </p>

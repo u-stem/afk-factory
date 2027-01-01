@@ -1,6 +1,6 @@
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { IssueLeftover } from "@/shared/api-types";
 import { OMISSION_DECIDER_TEXTS } from "@/shared/issue-leftover-text";
 
@@ -22,7 +22,7 @@ export function IssueOmissions({
     return (
       <div className="space-y-1">
         <p className="text-pretty">
-          <Phrases text={`${LABEL}は確認できません。`} />
+          <WrappedText text={`${LABEL}は確認できません。`} />
         </p>
         {pullRequestUrl !== null && (
           <ExternalLink href={pullRequestUrl}>PR を開いて確認</ExternalLink>
@@ -38,11 +38,11 @@ export function IssueOmissions({
         {omissions.parts.map(({ part, reason, decidedBy }, index) => (
           // 同じ文の部分がありうる。マージした PR の本文は変わらないので、位置を key にしてよい。
           <BulletItem key={index}>
-            <Phrases text={part} />
+            <WrappedText text={part} />
             <BulletList nested>
               {reason !== null && (
                 <BulletItem>
-                  <Phrases text={`理由: ${reason}`} />
+                  <WrappedText text={`理由: ${reason}`} />
                 </BulletItem>
               )}
               <BulletItem>{OMISSION_DECIDER_TEXTS[decidedBy]}</BulletItem>

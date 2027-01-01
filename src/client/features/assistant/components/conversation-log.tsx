@@ -1,5 +1,5 @@
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { DocLabel } from "@/client/features/assistant/components/answer-sources";
 import { ExchangeView } from "@/client/features/assistant/components/exchange-view";
 import { useFollowLatest } from "@/client/features/assistant/hooks/use-follow-latest";
@@ -21,7 +21,7 @@ function Suggestions({
   return (
     <div className="mt-auto flex flex-col items-start gap-2">
       <p className="mb-1 text-sm text-pretty text-muted-foreground">
-        <Phrases text={`${APP_NAME} の使い方と、今の状況を聞けます。`} />
+        <WrappedText text={`${APP_NAME} の使い方と、今の状況を聞けます。`} />
       </p>
       {suggestedQuestions(path).map((question) => (
         <Button
@@ -32,7 +32,7 @@ function Suggestions({
           className="h-auto min-h-8 py-1.5 text-left whitespace-normal max-md:min-h-11 max-md:rounded-2xl max-md:px-4"
           onClick={() => onAsk(question)}
         >
-          <Phrases text={question} />
+          <WrappedText text={question} />
         </Button>
       ))}
     </div>

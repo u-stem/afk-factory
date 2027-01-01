@@ -3,8 +3,8 @@ import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   type FindingItem,
   FindingList,
@@ -95,7 +95,7 @@ export function PrePrReviewRow({
   const { report } = review;
   const line = (
     <span className="min-w-0 flex-1 text-sm/5 text-pretty">
-      <Phrases text={prePrReviewLine(review)} />
+      <WrappedText text={prePrReviewLine(review)} />
       {showHead && (
         <span className="ml-2 font-mono text-xs text-muted-foreground">
           {shortSha(review.headSha)}

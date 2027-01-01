@@ -1,9 +1,9 @@
 import { LayoutGroup, m } from "motion/react";
 import { useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   SPARKLINE_ROW,
   TileSparkline,
@@ -98,7 +98,7 @@ export function StatTilesSkeleton({ labels }: { labels: readonly string[] }) {
         return (
           <div key={label} className={tileClass(labels.length)}>
             <span className={LABEL_ROW}>
-              <Phrases text={label} />
+              <WrappedText text={label} />
             </span>
             <div className={cn(VALUE_ROW, "flex h-8 items-center")}>
               <Skeleton className={cn("h-6", widths?.value)} style={wave} />
@@ -169,14 +169,14 @@ export function StatTiles({
               />
             )}
             <span className={LABEL_ROW}>
-              <Phrases text={tile.label} />
+              <WrappedText text={tile.label} />
             </span>
             <span className={VALUE_ROW}>
               <ValueText value={tile.value} />
             </span>
             {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す(名前は、枠が持つ)。 */}
             <span className={DETAIL_ROW}>
-              {tile.detail !== undefined && <Phrases text={tile.detail} />}
+              {tile.detail !== undefined && <WrappedText text={tile.detail} />}
             </span>
             <TileSparkline
               sparkline={tile.sparkline}

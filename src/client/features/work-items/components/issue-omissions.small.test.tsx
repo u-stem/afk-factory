@@ -7,7 +7,7 @@ import { IssueOmissions } from "@/client/features/work-items/components/issue-om
 
 const PR_URL = "https://github.com/acme/web/pull/12";
 
-// 文節の切れ目の印と、タグを除いた文字。
+// タグを除いた文字。
 function textOf(
   omissions: ComponentProps<typeof IssueOmissions>["omissions"],
   pullRequestUrl: string | null = PR_URL,

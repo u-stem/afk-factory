@@ -6,7 +6,7 @@ import {
   OutlineList,
 } from "@/client/components/outline";
 import { OutlineDisclosure } from "@/client/components/outline-disclosure";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { DocHeading } from "@/client/features/docs/lib/doc-text";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScrollSpy } from "@/client/hooks/use-scroll-spy";
@@ -34,7 +34,7 @@ export function DocOutline({
       headings.map((heading): OutlineItem => ({
         id: heading.id,
         level: heading.level === 2 ? 1 : 2,
-        label: <Phrases text={heading.text} />,
+        label: <WrappedText text={heading.text} />,
       })),
     [headings],
   );

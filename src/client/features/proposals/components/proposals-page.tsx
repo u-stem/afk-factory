@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { ProposalSection } from "@/client/features/proposals/components/proposal-section";
 import { useToggledSections } from "@/client/features/proposals/hooks/use-toggled-sections";
 import { PROPOSALS_SCREEN } from "@/client/features/proposals/lib/proposal-path";
@@ -14,7 +15,7 @@ import type { AuditProposal } from "@/shared/api-types";
 function NoDestinationNote() {
   return (
     <p className="pb-3 text-note text-pretty text-muted-foreground">
-      <Phrases text="設定の「提案のタスクの行き先」を選ぶと、次の監査の後にタスクになります。" />{" "}
+      <WrappedText text="設定の「提案のタスクの行き先」を選ぶと、次の監査の後にタスクになります。" />{" "}
       <Link
         to="/settings/review"
         className="rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

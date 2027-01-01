@@ -1,7 +1,7 @@
 import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { BodyPart } from "@/client/features/work-items/components/attempt-frame";
 import { useRunSandbox } from "@/client/features/work-items/hooks/use-run-sandbox";
 import {
@@ -73,7 +73,7 @@ function SandboxBox({ sandbox }: { sandbox: RunSandbox }) {
       )}
       {note !== undefined && (
         <p className="mt-1 text-pretty text-muted-foreground">
-          <Phrases text={note} />
+          <WrappedText text={note} />
         </p>
       )}
     </section>

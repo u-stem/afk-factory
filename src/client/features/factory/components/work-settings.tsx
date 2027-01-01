@@ -8,10 +8,10 @@ import { useId } from "react";
 
 import { CopyableCode } from "@/client/components/copyable-code";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { SettingGroup } from "@/client/components/setting-group";
 import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
@@ -95,7 +95,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
         <span className="min-w-0 text-pretty">
-          <Phrases text={loginSentence(login, now)} />
+          <WrappedText text={loginSentence(login, now)} />
         </span>
       </p>
       {/* ログインしたら、高さごと畳む。行の高さが一度に縮まないため。 */}

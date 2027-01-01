@@ -309,7 +309,7 @@
 
 ### 文
 
-- 文は、すべて `Phrases` を通す（[principles.md](./principles.md) の「日本語の改行」）
+- 文は、すべて `WrappedText` を通す（[principles.md](./principles.md) の「日本語の改行」）
 - 文の中の名前は、コードの字体で囲む（[principles.md](./principles.md) の「コードの字体の名前とパス」）
 - 文の中で操作のボタンの名前を挙げるときは、「」で囲み、途中で改行しない（`quotedLabel`）
   - 狭い幅で、ボタンの名前が行をまたぐと、押すものの名前として読めないため

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   allowPhone,
   type PhonesView,
@@ -32,10 +32,10 @@ function Invitation({
       <QrCode text={url} label="登録するデバイスで開く画面の QR コード" />
       <div className="min-w-0 text-sm">
         <p>
-          <Phrases text="カメラで読み取ってください。" />
+          <WrappedText text="カメラで読み取ってください。" />
         </p>
         <p className="pt-1 text-note text-pretty text-muted-foreground">
-          <Phrases text="先に、登録するデバイスにも Tailscale のアプリを入れて、同じアカウントでログインしておきます。" />
+          <WrappedText text="先に、登録するデバイスにも Tailscale のアプリを入れて、同じアカウントでログインしておきます。" />
         </p>
         {/* 残りは分ごとに替わるので、読み上げない。 */}
         <p aria-live="off" className="pt-1 text-note text-muted-foreground">
@@ -65,7 +65,7 @@ function Requests({
             {number}
           </p>
           <p className="text-sm text-pretty">
-            <Phrases text="デバイスに同じ番号が出ていれば、許可してください。" />
+            <WrappedText text="デバイスに同じ番号が出ていれば、許可してください。" />
           </p>
           <div className="flex gap-2 pt-3">
             <Button

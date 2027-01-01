@@ -1,8 +1,8 @@
 import { LaptopIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { StatusPage } from "@/client/components/status-page";
+import { WrappedText } from "@/client/components/wrapped-text";
 
 const PhoneModeContext = createContext(false);
 
@@ -36,7 +36,7 @@ export function MacOnlyNote({ text }: { text: string }) {
   if (!useOnPhone()) return null;
   return (
     <p className="pt-4 text-sm text-muted-foreground">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </p>
   );
 }
