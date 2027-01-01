@@ -3,6 +3,7 @@
  *
  * サイドバーと ⌘K からの行き方と、通知が指す点検への着き方も確かめる。
  * 最近の結果から、追加したタスクへ移れること、タスクを削除すると結果だけが残ることも確かめる。
+ * 保存に失敗した後にやり直しても、その間に変わった設定を戻さないことも確かめる。
  * 保存を断られたとき、点検が設定ファイルから消えたとき、設定ファイルを読み直せないときの動きも確かめる。
  * 区切りの最後の行がなくなったときに、下の一覧が飛ばないことも確かめる。
  * プロダクトの設定の画面を開くと、設定ファイルを読み直すことも確かめる。
@@ -340,6 +341,45 @@ test("a disabled check keeps its settings and can be enabled again", async ({
   await expect(fact(page, "次回")).toHaveText(/7:30$/, {
     timeout: CONFIG_READ_MS,
   });
+});
+
+test("a failed save is tried again from the page, with the schedule that was changed meanwhile", async ({
+  factory,
+  page,
+}) => {
+  await openCheck(page, factory.url, "行末の空白");
+  let failed = false;
+  await page.route(
+    (url) => url.pathname === CHECKS_API,
+    async (route) => {
+      const request = route.request();
+      if (failed || request.method() !== "PUT") return route.continue();
+      failed = true;
+      // 保存が落ちる間に、別の画面が時刻を変える。
+      const sent: { enabled: boolean } = request.postDataJSON();
+      await route.fetch({
+        postData: {
+          ...sent,
+          enabled: true,
+          schedule: { cadence: "daily", minuteOfDay: 7 * 60 + 30 },
+        },
+      });
+      await route.fulfill({ status: 500, json: { error: "down" } });
+    },
+  );
+
+  await action(page, "無効にする").press("Enter");
+  await expect(fact(page, "頻度")).toHaveText("毎日 7:30", {
+    timeout: CONFIG_READ_MS,
+  });
+  // トーストからやり直すと、画面を移った後に、古い設定を送ってしまう。
+  await expect(page.getByRole("button", { name: "もう一度試す" })).toHaveCount(
+    0,
+  );
+  await action(page, "無効にする").press("Enter");
+
+  await expect(page.getByText("無効", { exact: true })).toBeVisible();
+  await expect(fact(page, "頻度")).toHaveText("毎日 7:30");
 });
 
 test("running a check at once shows its result and adds no work item", async ({

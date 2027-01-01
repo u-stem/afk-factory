@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { ScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import {
-  canRetryScheduledCheckSave,
   isScheduledCheckDraftChanged,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
@@ -104,19 +103,6 @@ describe("saveScheduledCheckFailureMessage", () => {
         reason: "command_changed",
       }),
     ).toContain("今のコマンドを確認してから");
-  });
-});
-
-describe("canRetryScheduledCheckSave", () => {
-  test.each([
-    ["network", true],
-    ["server", true],
-    ["gh", true],
-    ["command_changed", false],
-    ["scheduled_elsewhere", false],
-    ["not_found", false],
-  ] as const)("answers for %s with %p", (reason, expected) => {
-    expect(canRetryScheduledCheckSave(reason)).toBe(expected);
   });
 });
 

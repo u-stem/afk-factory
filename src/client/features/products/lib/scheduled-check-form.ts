@@ -168,17 +168,3 @@ export function runScheduledCheckFailureMessage(
     ? connectionFailureMessage(reason)
     : RUN_REFUSED_MESSAGES[reason];
 }
-
-/**
- * 設定の保存の失敗を、同じ値のままやり直せるか。
- *
- * gh で問い合わせられなかったときは、やり直せば通ることがある。
- * 断られたときは、ファイルかほかの設定が変わっているので、やり直しても通らない。今の行を読み直して見せる。
- *
- * @param reason 失敗の理由。
- */
-export function canRetryScheduledCheckSave(
-  reason: SaveScheduledCheckFailure["reason"],
-): boolean {
-  return reason === "gh" || reason === "network" || reason === "server";
-}
