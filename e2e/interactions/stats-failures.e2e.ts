@@ -78,6 +78,37 @@ test("a reason leads to its tasks and stays open after coming back", async ({
   await expect(task).toHaveCount(0);
 });
 
+test("coming back lands on the row that was pressed, not on the same task under another reason", async ({
+  page,
+}) => {
+  // 変更不要だったタスクが、前に、検証が通らずにも止まっていた形にする。
+  await page.route("**/api/metrics?*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const [twice] = body.stopReasons.items.filter(
+      (item: { reason: string }) => item.reason === "change_unneeded",
+    );
+    body.stopReasons.items.push({ ...twice, reason: "checks_failed" });
+    await route.fulfill({ response, json: body });
+  });
+  await openScreen(page, "/stats/failures", "統計");
+  const linkUnder = async (reason: RegExp) => {
+    const button = page.getByRole("button", { name: reason });
+    await button.press("Enter");
+    const row = page.getByRole("listitem").filter({ has: button });
+    return { row, links: row.getByRole("link") };
+  };
+  const upper = await linkUnder(/^検証が通りませんでした/);
+  const lower = await linkUnder(/^変更は不要でした/);
+  const path = (await lower.links.first().getAttribute("href")) ?? "";
+  await expect(upper.row.locator(`a[href="${path}"]`)).toHaveCount(1);
+
+  await lower.links.first().press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await page.goBack();
+  await expect(lower.links.first()).toBeFocused();
+});
+
 test("a surge of internal errors leads to the failures of the stats", async ({
   page,
 }) => {

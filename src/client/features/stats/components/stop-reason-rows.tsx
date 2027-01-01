@@ -16,16 +16,26 @@ import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 理由で止まったタスクの並び。行の全体が、そのタスクの実行のタブへのリンクである。
-// 戻ったときは、その行がフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
-function StoppedItems({ items, restText }: StopReasonRow) {
+// 戻ったときは、押した行だけがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
+function StoppedItems({
+  row: { id: rowId, items, restText },
+  leaveBy,
+  returnsTo,
+}: { row: StopReasonRow } & Pick<
+  ReturnType<typeof useOpenReasons>,
+  "leaveBy" | "returnsTo"
+>) {
   return (
-    <ul className="px-2 pb-2">
+    <ul role="list" className="px-2 pb-2">
       {items.map(({ id, title, note }) => (
         <li key={id}>
           <Link
             to="/items/$id/runs"
             params={{ id }}
-            data-return-focus={`/items/${id}`}
+            data-return-focus={
+              returnsTo(rowId, id) ? `/items/${id}` : undefined
+            }
+            onClick={() => leaveBy(rowId, id)}
             className="block rounded-md px-2 py-1.5 transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
           >
             <span className="block text-pretty wrap-anywhere">{title}</span>
@@ -61,13 +71,11 @@ function ReasonFacts({ row }: { row: StopReasonRow }) {
  *
  * 開けるタスクのない行(ごみ箱のタスクだけが止まった理由)は、押せない行にする。
  * 行の形は、ほかの箱の行(`BoxedRows`)と同じで、右端に、開閉の矢印が付く。
- *
- * @param props.rows 理由の行。多い順。
  */
 export function StopReasonRows({ rows }: { rows: readonly StopReasonRow[] }) {
-  const { isOpen, toggleOf, bodyIdOf } = useOpenReasons();
+  const { isOpen, toggleOf, bodyIdOf, leaveBy, returnsTo } = useOpenReasons();
   return (
-    // 印を消した一覧は、WebKit で一覧の意味を失う。role で戻す。
+    // 印を消した一覧は、WebKit で一覧の意味を失う。role で戻す。中のタスクの並びも同じ。
     <ul role="list" className={BOX}>
       {rows.map((row) => {
         const open = isOpen(row.id);
@@ -105,7 +113,7 @@ export function StopReasonRows({ rows }: { rows: readonly StopReasonRow[] }) {
               </m.span>
             </button>
             <DisclosureBody bodyId={bodyIdOf(row.id)} show={open}>
-              <StoppedItems {...row} />
+              <StoppedItems row={row} leaveBy={leaveBy} returnsTo={returnsTo} />
             </DisclosureBody>
           </li>
         );

@@ -28,7 +28,7 @@ export type StartedRun = {
 /**
  * 作業の失敗か停止の理由の鍵。並びは、同じ件数の理由を並べる順である。
  *
- * - `change_unneeded`: 何もコミットせずに終わり、人が、変更は要らないとして完了にしたもの。エージェントの結論が正しかったので、`no_commits` と分ける
+ * - `change_unneeded`: `no_commits` で失敗し、人が、変更は要らないとして完了にしたもの。エージェントの結論が正しかったので、`no_commits` と分ける
  * - `paused_without_failure`: 失敗はせず、ファクトリーが一時停止にしただけのもの
  * - `unrecorded`: 失敗したが、理由の記録がないか、読めないもの
  */

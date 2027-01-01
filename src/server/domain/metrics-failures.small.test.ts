@@ -51,6 +51,15 @@ describe("computeStopReasons", () => {
       { change_unneeded: 1 },
     ],
     [
+      "a run that reached a limit under its reason, even when a human took it as right",
+      run({
+        result: "failed",
+        failureKind: "budget_exceeded",
+        changeUnneeded: true,
+      }),
+      { budget_exceeded: 1 },
+    ],
+    [
       "a failure without a reason as unrecorded",
       run({ result: "failed" }),
       { unrecorded: 1 },
@@ -138,15 +147,17 @@ describe("computeStopReasons", () => {
       failed({ id: `item-${index}`, number: index, title: "T" }, day(index)),
     );
     expect(
-      computeStopReasons([...many, failed(ITEM, day(0), "checks_failed")])
-        .items.filter(({ reason }) => reason === "setup_failed")
-        .map(({ number }) => number),
-    ).toEqual(
-      Array.from(
+      computeStopReasons([
+        ...many,
+        failed(ITEM, day(0), "checks_failed"),
+      ]).items.map(({ reason, number }) => `${reason} ${number}`),
+    ).toEqual([
+      ...Array.from(
         { length: STOPPED_ITEM_LIMIT },
-        (_, index) => STOPPED_ITEM_LIMIT - index,
+        (_, index) => `setup_failed ${STOPPED_ITEM_LIMIT - index}`,
       ),
-    );
+      `checks_failed ${ITEM.number}`,
+    ]);
   });
 
   test("counts the runs that waited for input among the stopped ones only", () => {
