@@ -17,7 +17,6 @@
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
   - 利用者が見本で画面を試す手順も、README だけに書く
-  - README に載せる画像は、`docs/images/` に置く
 - 脆弱性の報告のしかたと、修正するバージョン: [SECURITY.md](../SECURITY.md)
 - Issue と PR の出し方（外から参加する人向け）: [CONTRIBUTING.md](../CONTRIBUTING.md)
 - コードを使える条件（ライセンス）: [LICENSE](../LICENSE)
@@ -106,7 +105,6 @@
   - 端末の出力の決まり（印、色、成功と失敗の行、助言）: [docs/development/cli-output.md](./development/cli-output.md)
   - 画面のモックアップ（`bun preview`）の使い方と、操作の録画と画面の撮影の台本の書き方: [docs/development/preview.md](./development/preview.md)
     - 見本が持つものと、見せられないものも含む
-    - README に載せる画像の撮り方も含む
   - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
   - リリースの作り方（版の名前、版を決める規則）と、動いているサーバーが自分の版を知る仕組み: [docs/development/release.md](./development/release.md)
 - 画面の決まり: [docs/ui/](./ui/)
