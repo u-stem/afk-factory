@@ -59,6 +59,27 @@ test("the answers and the note go together to the run that goes on", async ({
   );
 });
 
+test.describe("when the screen cannot be read again after the answer went through", () => {
+  test.use({
+    allowedErrors: {
+      patterns: [{ text: /status of 400/, url: /\/api\/work-items\// }],
+    },
+  });
+
+  test("tells that the answer was accepted", async ({ page }) => {
+    const card = await openDeciding(page);
+    await page.route(CONTINUE, (route) => route.fulfill({ status: 204 }));
+    await page.route(/\/api\/work-items\/[^/]+$/, (route) =>
+      route.fulfill({ status: 400, json: {} }),
+    );
+
+    await card.getByRole("textbox", { name: /^補足/ }).fill("急ぎません。");
+    await page.keyboard.press("Control+Enter");
+
+    await expect(card).toContainText("続ける操作は受け付けました。");
+  });
+});
+
 test("the last message of the agent opens with Enter", async ({ page }) => {
   const card = await openDeciding(page);
   const row = card.getByRole("button", {

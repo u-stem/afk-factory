@@ -97,6 +97,16 @@ const THEMES: readonly {
   },
 ];
 
+// 今選んでいる行の印。アイコンは読み上げに出ないので、文でも伝える。
+function ChosenMark() {
+  return (
+    <>
+      <span className="sr-only">（選択中）</span>
+      <CheckIcon className="ml-auto" />
+    </>
+  );
+}
+
 // 「プロダクトを追加」。`run` は、パレットを閉じてから呼ぶ関数。追加できない画面(デバイス)では、並べない。
 function AddProductItem({
   onAdd,
@@ -527,12 +537,14 @@ export function CommandPalette({
               {THEMES.map(({ value, label, icon: Icon, keywords }) => (
                 <CommandItem
                   key={value}
+                  // 省くと行の文が値になり、選択中の印まで検索に掛かる。
+                  value={label}
                   keywords={keywords}
                   onSelect={() => closeAndRun(() => setPreference(value))}
                 >
                   <Icon />
                   {label}
-                  {preference === value && <CheckIcon className="ml-auto" />}
+                  {preference === value && <ChosenMark />}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -541,6 +553,7 @@ export function CommandPalette({
               {ACCENT_IDS.map((id) => (
                 <CommandItem
                   key={id}
+                  value={ACCENT_LABELS[id]}
                   keywords={[id, "accent", "アクセント色"]}
                   onSelect={() => closeAndRun(() => setAccent(id))}
                 >
@@ -551,7 +564,7 @@ export function CommandPalette({
                     className="size-3.5 shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
                   />
                   {ACCENT_LABELS[id]}
-                  {accent === id && <CheckIcon className="ml-auto" />}
+                  {accent === id && <ChosenMark />}
                 </CommandItem>
               ))}
             </CommandGroup>

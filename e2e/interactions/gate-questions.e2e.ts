@@ -237,3 +237,38 @@ test("the choices do not move to the questions of a design that was written agai
     ...UNTOUCHED,
   ]);
 });
+
+test("a note about the requirements does not move to the design", async ({
+  page,
+}) => {
+  const from = showcasePath("/items/:requirements-gate/runs");
+  const to = showcasePath("/items/:design-gate/runs");
+  await openScreen(page, from, /./);
+  const dialog = page.getByRole("dialog");
+  const note = dialog.getByRole("textbox", { name: "直してほしい点" });
+  await page.getByRole("button", { name: "要件をやり直す" }).press("Enter");
+  await note.fill("受け入れ条件を1つ足してください。");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // 要件を承認して、設計ができたときの読み直し。設計の確認を待つ、別のタスクの応答で置き換える。
+  const [fromId = "", toId = ""] = [from, to].map((path) => path.split("/")[2]);
+  await page.route(
+    (url) => url.pathname.startsWith(`/api/work-items/${fromId}`),
+    async (route) => {
+      const response = await route.fetch({
+        url: route.request().url().replace(fromId, toId),
+      });
+      const body = (await response.text()).replaceAll(toId, fromId);
+      await route.fulfill({ response, body });
+    },
+  );
+  await page
+    .getByRole("button", { name: "設計をやり直す" })
+    .press("Enter", { timeout: RELOAD_MS });
+
+  await expect(
+    page.getByRole("dialog", { name: "設計をやり直す" }),
+  ).toBeVisible();
+  await expect(note).toHaveValue("");
+});
