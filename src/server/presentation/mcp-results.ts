@@ -1144,6 +1144,8 @@ export const inputContent = z.object({
   agentMessage: z.string().nullable(),
   agentMessageTruncated: z.boolean(),
   facts: stopFacts.nullable(),
+  // 事実が保存されているのに、読み戻せなかったか。真のとき、`facts` は null である。
+  factsUnreadable: z.boolean(),
   askedAt: z.string(),
   completable: z.boolean(),
 });

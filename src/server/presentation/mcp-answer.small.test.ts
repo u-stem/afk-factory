@@ -343,11 +343,20 @@ describe("get_waiting_result", () => {
         agentMessage: "Which one?",
         agentMessageTruncated: false,
         facts: null,
+        factsUnreadable: false,
         askedAt: "2026-12-04T09:00:00.000Z",
         completable: true,
         digest: expect.any(String),
       },
       issueChanges: null,
+    });
+  });
+
+  test("tells that the facts of the stop could not be read", async () => {
+    const { useCases } = waitingStop({ ...STOP, factsUnreadable: true });
+
+    expect(await waited(useCases)).toMatchObject({
+      input: { facts: null, factsUnreadable: true },
     });
   });
 

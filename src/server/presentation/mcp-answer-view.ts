@@ -78,6 +78,7 @@ function inputOf({
     agentMessage: inputRequest.agentMessage,
     agentMessageTruncated: inputRequest.agentMessageTruncated,
     facts: inputRequest.facts,
+    factsUnreadable: inputRequest.factsUnreadable,
     askedAt: inputRequest.askedAt.toISOString(),
     completable: inputRequest.completable,
   };
