@@ -37,6 +37,7 @@ const COLUMNS = {
   prePrReview: factorySettings.prePrReview,
   mergedAudit: factorySettings.mergedAudit,
   mcpDocumentApproval: factorySettings.mcpDocumentApproval,
+  mcpResultAnswers: factorySettings.mcpResultAnswers,
   autoUpdate: factorySettings.autoUpdate,
   autoUpdateIntervalHours: factorySettings.autoUpdateIntervalHours,
   timeLimitMinutes: factorySettings.timeLimitMinutes,

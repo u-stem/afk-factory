@@ -43,6 +43,7 @@ const ALL_CHANGED: FactorySettings = {
   prePrReview: true,
   mergedAudit: true,
   mcpDocumentApproval: false,
+  mcpResultAnswers: false,
   autoUpdate: true,
   autoUpdateIntervalHours: 12,
   timeLimitMinutes: 30,

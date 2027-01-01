@@ -1312,7 +1312,7 @@
     - 設計を書き直した実行の承認では、前の実行の要件の行に書く
   - まとめた門で止まらずに進んだ実行の要件と設計は、承認の列が NULL のままである
 - `approved_entry` は、承認と同じ更新で、1回だけ書く
-  - 値は、domain の `GATE_ENTRIES` の `screen`、`phone`、`mcp` である
+  - 値は、domain の `DECISION_ENTRIES` の `screen`、`phone`、`mcp` である
   - 一緒に承認する要件の行にも、設計の行と同じ値を書く
   - 読み戻した値が一覧になければ、null として読む
     - 承認が有効かは指紋で決まるので、承認は残る
@@ -1748,21 +1748,22 @@
 
 ### input_requests
 
-| 列                        | 型      | 意味                                                                        |
-| ------------------------- | ------- | --------------------------------------------------------------------------- |
-| `id`                      | text    | 主キー。NOT NULL。止まりの ID                                               |
-| `work_item_id`            | text    | 止まったタスク。NOT NULL。`work_items.id` への外部キー                      |
-| `run_id`                  | text    | 止まった実行。NOT NULL。`runs.id` への外部キー。一意                        |
-| `failure_kind`            | text    | 止まった実行の失敗の種類。NOT NULL                                          |
-| `facts`                   | text    | ファクトリーが確かめた事実の JSON 文字列。NOT NULL                          |
-| `agent_message`           | text    | エージェントの最後の文。長ければ前を省く。NULL なら残っていない             |
-| `agent_message_truncated` | integer | 最後の文の前を省いたか。NOT NULL。0 か 1                                    |
-| `brief`                   | text    | 最後の文の要点の JSON 文字列。NULL なら、まだないか、作れなかった           |
-| `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
-| `note`                    | text    | 人の補足。NULL なら渡していないか、補足なしで続けた                         |
-| `answered_at`             | integer | 人が「続ける」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答 |
-| `continuation_run_id`     | text    | 続きの実行。`runs.id` への外部キー。一意。NULL なら、まだ始めていない       |
-| `closed_at`               | integer | やり直して、続けないと決まった時刻。UTC のミリ秒。NULL なら決まっていない   |
+| 列                        | 型      | 意味                                                                      |
+| ------------------------- | ------- | ------------------------------------------------------------------------- |
+| `id`                      | text    | 主キー。NOT NULL。止まりの ID                                             |
+| `work_item_id`            | text    | 止まったタスク。NOT NULL。`work_items.id` への外部キー                    |
+| `run_id`                  | text    | 止まった実行。NOT NULL。`runs.id` への外部キー。一意                      |
+| `failure_kind`            | text    | 止まった実行の失敗の種類。NOT NULL                                        |
+| `facts`                   | text    | ファクトリーが確かめた事実の JSON 文字列。NOT NULL                        |
+| `agent_message`           | text    | エージェントの最後の文。長ければ前を省く。NULL なら残っていない           |
+| `agent_message_truncated` | integer | 最後の文の前を省いたか。NOT NULL。0 か 1                                  |
+| `brief`                   | text    | 最後の文の要点の JSON 文字列。NULL なら、まだないか、作れなかった         |
+| `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+| `note`                    | text    | 渡した補足。NULL なら渡していないか、補足なしで続けた                     |
+| `answered_at`             | integer | 「続ける」を送った時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答   |
+| `answered_entry`          | text    | 「続ける」を送った入口。NULL なら未回答か、列を足す前の行                 |
+| `continuation_run_id`     | text    | 続きの実行。`runs.id` への外部キー。一意。NULL なら、まだ始めていない     |
+| `closed_at`               | integer | やり直して、続けないと決まった時刻。UTC のミリ秒。NULL なら決まっていない |
 
 - 入力待ちの止まりを、1件1行で持つ
   - 実行が行き詰まって、作業のフォルダを残したまま、人の補足を待つときに足す
@@ -1784,13 +1785,18 @@
   - 書くのは保存先の `recordBrief` である
   - 読み戻すときに、形と長さを確かめる
     - 合わなければ、要点がないものとして読む
-- `answered_at` と `note` は、人が「続ける」を押したときに書く
+- `answered_at` と `answered_entry` と `note` は、「続ける」を送ったときに書く
+  - `answered_entry` の値は、domain の `DECISION_ENTRIES` である
+    - HTTP の API は `screen`、デバイスの入口は `phone`、MCP の入口は `mcp` にする
+    - 読み戻した値が一覧になければ、null として読む
   - 書くのは保存先の `answer` である
   - タスクが入力待ちで、止まりが開いていて、まだ答えていないときだけ書く
-  - 入力待ちのタスクを中止したときは、`answered_at` を NULL に戻す
+  - 入力待ちのタスクを中止したときは、`answered_at` と `answered_entry` を NULL に戻す
     - 「元に戻す」の後に、押さずに続きが始まらないようにするため
     - `note` は残す
       - 戻した後の欄に、初めの値として出すため
+    - ただし、`answered_entry` が `mcp` の `note` は、NULL にする
+      - 残すと、人がそのまま「続ける」を押したときに、エージェントの文が人の補足として届くため
     - 書くのは移り変わりの記録の `inputRequests`（`unanswer`）である
 - `continuation_run_id` は、続きの実行を始めるときに書く
   - 書くのは保存先の `startContinuation` である
@@ -2724,7 +2730,11 @@
 | `run_id`       | text    | 移り変わりに関わる実行。`runs.id` への外部キー。NULL なら実行に関わらない |
 | `reason`       | text    | 移した理由。NOT NULL                                                      |
 | `actor`        | text    | 移したのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL          |
+| `entry`        | text    | 人の判断を送った入口。NULL なら、入口を残さない行か、列を足す前の行       |
 
+- `entry` は、完了にする移り変わりの行だけが持つ
+  - 理由が `confirmed` と `no_change_needed` の行である
+  - 値は、`input_requests` の `answered_entry` と同じである
 - タスクの状態を移すたびに、状態と同じトランザクションで1行足す
   - 足す保存先の操作は、次の7つである
     - `setStatus`
@@ -3081,6 +3091,7 @@
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0              |
 | `merged_audit`                   | integer | マージした PR を、監査の調査のタスクとして足すか。NOT NULL。0 か 1。既定値 0               |
 | `mcp_document_approval`          | integer | 要件と設計の承認を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
+| `mcp_result_answers`             | integer | 結果の確認と回答を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
 | `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                             |
 | `auto_update_interval_hours`     | integer | 自動の更新の間に空ける時間。NOT NULL。0、1、3、6、12、24。0は空けない。既定値 3            |
 | `audit_item_product_id`          | text    | タスクの行き先のプロダクトの ID。NULL なら、作らない                                       |
@@ -3115,6 +3126,7 @@
   - `pre_pr_review`
   - `merged_audit`
   - `mcp_document_approval`
+  - `mcp_result_answers`
   - `auto_update`
   - `auto_update_interval_hours`
   - `commit_signature`

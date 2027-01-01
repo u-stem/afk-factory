@@ -6922,6 +6922,7 @@ describe("continuing a stop that a person answered", () => {
     askedAt: NOW,
     note: "Use the second option.",
     answeredAt: NOW,
+    answeredEntry: null,
     continuationRunId: null,
     closedAt: null,
   };
@@ -7997,6 +7998,7 @@ describe("running several runs at once", () => {
     askedAt: NOW,
     note: "Use the second option.",
     answeredAt: NOW,
+    answeredEntry: null,
     continuationRunId: null,
     closedAt: null,
   };

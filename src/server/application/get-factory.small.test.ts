@@ -739,6 +739,7 @@ describe("createGetFactory", () => {
           askedAt: NOW,
           note: null,
           answeredAt: null,
+          answeredEntry: null,
           continuationRunId: null,
           closedAt: null,
         },
@@ -898,6 +899,7 @@ describe("createGetFactory", () => {
       askedAt: NOW,
       note: null,
       answeredAt: NOW,
+      answeredEntry: null,
       continuationRunId: null,
       closedAt: null,
     });

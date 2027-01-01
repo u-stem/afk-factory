@@ -4,6 +4,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import {
   judgeContinue,
   validateInputNote,
@@ -29,7 +30,12 @@ type ContinueWorkItemResult =
 
 export type ContinueWorkItem = (
   id: string,
-  input: { readonly inputRequestId: string; readonly note: string },
+  input: {
+    readonly inputRequestId: string;
+    readonly note: string;
+    /** 「続ける」を送った入口。 */
+    readonly entry: DecisionEntry;
+  },
 ) => Promise<ContinueWorkItemResult>;
 
 const NOT_FOUND = { ok: false, reason: "not_found" } as const;
@@ -44,7 +50,7 @@ const WORKTREE_MISSING = { ok: false, reason: "worktree_missing" } as const;
  * タスクが入力待ちでないか、開いた止まりがないか、もう答えていれば `not_continuable` を返す。
  * 止まった実行の作業のフォルダがなければ `worktree_missing` を返す。続けても、同じ理由で失敗するため。
  * 作業のフォルダを確かめた後に、タスクと止まりを読み直してから書く(`approve-push.ts` と同じ形)。待つ間の中止、やり直し、ほかの「続ける」は、読み直した結果の理由で断る。
- * 書くのは、補足と答えた時刻だけである。タスクの状態は動かさない。続きの実行を始めるのは、着手の確かめ(`start-next-work-item.ts`)である。
+ * 書くのは、補足と、答えた時刻と入口だけである。タスクの状態は動かさない。続きの実行を始めるのは、着手の確かめ(`start-next-work-item.ts`)である。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * @param deps タスク、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、着手を確かめさせる関数。
@@ -85,7 +91,12 @@ export function createContinueWorkItem(deps: {
     const again = judged(id, input.inputRequestId);
     if (!again.ok) return again;
     if (
-      !deps.inputRequests.answer(again.open.id, note.value, deps.clock.now())
+      !deps.inputRequests.answer(
+        again.open.id,
+        note.value,
+        deps.clock.now(),
+        input.entry,
+      )
     ) {
       return NOT_CONTINUABLE;
     }

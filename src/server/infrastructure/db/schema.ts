@@ -761,7 +761,7 @@ export const runRequirements = sqliteTable("run_requirements", {
   approvedDigest: text("approved_digest"),
   // 人が承認と一緒に答えた、この要件の決まっていない点の JSON 文字列。点の文と答えの並び。承認と一緒に1回だけ書く。NULL なら、答えていない。
   approvedAnswers: text("approved_answers"),
-  // 承認した入口(domain の `GATE_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
+  // 承認した入口(domain の `DECISION_ENTRIES`)。承認と一緒に1回だけ書く。NULL なら、承認していないか、列を足す前の承認である。値は domain が決め、CHECK を付けない(同上)。
   approvedEntry: text("approved_entry"),
 });
 
@@ -782,7 +782,7 @@ export const requirementsRedos = sqliteTable("requirements_redos", {
     .references(() => runs.id),
   // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
-  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `DECISION_ENTRIES` で、CHECK を付けない(同上)。
   // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
   entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。
@@ -963,7 +963,7 @@ export const designRedos = sqliteTable("design_redos", {
     .references(() => runs.id),
   // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
-  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `DECISION_ENTRIES` で、CHECK を付けない(同上)。
   // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
   entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。
@@ -992,6 +992,8 @@ export const workItemStatusChanges = sqliteTable(
     runId: text("run_id").references(() => runs.id),
     reason: text("reason").notNull(),
     actor: text("actor").notNull(),
+    // 人の判断を送った入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。完了にする移り変わり(`confirmed` と `no_change_needed`)だけが持つ。ほかの行と、この列を持つ前の行は NULL。
+    entry: text("entry"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
@@ -1299,10 +1301,12 @@ export const inputRequests = sqliteTable(
     brief: text("brief"),
     // 止まった時刻。UTC のミリ秒。DB の既定値は付けない。
     askedAt: integer("asked_at", { mode: "timestamp_ms" }).notNull(),
-    // 人の補足。渡していないか、補足なしで続けたときは NULL。
+    // 渡した補足。渡していないか、補足なしで続けたときは NULL。
     note: text("note"),
-    // 人が「続ける」を押した時刻。UTC のミリ秒。押していなければ NULL。入力待ちの中止は、NULL に戻す。
+    // 「続ける」を送った時刻。UTC のミリ秒。送っていなければ NULL。入力待ちの中止は、NULL に戻す。
     answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
+    // 「続ける」を送った入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。`answered_at` と一緒に書き、一緒に NULL に戻す。この列を持つ前の行は NULL。
+    answeredEntry: text("answered_entry"),
     // 補足を受けて始めた続きの実行。始めるまでは NULL。
     continuationRunId: text("continuation_run_id").references(() => runs.id),
     // やり直して、続けないと決まった時刻。UTC のミリ秒。決まっていなければ NULL。
@@ -1944,6 +1948,10 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(false),
   // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   mcpDocumentApproval: integer("mcp_document_approval", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mcpResultAnswers: integer("mcp_result_answers", { mode: "boolean" })
     .notNull()
     .default(true),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。

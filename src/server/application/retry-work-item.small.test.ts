@@ -98,6 +98,8 @@ type Options = {
   /** タスクが、設計でサブタスクに分けた親か。 */
   split?: boolean;
   delegated?: boolean;
+  /** 結果の確認と回答を任せているか。省くと、任せていない。 */
+  readonly answering?: boolean;
 };
 
 // run-1 の片付けの予定。中止した実行のもので、時刻は中止した時刻である。
@@ -124,6 +126,7 @@ const STOP = {
   askedAt: NOW,
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 } as const;
@@ -141,6 +144,7 @@ function setUp(options: Options = {}) {
   const retried: string[] = [];
   const retry = createRetryWorkItem({
     documentApprovalDelegated: () => options.delegated ?? false,
+    resultAnswersDelegated: () => options.answering ?? false,
     workItems: {
       findById: (id) => {
         const status =
@@ -673,6 +677,15 @@ describe("createRetryWorkItem", () => {
 
     expect(await retry("item-1", "human")).toEqual({ ok: true });
   });
+
+  test.each(["reported", "awaiting_input"] as const)(
+    "retries a %s item for the MCP entry while the answers are delegated",
+    async (status) => {
+      const { retry } = setUp({ status, answering: true });
+
+      expect(await retry("item-1", "mcp")).toEqual({ ok: true });
+    },
+  );
 
   test("refuses a held proposal of the factory for the MCP entry", async () => {
     const { retry } = setUp({ status: "on_hold", source: "improvement" });

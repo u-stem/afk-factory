@@ -175,6 +175,7 @@ describe("redoGate", () => {
       from: "paused",
       to: "paused",
       reason: "design_redone",
+      entry: null,
       runId: "run-2",
     });
   });

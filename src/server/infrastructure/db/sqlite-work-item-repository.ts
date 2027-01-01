@@ -22,6 +22,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -112,7 +113,10 @@ import {
   recordAuditSightings,
   settleProposalsOfItems,
 } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
-import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import {
+  stringifyFacts,
+  UNANSWERED,
+} from "@/server/infrastructure/db/sqlite-input-request-repository";
 import {
   hasOpenRevision,
   insertMockupRevision,
@@ -399,7 +403,7 @@ export function recordStatusChange(
     tx.update(inputRequests)
       .set(
         change.inputRequests === "unanswer"
-          ? { answeredAt: null }
+          ? UNANSWERED
           : { closedAt: change.at },
       )
       .where(
@@ -458,6 +462,7 @@ export function recordStatusChange(
       fromStatus: from,
       toStatus: to,
       changedAt: change.at,
+      entry: change.entry,
       runId: change.runId,
       reason: change.reason,
       actor: change.actor,
@@ -1676,6 +1681,7 @@ export function createSqliteWorkItemRepository(
           to: workItemStatusChanges.toStatus,
           reason: workItemStatusChanges.reason,
           runId: workItemStatusChanges.runId,
+          entry: workItemStatusChanges.entry,
         })
         .from(workItemStatusChanges)
         .where(eq(workItemStatusChanges.workItemId, id))
@@ -1699,7 +1705,13 @@ export function createSqliteWorkItemRepository(
           `Invalid status change row of item ${id}: ${invalid.map((field) => `${field} invalid_value`).join(", ")}`,
         );
       }
-      return { from, to, reason, runId };
+      return {
+        from,
+        to,
+        reason,
+        runId,
+        entry: storedDecisionEntry(row.entry),
+      };
     },
 
     listStartCandidates() {

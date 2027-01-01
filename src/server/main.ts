@@ -2321,6 +2321,7 @@ const retryWorkItem = createRetryWorkItem({
   dirs,
   clock: systemClock,
   documentApprovalDelegated: () => settingsRepository.get().mcpDocumentApproval,
+  resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
   // やり直して着手待ちに戻ったタスクは、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
@@ -3187,7 +3188,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
   }),
-  // 人が選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらないタスクを、完了にする。MCP の入口には渡さない。
+  // 人か、任せたエージェントが選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらないタスクを、完了にする。MCP の入口には、結果の確認と回答を任せる間だけ渡す。
   confirmWorkItem: createConfirmWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -3232,14 +3233,14 @@ const apiUseCases: ApiUseCases = {
     onMayStart: startSoon,
     log: logLine,
   }),
-  // 人が、元の Issue の変化を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に文を見せるためにあるので、エージェントが消せると隠せてしまう。
+  // 人か、任せたエージェントが、元の Issue の変化を確認済みにするときだけ。MCP の入口には、結果の確認と回答を任せる間だけ渡す。知らせは、人に文を見せるためにあるので、任せていないエージェントが消せると隠せてしまう。
   acknowledgeIssueChanges: createAcknowledgeIssueChanges({
     workItems: repository,
     issues: issueIntakeStore,
     // 人が見ていない変化を残したとき、見張りの回をすぐ流して、数を直す。
     requestRound: issueIntakeSoon,
   }),
-  // 人が補足を渡したときだけ、入力待ちのタスクを続ける。MCP の入口には渡さない。
+  // 人か、任せたエージェントが補足を渡したときだけ、入力待ちのタスクを続ける。MCP の入口には、結果の確認と回答を任せる間だけ渡す。
   continueWorkItem: createContinueWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -3249,7 +3250,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onMayStart: startSoon,
   }),
-  // 人が選んだときだけ、手つかずで止まった入力待ちのタスクを、変更不要で完了にする。MCP の入口には渡さない。
+  // 人か、任せたエージェントが選んだときだけ、手つかずで止まった入力待ちのタスクを、変更不要で完了にする。MCP の入口には、結果の確認と回答を任せる間だけ渡す。
   completeNoChange: createCompleteNoChange({
     workItems: repository,
     runs: runRepository,
@@ -3297,6 +3298,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     control,
     clock: systemClock,
+    resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
   }),
   uncancelWorkItem: createUncancelWorkItem({
     workItems: repository,
@@ -3544,6 +3546,11 @@ const mcp = createMcp(
     approveGateDocument: apiUseCases.approveGateDocument,
     redoGateDocument: apiUseCases.redoGateDocument,
     redoMockup: apiUseCases.redoMockup,
+    resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
+    confirmWorkItem: apiUseCases.confirmWorkItem,
+    continueWorkItem: apiUseCases.continueWorkItem,
+    completeNoChange: apiUseCases.completeNoChange,
+    acknowledgeIssueChanges: apiUseCases.acknowledgeIssueChanges,
     // 確認を待っているか、一緒に承認する要件、問いの選びと送る答えは、画面と同じ判断にする。
     gateRules: {
       gateOf,
@@ -3558,6 +3565,8 @@ const mcp = createMcp(
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
+      inputRequests: inputRequestRepository,
+      closures: issueClosureStore,
     }),
   },
   {

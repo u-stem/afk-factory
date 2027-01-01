@@ -31,6 +31,7 @@ import {
 } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputBrief } from "@/server/domain/input-brief";
@@ -217,6 +218,7 @@ const OPEN_STOP: InputRequest = {
   askedAt: new Date("2026-12-02T00:00:00.000Z"),
   note: null,
   answeredAt: null,
+  answeredEntry: null,
   continuationRunId: null,
   closedAt: null,
 };
@@ -300,6 +302,8 @@ function setUp(
     leftover?: IssueLeftoverTarget;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
+    /** 状態の履歴の最後の1行の入口。省くと、残っていない。 */
+    lastEntry?: DecisionEntry;
     /** ID で引ける、ほかのタスク。原因のタスクを引くのに使う。 */
     others?: readonly WorkItem[];
     /** タスクを原因として結んだ、不具合のタスクへのリンク。省くと、ない。 */
@@ -359,6 +363,7 @@ function setUp(
         : {
             from: "awaiting_input",
             to: "done",
+            entry: intake.lastEntry ?? null,
             reason: intake.lastReason,
             runId: "run-1",
           },
@@ -646,6 +651,27 @@ describe("createGetWorkItem", () => {
     },
   );
 
+  test.each([
+    ["no_change_needed", "mcp", "no_change_needed_over_mcp"],
+    ["no_change_needed", "phone", "no_change_needed"],
+    ["confirmed", "mcp", "confirmed_over_mcp"],
+    ["confirmed", "screen", null],
+  ] as const)(
+    "gives the reason of an item that was done with %s from %s",
+    (lastReason, lastEntry, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason, lastEntry },
+      );
+
+      expect(getWorkItem("id-1")?.doneReason).toBe(expected);
+    },
+  );
+
   describe("the re-label that was kept while the review ran", () => {
     function kept(
       status: WorkItem["status"],
@@ -791,6 +817,19 @@ describe("createGetWorkItem", () => {
     },
   );
 
+  test("gives no reason of an audit that something else finished", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done", kind: "investigation", source: "audit" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { lastReason: "pr_merged" },
+    );
+
+    expect(getWorkItem("id-1")?.doneReason).toBeNull();
+  });
+
   test("gives the reason of an audit that the factory finished because it found no problem", () => {
     const getWorkItem = setUp(
       { ...ITEM, status: "done", kind: "investigation", source: "audit" },
@@ -888,6 +927,7 @@ describe("createGetWorkItem", () => {
       overrides: {
         source?: WorkItem["source"];
         lastReason?: StatusChangeReason;
+        lastEntry?: "mcp";
         closure?: IssueClosureRecord;
         status?: WorkItem["status"];
         withIssue?: boolean;
@@ -907,6 +947,9 @@ describe("createGetWorkItem", () => {
         {
           lastReason: overrides.lastReason ?? "no_change_needed",
           ...(withIssue ? { issue: ISSUE } : {}),
+          ...(overrides.lastEntry === undefined
+            ? {}
+            : { lastEntry: overrides.lastEntry }),
           ...(overrides.closure === undefined
             ? {}
             : { closure: overrides.closure }),
@@ -917,6 +960,10 @@ describe("createGetWorkItem", () => {
 
     test("says that the person chose to keep the Issue open when no plan was recorded", () => {
       expect(issueClose()).toBe("keep_open");
+    });
+
+    test("tells the same of an item that was completed over MCP", () => {
+      expect(issueClose({ lastEntry: "mcp" })).toBe("keep_open");
     });
 
     test.each([

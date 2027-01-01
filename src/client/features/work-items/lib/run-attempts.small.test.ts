@@ -258,7 +258,11 @@ describe("isAttemptExpandable", () => {
           prePrReviews: [],
           requirements: null,
           design: null,
-          continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+          continuesInputRequest: {
+            id: "stop-1",
+            note: "Keep the coupons",
+            entry: null,
+          },
         },
         "feature",
       ),
@@ -352,7 +356,7 @@ describe("isAttemptExpandable", () => {
           prePrReviews: [],
           requirements: null,
           design: null,
-          continuesInputRequest: { id: "stop-1", note: null },
+          continuesInputRequest: { id: "stop-1", note: null, entry: null },
         },
         "feature",
       ),
@@ -364,7 +368,11 @@ describe("continuationNoteOf", () => {
   test("gives the note the person passed on", () => {
     expect(
       continuationNoteOf({
-        continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+        continuesInputRequest: {
+          id: "stop-1",
+          note: "Keep the coupons",
+          entry: null,
+        },
       }),
     ).toBe("Keep the coupons");
   });
@@ -374,11 +382,11 @@ describe("continuationNoteOf", () => {
     ["a run without that field", {}],
     [
       "a continuation without a note",
-      { continuesInputRequest: { id: "s", note: null } },
+      { continuesInputRequest: { id: "s", note: null, entry: null } },
     ],
     [
       "a continuation with a blank note",
-      { continuesInputRequest: { id: "s", note: " \n" } },
+      { continuesInputRequest: { id: "s", note: " \n", entry: null } },
     ],
   ])("gives nothing for %s", (_case, run) => {
     expect(continuationNoteOf(run)).toBeUndefined();

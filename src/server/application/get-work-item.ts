@@ -157,8 +157,8 @@ export type WorkItemDetail = WorkItem & {
    * `completable` は、画面が「変更不要で完了にする」を出すか。人の答えを待っていて、止まったときに作業のフォルダが手つかずだったとき(`wasUntouchedAtStop`)だけ真になる。
    * 止まりの事実の写しから決める安い判定なので、完了にしてよいかの判定ではない。判定は、サーバーが git の今の状態で行う(`createCompleteNoChange`)。
    * `stopKind` は、止まりの種類(`stopKindOf`)。一覧の行と同じ決めで、答えた後は null。画面が、終えるための操作を先に出すかを決めるのに使う。
-   * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
-   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
+   * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、渡した補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
+   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
    */
   readonly inputRequest:
     | (InputRequest & {
@@ -209,7 +209,7 @@ export type WorkItemDetail = WorkItem & {
   readonly commentIntakeResumesAtMs: number | null;
   /**
    * 「完了にする」を受けられるときの、人が見た実行(最新の実行)の ID。受けられなければ null。
-   * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装のタスクが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
+   * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装のタスクが持つ。画面は、この ID を完了にする操作に添える。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
    */
   readonly confirmRunId: string | null;
   /**
@@ -339,6 +339,7 @@ export type WorkItemDetail = WorkItem & {
   /**
    * 完了のタスクが、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にしたタスクは `no_change_needed`(状態の履歴の最後の理由で決める)。
+   * 同じ操作か、結果の確認を、MCP の入口から行ったタスクは `no_change_needed_over_mcp` か `confirmed_over_mcp`。MCP のほかの入口で確認したタスクは null。
    * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューのタスクは `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
    * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたレビューのタスクは `review_clean`(同じく、履歴の最後の理由)。
    * 直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたレビューのタスクは `review_nits_fixed`(同じく、履歴の最後の理由)。
@@ -349,6 +350,8 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly doneReason:
     | "no_change_needed"
+    | "no_change_needed_over_mcp"
+    | "confirmed_over_mcp"
     | "pr_merged"
     | "pr_closed"
     | "review_clean"
@@ -495,6 +498,21 @@ function cancelReasonOf(
     : null;
 }
 
+// 人の判断で完了にしたタスクの、出す理由。MCP の入口からの判断は、言い分ける。出す理由がなければ undefined。
+function decidedDoneReasonOf(
+  last: ReturnType<WorkItemRepository["lastStatusChange"]>,
+): WorkItemDetail["doneReason"] | undefined {
+  const overMcp = last?.entry === "mcp";
+  switch (last?.reason) {
+    case "no_change_needed":
+      return overMcp ? "no_change_needed_over_mcp" : "no_change_needed";
+    case "confirmed":
+      return overMcp ? "confirmed_over_mcp" : null;
+    default:
+      return undefined;
+  }
+}
+
 // 完了のタスクの、人の選びかファクトリーが決めた理由。履歴の最後の1行で決める。
 // PR のマージで完了にした理由と、指摘がなくて完了にした理由は、PR から足したレビューのタスクだけが持つ。ファクトリーが作った PR のマージは、含めない。
 // 「問題なし」と、ファクトリー側の指摘を記録して完了にした理由は、追加元が `audit` のタスクだけが持つ。人が完了にした監査(`confirmed`)は、含めない。
@@ -503,8 +521,10 @@ function doneReasonOf(
   deps: { readonly repository: Pick<WorkItemRepository, "lastStatusChange"> },
 ): WorkItemDetail["doneReason"] {
   if (item.status !== "done") return null;
-  const reason = deps.repository.lastStatusChange(item.id)?.reason;
-  if (reason === "no_change_needed") return reason;
+  const last = deps.repository.lastStatusChange(item.id);
+  const decided = decidedDoneReasonOf(last);
+  if (decided !== undefined) return decided;
+  const reason = last?.reason;
   if (item.source === "audit") {
     return reason === "audit_clean" || reason === "audit_recorded"
       ? reason
@@ -970,7 +990,9 @@ function issueCloseOf(
   issue: WorkItemDetail["issue"],
   closures: Deps["closures"],
 ): WorkItemDetail["issueClose"] {
-  return doneReason === "no_change_needed" && issue !== null
+  return (doneReason === "no_change_needed" ||
+    doneReason === "no_change_needed_over_mcp") &&
+    issue !== null
     ? issueCloseStateOf(closures.findByWorkItem(item.id))
     : null;
 }

@@ -1,5 +1,5 @@
 /**
- * 設定の「MCP」のページの「要件と設計の承認」を、キーボードで切ると、保存されることを確かめる。
+ * 設定の「MCP」のページの「任せる操作」のスイッチを、キーボードで切ると、保存されることを確かめる。
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 決まりの SSOT は docs/ui/settings.md の「「MCP」のページ」にある。
@@ -12,13 +12,13 @@ import { openScreen } from "./screen";
 
 const test = pipelineTest({ showcase: true });
 
-async function savedApproval(url: string): Promise<boolean> {
+async function savedSettings(url: string) {
   const response = await expectStatus(
     apiOf(url).factory.$get(),
     200,
     "GET factory",
   );
-  return (await response.json()).settings.mcpDocumentApproval;
+  return (await response.json()).settings;
 }
 
 test("turning the delegation of approval off by the keyboard saves it", async ({
@@ -32,5 +32,23 @@ test("turning the delegation of approval off by the keyboard saves it", async ({
   await approval.press("Space");
 
   await expect(approval).not.toBeChecked();
-  await expect.poll(() => savedApproval(factory.url)).toBe(false);
+  await expect
+    .poll(async () => (await savedSettings(factory.url)).mcpDocumentApproval)
+    .toBe(false);
+});
+
+test("turning the delegation of answers off by the keyboard saves it", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/mcp`, "設定");
+  const answers = page.getByRole("switch", { name: "結果の確認と回答" });
+  await expect(answers).toBeChecked();
+
+  await answers.press("Space");
+
+  await expect(answers).not.toBeChecked();
+  await expect
+    .poll(async () => (await savedSettings(factory.url)).mcpResultAnswers)
+    .toBe(false);
 });

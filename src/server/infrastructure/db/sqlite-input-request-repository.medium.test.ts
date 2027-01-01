@@ -193,6 +193,7 @@ describe("createSqliteInputRequestRepository", () => {
         askedAt: ASKED_AT,
         note: null,
         answeredAt: null,
+        answeredEntry: null,
         continuationRunId: null,
         closedAt: null,
       });
@@ -382,7 +383,7 @@ describe("createSqliteInputRequestRepository", () => {
 
     test("leaves out a stop that was answered", () => {
       const repository = setUp();
-      repository.answer("input-late", null, ANSWERED_AT);
+      repository.answer("input-late", null, ANSWERED_AT, "screen");
 
       expect([
         repository.listUnanswered().map((request) => request.id),
@@ -519,8 +520,8 @@ describe("createSqliteInputRequestRepository", () => {
     });
   });
 
-  describe("countContinuedOn", () => {
-    test("counts the stops whose continuation runs use the worktree of the run", () => {
+  describe("continuedEntriesOn", () => {
+    test("returns one entry for each stop whose continuation run uses the worktree of the run", () => {
       insert("input-1", { continuationRunId: "run-2-of-item-a" });
       insert("input-2", {
         runId: "run-2-of-item-a",
@@ -531,7 +532,23 @@ describe("createSqliteInputRequestRepository", () => {
       runs.update("run-3-of-item-a", { continuesRunId: "run-1-of-item-a" });
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-a")).toBe(2);
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    test("returns the entry that sent each stop on", () => {
+      insert("input-1", {
+        continuationRunId: "run-2-of-item-a",
+        answeredEntry: "mcp",
+      });
+      createSqliteRunRepository(db).update("run-2-of-item-a", {
+        continuesRunId: "run-1-of-item-a",
+      });
+      const repository = createSqliteInputRequestRepository(db);
+
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual(["mcp"]);
     });
 
     test("does not count the stops of another worktree", () => {
@@ -541,14 +558,14 @@ describe("createSqliteInputRequestRepository", () => {
       });
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-b")).toBe(0);
+      expect(repository.continuedEntriesOn("run-1-of-item-b")).toEqual([]);
     });
 
     test("does not count a stop that no continuation run started", () => {
       insert("input-1");
       const repository = createSqliteInputRequestRepository(db);
 
-      expect(repository.countContinuedOn("run-1-of-item-a")).toBe(0);
+      expect(repository.continuedEntriesOn("run-1-of-item-a")).toEqual([]);
     });
   });
 
@@ -587,7 +604,9 @@ describe("createSqliteInputRequestRepository", () => {
       const repository = createSqliteInputRequestRepository(db);
       repository.close("input-2", DELETED_AT);
 
-      expect(repository.answer("input-2", "late", ANSWERED_AT)).toBe(false);
+      expect(repository.answer("input-2", "late", ANSWERED_AT, "screen")).toBe(
+        false,
+      );
     });
 
     test("writes nothing for a stop that is closed already", () => {
@@ -629,6 +648,16 @@ describe("createSqliteInputRequestRepository", () => {
       expect(repository.findOpen("item-a")?.answeredAt).toBeNull();
     });
 
+    test("forgets who answered when the item was canceled while it was closed", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "canceled");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")?.answeredEntry).toBeNull();
+    });
+
     test("keeps the note of the stop that it opened for a canceled item", () => {
       const repository = waiting();
       repository.close("input-1", DELETED_AT);
@@ -637,6 +666,22 @@ describe("createSqliteInputRequestRepository", () => {
       repository.reopen("input-1");
 
       expect(repository.findOpen("item-a")?.note).toBe("Use the second.");
+    });
+
+    test("drops a note that came over MCP when the item was canceled while it was closed", () => {
+      insert("input-1", {
+        answeredAt: ANSWERED_AT,
+        answeredEntry: "mcp",
+        note: "Use the second.",
+      });
+      setStatus("item-a", "awaiting_input");
+      const repository = createSqliteInputRequestRepository(db);
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "canceled");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")?.note).toBeNull();
     });
 
     test("does not open the stop when the item left both waiting and canceled", () => {
@@ -674,7 +719,7 @@ describe("createSqliteInputRequestRepository", () => {
     test("writes the note and the time", () => {
       const repository = waiting();
 
-      repository.answer("input-1", "Use the second.", ANSWERED_AT);
+      repository.answer("input-1", "Use the second.", ANSWERED_AT, "screen");
 
       expect([
         repository.findOpen("item-a")?.note,
@@ -685,13 +730,23 @@ describe("createSqliteInputRequestRepository", () => {
     test("tells that it wrote", () => {
       const repository = waiting();
 
-      expect(repository.answer("input-1", null, ANSWERED_AT)).toBe(true);
+      expect(repository.answer("input-1", null, ANSWERED_AT, "screen")).toBe(
+        true,
+      );
+    });
+
+    test("writes the entry that answered", () => {
+      const repository = waiting();
+
+      repository.answer("input-1", null, ANSWERED_AT, "mcp");
+
+      expect(repository.findOpen("item-a")?.answeredEntry).toBe("mcp");
     });
 
     test("writes no note when the person gave none", () => {
       const repository = waiting();
 
-      repository.answer("input-1", null, ANSWERED_AT);
+      repository.answer("input-1", null, ANSWERED_AT, "screen");
 
       expect(repository.findOpen("item-a")?.note).toBeNull();
     });
@@ -701,17 +756,17 @@ describe("createSqliteInputRequestRepository", () => {
       setStatus("item-a", "running");
 
       expect([
-        repository.answer("input-1", "x", ANSWERED_AT),
+        repository.answer("input-1", "x", ANSWERED_AT, "screen"),
         repository.findOpen("item-a")?.answeredAt,
       ]).toEqual([false, null]);
     });
 
     test("writes nothing for a stop that was already answered", () => {
       const repository = waiting();
-      repository.answer("input-1", "first", ANSWERED_AT);
+      repository.answer("input-1", "first", ANSWERED_AT, "screen");
 
       expect([
-        repository.answer("input-1", "second", new Date(5000)),
+        repository.answer("input-1", "second", new Date(5000), "screen"),
         repository.findOpen("item-a")?.note,
       ]).toEqual([false, "first"]);
     });
@@ -720,7 +775,9 @@ describe("createSqliteInputRequestRepository", () => {
       const repository = waiting();
       db.update(inputRequests).set({ closedAt: ANSWERED_AT }).run();
 
-      expect(repository.answer("input-1", "x", ANSWERED_AT)).toBe(false);
+      expect(repository.answer("input-1", "x", ANSWERED_AT, "screen")).toBe(
+        false,
+      );
     });
 
     test("writes nothing for a stop that a continuation run started", () => {
@@ -729,13 +786,17 @@ describe("createSqliteInputRequestRepository", () => {
         .set({ continuationRunId: "run-2-of-item-a" })
         .run();
 
-      expect(repository.answer("input-1", "x", ANSWERED_AT)).toBe(false);
+      expect(repository.answer("input-1", "x", ANSWERED_AT, "screen")).toBe(
+        false,
+      );
     });
 
     test("writes nothing for a stop that does not exist", () => {
       const repository = waiting();
 
-      expect(repository.answer("missing", "x", ANSWERED_AT)).toBe(false);
+      expect(repository.answer("missing", "x", ANSWERED_AT, "screen")).toBe(
+        false,
+      );
     });
   });
 

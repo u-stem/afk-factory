@@ -77,6 +77,7 @@ function stopWith(
     askedAt: "2026-12-04T01:00:00.000Z",
     note: null,
     answeredAt: null,
+    answeredEntry: null,
     completable: false,
     stopKind: null,
   };
@@ -381,6 +382,7 @@ describe("bandSaysFixLimit", () => {
           askedAt: "2026-12-04T01:00:00.000Z",
           note: null,
           answeredAt: null,
+          answeredEntry: null,
           completable: false,
           stopKind: null,
         },

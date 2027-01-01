@@ -303,6 +303,32 @@ describe("get_waiting_document", () => {
     expect(result?.questions).toMatchObject([{ when: null }]);
   });
 
+  const UNSEEN = "Re\u200btry\u{e0041}";
+
+  test("leaves unseen text out of the document that it returns", async () => {
+    const result = await resultOf(
+      waitingAt(designGateRun({ design: { ...GATE_DESIGN, summary: UNSEEN } })),
+      "get_waiting_document",
+    );
+
+    expect(result).toMatchObject({ design: { summary: "Retry" } });
+  });
+
+  test("leaves unseen text out of the questions", async () => {
+    const design = designWith([
+      gateQuestion({ text: UNSEEN, options: [UNSEEN, "Never"] }),
+    ]);
+
+    const result = await resultOf(
+      waitingAt(designGateRun({ design })),
+      "get_waiting_document",
+    );
+
+    expect(result).toMatchObject({
+      questions: [{ text: "Retry", options: ["Retry", "Never"] }],
+    });
+  });
+
   test("tells whether a mockup was drawn", async () => {
     const result = await resultOf(
       waitingAt(designGateRun({ design: drawnDesign })),
@@ -387,6 +413,24 @@ describe("get_design_mockup", () => {
       assumptions: ["The button sits left"],
       html: HTML,
     });
+  });
+
+  test("leaves unseen text out of the decisions but not out of the HTML", async () => {
+    const html = "<p>mock\u200bup</p>";
+    const design = {
+      ...drawnDesign,
+      mockup: { ...drawnDesign.mockup, assumptions: ["Le\u200bft"] },
+    };
+
+    const result = await resultOf(
+      gateUseCases({
+        listRuns: () => [designGateRun({ design })],
+        readDesignMockup: () => ({ html }),
+      }),
+      "get_design_mockup",
+    );
+
+    expect(result).toMatchObject({ assumptions: ["Left"], html });
   });
 
   test.each([

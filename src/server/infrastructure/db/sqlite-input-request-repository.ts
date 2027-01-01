@@ -8,10 +8,12 @@ import {
   inArray,
   isNotNull,
   isNull,
+  sql,
 } from "drizzle-orm";
 import { z } from "zod";
 
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -97,7 +99,13 @@ type InputRequestRow = typeof inputRequests.$inferSelect;
 // 失敗の種類は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toInputRequest(row: InputRequestRow): InputRequest {
-  const { failureKind, facts: storedFacts, brief, ...rest } = row;
+  const {
+    failureKind,
+    facts: storedFacts,
+    brief,
+    answeredEntry,
+    ...rest
+  } = row;
   if (!isFailureKind(failureKind)) {
     throw new Error(
       `Invalid input request row ${row.id}: failureKind invalid_value`,
@@ -110,6 +118,7 @@ function toInputRequest(row: InputRequestRow): InputRequest {
     facts: facts ?? null,
     factsUnreadable: facts === undefined,
     brief: parseStoredBrief(brief),
+    answeredEntry: storedDecisionEntry(answeredEntry),
   };
 }
 
@@ -130,6 +139,18 @@ const WAITING = and(
 function countOf(rows: readonly { readonly n: number }[]): number {
   return rows.reduce((total, row) => total + row.n, 0);
 }
+
+/**
+ * 答えを外すときに書く値。MCP の入口から渡した補足は、一緒に消す。
+ *
+ * 補足を残すのは、戻した後の欄に、初めの値として出すためである。
+ * エージェントの補足が残ると、人がそのまま「続ける」を押したときに、人の補足として届くので、残すのは、画面とデバイスと CLI の補足だけにする。
+ */
+export const UNANSWERED = {
+  answeredAt: null,
+  answeredEntry: null,
+  note: sql`CASE WHEN ${eq(inputRequests.answeredEntry, "mcp")} THEN NULL ELSE ${inputRequests.note} END`,
+};
 
 /**
  * SQLite に保存する `InputRequestRepository` を作る。
@@ -221,15 +242,14 @@ export function createSqliteInputRequestRepository(
       );
     },
 
-    countContinuedOn(ownerRunId) {
-      return countOf(
-        db
-          .select({ n: count() })
-          .from(inputRequests)
-          .innerJoin(runs, eq(runs.id, inputRequests.continuationRunId))
-          .where(eq(runs.continuesRunId, ownerRunId))
-          .all(),
-      );
+    continuedEntriesOn(ownerRunId) {
+      return db
+        .select({ entry: inputRequests.answeredEntry })
+        .from(inputRequests)
+        .innerJoin(runs, eq(runs.id, inputRequests.continuationRunId))
+        .where(eq(runs.continuesRunId, ownerRunId))
+        .all()
+        .map(({ entry }) => storedDecisionEntry(entry));
     },
 
     recordBrief(id, brief) {
@@ -273,9 +293,9 @@ export function createSqliteInputRequestRepository(
             .where(closedOf("awaiting_input"))
             .run();
           // 閉じている間に中止されていれば、答えを外す。中止は、止まりが閉じていて、答えを外せなかったため。
-          // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。補足は残す。
+          // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。人の補足は残す(`UNANSWERED`)。
           tx.update(inputRequests)
-            .set({ closedAt: null, answeredAt: null })
+            .set({ closedAt: null, ...UNANSWERED })
             .where(closedOf("canceled"))
             .run();
         },
@@ -283,11 +303,11 @@ export function createSqliteInputRequestRepository(
       );
     },
 
-    answer(id, note, at) {
+    answer(id, note, at, entry) {
       // 確かめと書き込みを1つの文で行うので、間に別の書き込みは入らない。
       const written = db
         .update(inputRequests)
-        .set({ note, answeredAt: at })
+        .set({ note, answeredAt: at, answeredEntry: entry })
         .where(
           and(
             eq(inputRequests.id, id),

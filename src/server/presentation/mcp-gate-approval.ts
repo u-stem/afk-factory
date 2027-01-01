@@ -22,6 +22,7 @@ import {
 } from "@/server/presentation/mcp-gate-view";
 import type { ApprovedDocuments } from "@/server/presentation/mcp-results";
 import { idInput } from "@/server/presentation/mcp-tool-parts";
+import { visibleText } from "@/server/presentation/mcp-unseen-text";
 import { GATE_ANSWER_MAX_LENGTH } from "@/server/presentation/request-limits";
 import type { InvalidType } from "@/server/presentation/responses/errors";
 import { documentDigest, textWithin } from "@/server/presentation/schemas/runs";
@@ -193,7 +194,10 @@ function choiceOf(
   if (answer === undefined) return rules.startingChoice(question);
   if ("option" in answer) return { choice: answer.option - 1, own: "" };
   const text = answer.text.trim();
-  const same = question.options.findIndex((option) => option.trim() === text);
+  // 選択肢は、見える分だけを返しているので、見える分どうしで照らす。見えない文字を持つ選択肢が、自分の文の扱いになって、断りを抜けないため。
+  const same = question.options.findIndex(
+    (option) => visibleText(option).trim() === visibleText(text).trim(),
+  );
   return same === -1 ? { choice: "own", own: text } : { choice: same, own: "" };
 }
 

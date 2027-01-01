@@ -2664,6 +2664,7 @@ describe("status changes", () => {
         fromStatus: "todo",
         toStatus: "running",
         changedAt: CHANGED_AT,
+        entry: null,
         runId: null,
         reason: "start",
         actor: "factory",
@@ -3893,7 +3894,7 @@ describe("the stops that wait for input", () => {
   // 人が答えて、続きの実行を始められるタスク。
   function answered() {
     const world = parked();
-    world.inputs.answer("input-1", "Use the second.", CHANGED_AT);
+    world.inputs.answer("input-1", "Use the second.", CHANGED_AT, "screen");
     return world;
   }
 
@@ -4149,6 +4150,29 @@ describe("the stops that wait for input", () => {
       ]).toEqual([null, "Use the second."]);
     });
 
+    test("drops a note that came over MCP with unanswer", () => {
+      const { repository, inputs } = parked();
+      inputs.answer("input-1", "Use the second.", CHANGED_AT, "mcp");
+
+      repository.finish("item-a", "awaiting_input", "canceled", {
+        ...change(),
+        inputRequests: "unanswer",
+      });
+
+      expect(inputs.findOpen("item-a")?.note).toBeNull();
+    });
+
+    test("forgets who answered with unanswer", () => {
+      const { repository, inputs } = answered();
+
+      repository.finish("item-a", "awaiting_input", "canceled", {
+        ...change(),
+        inputRequests: "unanswer",
+      });
+
+      expect(inputs.findOpen("item-a")?.answeredEntry).toBeNull();
+    });
+
     test("closes the stop with close", () => {
       const { repository, inputs } = parked();
 
@@ -4219,8 +4243,21 @@ describe("the stops that wait for input", () => {
         from: "running",
         to: "awaiting_input",
         reason: "checks_failed",
+        entry: null,
         runId: "run-1",
       });
+    });
+
+    test("returns the entry of the decision that moved the item", () => {
+      const { repository } = parked();
+
+      repository.finish("item-a", "awaiting_input", "done", {
+        ...change(),
+        reason: "no_change_needed",
+        entry: "mcp",
+      });
+
+      expect(repository.lastStatusChange("item-a")?.entry).toBe("mcp");
     });
 
     test("returns nothing for an item without a history", () => {

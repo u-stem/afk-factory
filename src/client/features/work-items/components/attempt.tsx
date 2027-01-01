@@ -67,7 +67,7 @@ import {
   type GateDocument,
   redoNoteLabel,
 } from "@/shared/gate-document-text";
-import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
+import { inputNoteLabel } from "@/shared/input-request-text";
 import { resolvesConflictLines } from "@/shared/pull-request-conflict-text";
 import { runHandoffLine } from "@/shared/review-handoff-text";
 import {
@@ -128,7 +128,7 @@ function AttemptInput({ run }: { run: Run }) {
       {continuationNote !== undefined && (
         <div className="pt-3">
           <HumanNote
-            heading={INPUT_REQUEST_TEXTS.noteHeading}
+            heading={inputNoteLabel(run.continuesInputRequest?.entry)}
             note={continuationNote}
           />
         </div>

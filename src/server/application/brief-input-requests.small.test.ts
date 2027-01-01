@@ -50,6 +50,7 @@ const stopOf = (id: string, changed: Partial<InputRequest> = {}) =>
     askedAt: AT,
     note: null,
     answeredAt: null,
+    answeredEntry: null,
     continuationRunId: null,
     closedAt: null,
     ...changed,

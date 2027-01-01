@@ -132,6 +132,7 @@ function setUp(initial: Options = {}) {
           : {
               from: options.lastFrom,
               to: "canceled",
+              entry: null,
               reason: options.lastReason ?? "cancel",
               runId: options.runId ?? "run-1",
             },

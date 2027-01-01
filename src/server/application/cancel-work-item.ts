@@ -22,8 +22,9 @@ type CancelWorkItemResult =
 /**
  * 中止を求めた入口。
  *
- * MCP の入口は、入力待ちのタスクを中止できない。人が読んでいない止まりを、呼んだ Claude が片付け、
+ * 結果の確認と回答を任せていない間は、MCP の入口は、入力待ちのタスクを中止できない。人が読んでいない止まりを、呼んだ Claude が片付け、
  * 入力待ちの数で着手を控える上限(PR の確認待ちの上限)を、人が読まないまま空けられないようにするため。
+ * 任せる間は、止まりを読んでやめると決めることも、任せた判断に含まれるので、中止できる。
  */
 type CancelEntry = "human" | "mcp";
 
@@ -43,6 +44,17 @@ function isCancelable(status: WorkItemStatus, result: RunResult): boolean {
     (status === "awaiting_input" && result === "failed") ||
     (status === "failed" && result === "failed") ||
     (status === "awaiting_children" && result === "succeeded")
+  );
+}
+
+// MCP の入口が、中止できないタスクか。理由は `CancelEntry` にある。
+function isKeptFromMcp(
+  entry: CancelEntry,
+  status: WorkItemStatus,
+  resultAnswersDelegated: () => boolean,
+): boolean {
+  return (
+    entry === "mcp" && status === "awaiting_input" && !resultAnswersDelegated()
   );
 }
 
@@ -133,13 +145,13 @@ function revisionCancelChange(run: Run, now: Date): StatusChange {
  * 失敗のタスクは、タスクだけを中止にする。終わっていないタスクの一覧から外すため。
  * サブタスクの完了待ちのタスクも、タスクだけを中止にする。サブタスクは、そのまま残る。
  * 片付けの予定は、作業のフォルダを持つ実行の ID で書く。続きの実行なら、連なりの最初の実行の ID になる。
- * MCP の入口は、入力待ちのタスクを中止できず、`not_cancelable` を返す。
+ * 結果の確認と回答を任せていない間(`resultAnswersDelegated`)は、MCP の入口は、入力待ちのタスクを中止できず、`not_cancelable` を返す。
  * 修正の実行(確認待ちの PR を直している実行)を中止すると、実行を中止にし、タスクは確認待ちへ戻す。開いた PR と worktree は残し、片付けの予定は足さない。
  * push と PR の作成の途中と、失敗を書いている途中(止められない区間)は、中止にしない。
  * 止められるかを確かめてから止めるまで、await を挟まない。流れが間に失敗を書き始めないようにするため。
  *
- * @param deps タスクと実行の保存先、実行の流れの止め方、時刻の ports。
- * @returns 中止にしたら成功を、タスクがないか消してあれば `not_found` を、中止できない状態か、MCP の入口で入力待ちなら `not_cancelable` を返す関数。
+ * @param deps タスクと実行の保存先、実行の流れの止め方、時刻の ports、確認と回答を任せるかを読む関数。
+ * @returns 中止にしたら成功を、タスクがないか消してあれば `not_found` を、中止できない状態か、任せていない MCP の入口で入力待ちなら `not_cancelable` を返す関数。
  */
 export function createCancelWorkItem(deps: {
   readonly workItems: Pick<
@@ -149,6 +161,8 @@ export function createCancelWorkItem(deps: {
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly control: Pick<RunControl, "canStop" | "stop">;
   readonly clock: Clock;
+  /** 結果の確認と回答を、MCP の入口に任せているか。入力待ちのタスクを、その入口が中止できるかを決める。 */
+  readonly resultAnswersDelegated: () => boolean;
 }): CancelWorkItem {
   return (id, entry) => {
     const item = deps.workItems.findById(id);
@@ -157,7 +171,7 @@ export function createCancelWorkItem(deps: {
     if (
       run === undefined ||
       !isCancelable(item.status, run.result) ||
-      (entry === "mcp" && item.status === "awaiting_input") ||
+      isKeptFromMcp(entry, item.status, deps.resultAnswersDelegated) ||
       !deps.control.canStop(run.id)
     ) {
       return { ok: false, reason: "not_cancelable" };

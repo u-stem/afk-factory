@@ -6474,6 +6474,7 @@ describe("GET /api/factory", () => {
           autoRun: true,
           keepAwake: true,
           mcpDocumentApproval: true,
+          mcpResultAnswers: true,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,
@@ -9128,7 +9129,7 @@ describe("POST /api/work-items/:id/confirm", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { runId: RUN_ID }]]);
+    expect(calls).toEqual([[ID, { runId: RUN_ID, entry: "screen" }]]);
   });
 
   test.each([
@@ -9414,7 +9415,14 @@ describe("POST /api/work-items/:id/continue", () => {
     await statusOf(useCases, PATH, post(BODY));
 
     expect(calls).toEqual([
-      [ID, { inputRequestId: REQUEST_ID, note: "Use the second option." }],
+      [
+        ID,
+        {
+          inputRequestId: REQUEST_ID,
+          note: "Use the second option.",
+          entry: "screen",
+        },
+      ],
     ]);
   });
 
@@ -10427,7 +10435,7 @@ describe("POST /api/work-items/:id/complete-no-change", () => {
     await statusOf(useCases, PATH, post(BODY));
 
     expect(calls).toEqual([
-      [ID, { inputRequestId: REQUEST_ID, closeIssue: false }],
+      [ID, { inputRequestId: REQUEST_ID, closeIssue: false, entry: "screen" }],
     ]);
   });
 
@@ -10446,7 +10454,9 @@ describe("POST /api/work-items/:id/complete-no-change", () => {
       post(JSON.stringify({ inputRequestId: REQUEST_ID, closeIssue: true })),
     );
 
-    expect(calls).toEqual([{ inputRequestId: REQUEST_ID, closeIssue: true }]);
+    expect(calls).toEqual([
+      { inputRequestId: REQUEST_ID, closeIssue: true, entry: "screen" },
+    ]);
   });
 
   test("returns 404 for an unknown item", async () => {

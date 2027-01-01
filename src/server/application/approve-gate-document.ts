@@ -14,6 +14,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import {
   type GivenAnswer,
   givenAnswersOf,
@@ -24,7 +25,6 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -44,7 +44,7 @@ export type ApproveGateDocument = (
   input: {
     readonly digest: string;
     /** 承認した入口。承認と一緒に、文書の行に残す。 */
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
     readonly requirementsDigest?: string | undefined;
     /** 設計の門で、要点の問いに人が選んだ答え。省くと、答えがない。 */
@@ -71,7 +71,7 @@ type RequirementsToApprove = Pick<
 // 答えは、設計の行にすべてを、要件の行にその要件の点の分を書く。どちらの文書だけを読む所にも、答えが届くようにするため。
 function approvalOf<D extends GateDocument>(
   document: D,
-  { digest, entry }: { readonly digest: string; readonly entry: GateEntry },
+  { digest, entry }: { readonly digest: string; readonly entry: DecisionEntry },
   requirements: RequirementsToApprove | undefined,
   answers: readonly GivenAnswer[],
 ): ApprovalChange & { readonly document: D } {
@@ -101,7 +101,7 @@ const CHILD_SOURCE = {
   screen: "ui",
   phone: "phone",
   mcp: "mcp",
-} as const satisfies Record<GateEntry, WorkItemSource>;
+} as const satisfies Record<DecisionEntry, WorkItemSource>;
 
 // 分けたサブタスクのパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =

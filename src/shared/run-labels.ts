@@ -898,6 +898,17 @@ export type PostMergeProblemField = {
  */
 export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました。";
 
+/** MCP から「変更不要で完了にする」を呼んで完了にしたタスクの、理由の文。置き場所は `NO_CHANGE_DONE_TEXT` と同じである。 */
+export const NO_CHANGE_OVER_MCP_DONE_TEXT =
+  "MCP から変更不要で完了にしました。";
+
+/**
+ * MCP から結果を確認して完了にしたタスクの、理由の文。画面から確認したタスクには、理由の文を出さない。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const CONFIRMED_OVER_MCP_DONE_TEXT =
+  "MCP から結果を確認して完了にしました。";
+
 /**
  * レビューの対象の PR がマージされて、ファクトリーが完了にしたタスクの、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
@@ -961,6 +972,7 @@ const ISSUE_CLOSE_TEXTS = {
 /**
  * 完了のタスクの、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
  * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
+ * `no_change_needed_over_mcp` と `confirmed_over_mcp` は、変更不要の完了と、結果の確認を、MCP の入口から行ったこと。
  * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
  * `review_clean` は、レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたこと。
  * `review_nits_fixed` は、直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたこと。
@@ -972,6 +984,8 @@ const ISSUE_CLOSE_TEXTS = {
 export type DoneReasonField = {
   readonly doneReason?:
     | "no_change_needed"
+    | "no_change_needed_over_mcp"
+    | "confirmed_over_mcp"
     | "pr_merged"
     | "pr_closed"
     | "review_clean"
@@ -986,9 +1000,20 @@ export type DoneReasonField = {
 /** 変更不要で完了にしたタスクの、元の Issue の扱い。人が閉じないと選んだ、閉じる予定、閉じた、閉じられなかった。 */
 type IssueClose = "keep_open" | "pending" | "closed" | "failed";
 
+// 理由の文に、元の Issue の扱いを言う2文目を添える。元が Issue でなければ、添えない。
+function withIssueClose(
+  text: string,
+  issueClose: IssueClose | null | undefined,
+): string {
+  return issueClose === null || issueClose === undefined
+    ? text
+    : `${text}${ISSUE_CLOSE_TEXTS[issueClose]}`;
+}
+
 /**
  * 完了にしたタスクの、理由の文を決める。詳細の知らせの帯と、`afktory show` の「状態」の下に出す。
  *
+ * MCP の入口から変更不要で完了にしたか、結果を確認して完了にしたタスクは、MCP からであることを言う。
  * レビューの対象の PR が終わって完了にしたタスクは、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
  * レビューが何も見つけず、ファクトリーが完了にしたタスクは、指摘がなかったことを言う(`REVIEW_CLEAN_DONE_TEXT`)。
  * 直しが軽かったので再レビューを省いて、ファクトリーが完了にしたタスクは、そのことを言う(`REVIEW_NITS_FIXED_DONE_TEXT`)。
@@ -1019,9 +1044,11 @@ export function doneReasonText(
     case "audit_recorded":
       return AUDIT_RECORDED_DONE_TEXT;
     case "no_change_needed":
-      return item.issueClose === null || item.issueClose === undefined
-        ? NO_CHANGE_DONE_TEXT
-        : `${NO_CHANGE_DONE_TEXT}${ISSUE_CLOSE_TEXTS[item.issueClose]}`;
+      return withIssueClose(NO_CHANGE_DONE_TEXT, item.issueClose);
+    case "no_change_needed_over_mcp":
+      return withIssueClose(NO_CHANGE_OVER_MCP_DONE_TEXT, item.issueClose);
+    case "confirmed_over_mcp":
+      return CONFIRMED_OVER_MCP_DONE_TEXT;
     case null:
     case undefined:
       return undefined;

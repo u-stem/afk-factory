@@ -251,7 +251,7 @@ export type RunWorkItemDeps = {
   /** 続きの実行が、受けた止まりを読む。PR の記録が、人の入力の回数を数える。 */
   readonly inputRequests: Pick<
     InputRequestRepository,
-    "findByContinuationRunId" | "countContinuedOn"
+    "findByContinuationRunId" | "continuedEntriesOn"
   >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   /** 修正の実行が、人の中身と並んだ指摘を、直さず見送らせるかを決めるのに、ラベルの確かめの結果を読む。 */

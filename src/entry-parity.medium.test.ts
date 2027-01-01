@@ -53,18 +53,12 @@ const REASONS = {
     "Closing a pull request is an outward action on the GitHub account of the user. An agent must not do it, so only a human can choose it, on the screen or at the terminal.",
   human_request:
     "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
-  human_input:
-    "Giving the answer to go on to a stop that waits for input is the user's own judgement. An agent that could give it would answer its own stops, clear the cap of the review backlog by itself, and count itself as a human in the headline numbers.",
-  human_completion:
-    "Completing a stop that waits for input, without a change, is the user's own judgement that the conclusion of the agent is right. An agent that could do it would end its own stops, clear the cap of the review backlog by itself, and accept its own conclusion without a human reading it.",
   human_review_post:
     "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
   human_rereview_request:
     "Asking for the re-review that the factory skipped starts one more run of the agent, which costs the money and the time of the user. The press of the user is the choice to spend it, and an agent that could ask would start reviews that the factory decided to be unnecessary.",
   human_audit_request:
     "Asking for an audit of a merged pull request starts one more run of the agent that the user did not otherwise start. The press of the user is the consent for that one run, and an agent that could ask would spend the money and the time of the user on audits that no setting allows, and could pick the pull requests that it wants looked at or not looked at.",
-  human_issue_review:
-    "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   finished_works:
     "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. the CLI and MCP clients read the items one by one, so that each of them can be pointed at.",
   filter_matches:
@@ -85,8 +79,6 @@ const REASONS = {
     "The images are pictures that a person attached, and they can show secret values. Attaching them, looking at them and taking one out are for the screen for now. A terminal cannot show them, and the MCP entry does not take or return them.",
   design_mockup:
     "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it.",
-  human_confirmation:
-    "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   proposal_findings:
     "Only the page of one proposal reads it, to show the problems that the audits found. At the terminal, afktory audits <number> lists the audits that raised the proposal, and afktory show prints what each audit found.",
   audit_proposals:
@@ -163,9 +155,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id": both("get_work_item"),
   // `get_work_item` は、タスクと実行の記録を、1つの結果で返す。
   // 確認を待つ要件と設計の全文は、任せる設定の間だけ、`get_waiting_document` が返す。
+  // 確認を待つ結果と、答えていない入力待ちは、任せる設定の間だけ、`get_waiting_result` が返す。
   "GET /work-items/:id/runs": {
     cli: true,
-    mcp: tool("get_work_item", "get_waiting_document"),
+    mcp: tool("get_work_item", "get_waiting_document", "get_waiting_result"),
   },
   "POST /work-items": both("add_work_item"),
   // タスクを足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
@@ -230,17 +223,14 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     mcp: "closes_pull_request",
   },
 
-  // 調査とレビューの結果と、CI が失敗したか終わらないマージを、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/confirm": { cli: true, mcp: "human_confirmation" },
+  // 調査とレビューの結果と、CI が失敗したか終わらないマージを、確認して完了にする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/confirm": both("confirm_result"),
 
-  // 入力待ちのタスクに、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/continue": { cli: true, mcp: "human_input" },
+  // 入力待ちのタスクに、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/continue": both("continue_work_item"),
 
-  // 入力待ちのタスクを、変更不要で完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/complete-no-change": {
-    cli: true,
-    mcp: "human_completion",
-  },
+  // 入力待ちのタスクを、変更不要で完了にする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/complete-no-change": both("complete_without_change"),
 
   // マージの後に残った元の Issue を、閉じるか残すかを選ぶ。CLI は、人が選ぶ入口として出す。MCP の入口には出さない。
   "POST /work-items/:id/leftover-issue": {
@@ -260,11 +250,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // マージした PR の監査を、人が押して頼む。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/audit": { cli: true, mcp: "human_audit_request" },
 
-  // 元の Issue の変更の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/issue-changes/ack": {
-    cli: true,
-    mcp: "human_issue_review",
-  },
+  // 元の Issue の変更の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/issue-changes/ack": both("confirm_issue_changes"),
 
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
@@ -542,6 +529,7 @@ const MCP_USE_CASES: McpUseCases = {
   isAlreadyDone: unused,
   // 任せる設定にして、確認のツールも、一覧に出して確かめる。
   documentApprovalDelegated: () => true,
+  resultAnswersDelegated: () => true,
   gateRules: SCREEN_GATE_RULES,
 };
 

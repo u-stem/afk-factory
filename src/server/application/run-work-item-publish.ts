@@ -88,6 +88,7 @@ import {
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import {
   byDocument,
   documentApproved,
@@ -1452,8 +1453,9 @@ export function factoryRecord(
     headings.length === 0
       ? RECORD_SUMMARY
       : `${RECORD_SUMMARY}（${headings.join("、")}）`;
-  // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0回なら書かない。
-  const humanInputs = context.deps.inputRequests.countContinuedOn(
+  // 入力待ちで止まった作業を、補足を渡して続けた回数。作業のフォルダを持つ実行の上で数える。0回なら書かない。
+  // MCP から続けた分があれば、そのことも書く。マージする人が、自分の書いていない補足で続けた作業だと分かるため。
+  const inputs = context.deps.inputRequests.continuedEntriesOn(
     workTreeOwnerId(context.run),
   );
   const gateLines = gateReviewLines(context);
@@ -1490,7 +1492,7 @@ export function factoryRecord(
       ...verified.config.checks.map(
         (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
       ),
-      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
+      ...humanInputLines(inputs),
     ]),
     "#### 拡張",
     bullets(
@@ -1849,6 +1851,14 @@ function mutationTestLines(context: RunContext, head: string): string[] {
         fix.headSha === test.headSha,
     );
   return [mutationTestLine(test, { atCreation: revising, beforeFix })];
+}
+
+// 記録の、入力待ちから続けた回数の行。続けていなければ、行を書かない。
+function humanInputLines(entries: readonly (DecisionEntry | null)[]): string[] {
+  if (entries.length === 0) return [];
+  const overMcp = entries.filter((entry) => entry === "mcp").length;
+  const mcp = overMcp === 0 ? "" : `（うち MCP から${overMcp}回）`;
+  return [`人の入力: ${entries.length}回${mcp}`];
 }
 
 // 記録の行に添える、やり直した回数。MCP から頼んだ分があれば、そのことも書く。

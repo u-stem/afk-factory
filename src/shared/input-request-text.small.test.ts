@@ -4,6 +4,7 @@ import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
   type InputFacts,
+  inputNoteLabel,
 } from "@/shared/input-request-text";
 
 const FACTS: InputFacts = {
@@ -564,4 +565,17 @@ describe("the paths of a flag that were left out", () => {
   test("reads a record from before the field without paths as it is", () => {
     expect(flagsOf([{ reason: "r", paths: [] }])?.[0]?.count).toBe(0);
   });
+});
+
+describe("inputNoteLabel", () => {
+  test("tells that the note was sent over MCP", () => {
+    expect(inputNoteLabel("mcp")).toBe("補足（MCP から）");
+  });
+
+  test.each(["screen", "phone", null, undefined] as const)(
+    "is the plain heading for %s",
+    (entry) => {
+      expect(inputNoteLabel(entry)).toBe("補足");
+    },
+  );
 });

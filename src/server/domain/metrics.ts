@@ -84,7 +84,7 @@ export type PullRequestOutcome = {
   readonly humanChangeRequestCount: number;
   /** この実行が作った PR に、レビューの指摘から始めた修正の数。人の修正依頼には数えない(`humanChangeRequestCount`)。実行を始めた依頼から、答えだけで終えたものと、PR の終わりで中止になったものを除く。 */
   readonly findingRevisionCount: number;
-  /** この実行が作った PR まで続く連なりで、人が補足を渡して続きを始めた入力待ちの止まりの数。答えただけで続きを始めていない止まりは数えない。 */
+  /** この実行が作った PR まで続く連なりで、補足を渡して続きを始めた入力待ちの止まりの数。答えただけで続きを始めていない止まりは数えない。 */
   readonly humanInputCount: number;
   readonly fixCount: number;
   /** タスクを登録した時刻。 */
@@ -722,7 +722,7 @@ export type Metrics = {
   readonly humanChangeRequestTotal: number;
   /** 終わった PR の、レビューの指摘から始めた修正の合計。人の修正依頼とは別に数え、主な指標には入れない。 */
   readonly findingRevisionTotal: number;
-  /** 終わった PR の、人が補足を渡して続けた回数の合計。 */
+  /** 終わった PR の、補足を渡して続けた回数の合計。 */
   readonly humanInputTotal: number;
   /** 人のコミットを数えられなかったマージの数。`mergedUntouched` と `mergedWithoutHumanCommits` の両方から外したもの。 */
   readonly uncountedMergeCount: number;
@@ -1115,8 +1115,8 @@ function computePrePrReviewMetrics(
  * 主な指標の分母は、マージされた PR と閉じられた PR の合計である。開いている PR は入れない。
  * 人のコミットの数が null のマージは、分母と分子の両方から外す。閉じた PR は数えないので、null でも分母に入れる。
  * 人がコミットも修正依頼も足さずにマージされた PR の割合(`mergedUntouched`)は、同じ分母を使い、
- * 分子には、人のコミットが 0 で、実行を始めた修正依頼も、人の補足で続けた入力待ちも 0 のマージだけを入れる。
- * 修正依頼と、人が補足を渡して続けた回数の合計は、マージと閉じた PR のすべてを足す。
+ * 分子には、人のコミットが 0 で、実行を始めた修正依頼も、補足を受けて続けた入力待ちも 0 のマージだけを入れる。
+ * 修正依頼と、補足を渡して続けた回数の合計は、マージと閉じた PR のすべてを足す。
  * マージ後の CI が失敗した割合(`postMergeCiFailures`)は、CI の結果が `passed` か `failed` のマージを分母にし、`failed` を分子にする。
  * 失敗の後に CI を流し直して通ったマージは、見張りが `passed` に書き換えるので、成功に数える。
  * 見張りが結果を書くたびに、期間の数字が変わりうる。

@@ -4,6 +4,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import type { RepeatableAction } from "@/server/application/is-mcp-action-done";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 
 // 読むだけのツール。外の世界には触れない。
@@ -44,6 +45,13 @@ export const DISCARDS_AND_STARTS_WORK = {
 
 // タスクを一覧から消すか、動いている実行を中止する。呼び直しても、2度目は何も変えない。
 export const DESTRUCTIVE = { ...WRITE, destructiveHint: true } as const;
+
+// 作業のフォルダを片付けてタスクを終え、GitHub の Issue を閉じうる。どのツールでも戻せない。
+// 呼び直しは、同じ値なら何も変えない。
+export const CLOSES_FOR_GOOD = {
+  ...STARTS_WORK,
+  destructiveHint: true,
+} as const;
 
 // タスクの指定。完全な UUID か、一覧が返す通し番号(`12`、`#12`、`AFK-12`)。UUID は形だけを見て、あるかは引いて確かめる。
 // 番号は、先頭が 0 でない 1 から15桁(`#` か、画面と同じ `AFK-` を付けてもよい。大文字と小文字は区別しない)。UUID は、16進の 8-4-4-4-12。
@@ -98,4 +106,12 @@ export type ToolHost = {
   ) => CallToolResult | Promise<CallToolResult>;
   /** 今の状態ではできない操作の失敗。タスクの今の状態を添える。 */
   readonly conflict: (id: string, reason: ConflictReason) => CallToolResult;
+  /** 成功か、理由で失敗するユースケースの結果を、ツールの結果にする。`repeatable` を渡すと、もう済んでいる操作の呼び直しは成功にする。 */
+  readonly acknowledge: (
+    id: string,
+    result:
+      | { readonly ok: true }
+      | { readonly ok: false; readonly reason: ConflictReason | "not_found" },
+    repeatable?: RepeatableAction,
+  ) => CallToolResult;
 };

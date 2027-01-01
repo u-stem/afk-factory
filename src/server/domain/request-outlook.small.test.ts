@@ -175,6 +175,15 @@ describe("isPullRequestMerged", () => {
       true,
     ],
     [
+      "a done item whose result was confirmed over MCP",
+      {
+        status: "done",
+        doneReason: "confirmed_over_mcp",
+        latestPrNumber: 12,
+      },
+      true,
+    ],
+    [
       "an item that is done for another reason",
       { status: "done", doneReason: "no_change_needed", latestPrNumber: 12 },
       false,

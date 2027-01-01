@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ListedRun } from "@/server/application/list-runs";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { RunDesign } from "@/server/domain/design";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
@@ -16,7 +17,6 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import { answerTo } from "@/server/domain/gate-answers";
 import { documentApproved } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import {
   readsVerdict,
   rereviewsLeft,
@@ -148,7 +148,7 @@ function answeredQuestions(
 function approvalFields(
   document: Parameters<typeof documentApproved>[0] & {
     readonly approvedAt: Date | null;
-    readonly approvedEntry: GateEntry | null;
+    readonly approvedEntry: DecisionEntry | null;
   },
 ) {
   const approved = documentApproved(document);
@@ -290,11 +290,11 @@ export function toRunResponse(run: ListedRun) {
     resolvesConflict: run.conflictHeadSha !== null,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
-    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口の `get_work_item` には、出さない(確認を待つ報告は、任せる間は `get_waiting_result` が返す)。
     report: run.report,
     // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reportUnreadable: run.reportUnreadable,
-    // レビュー報告(概要、指摘、確かめていないこと、確かめたこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    // レビュー報告(概要、指摘、確かめていないこと、確かめたこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口の `get_work_item` には、出さない(確認を待つ報告は、任せる間は `get_waiting_result` が返す)。
     reviewReport: run.reviewReport,
     // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reviewReportUnreadable: run.reviewReportUnreadable,
@@ -390,7 +390,7 @@ export function toRunResponse(run: ListedRun) {
     screenshots: run.screenshots,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
-    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
+    // この実行が続きとして始まった止まりと、渡した補足(人か、任せたエージェントの文)。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
     continuesInputRequest: run.continuesInputRequest,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:

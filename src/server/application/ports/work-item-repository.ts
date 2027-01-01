@@ -6,9 +6,9 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { MockupPlace } from "@/server/domain/mockup-revision";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
@@ -75,7 +75,7 @@ type CleanupChange =
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、タスクの並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - タスクが完了、中止、着手待ちへ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  * - `inputRequests`: 状態と同じトランザクションで、タスクの開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
- *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。補足は残す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
+ *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。人の補足は残し、MCP から渡した補足は消す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
  *   - `close`: 閉じる(`at` を閉じた時刻にする)。入力待ちからやり直すときに渡す。続けないと決まった止まりを、次の止まりと区別するため
  * - `auditSightings`: 状態と同じトランザクションで、タスク(監査)の、指摘が提案に当たった記録を書き直す
  *   - 監査の報告が確定するときに渡す。空の並びも渡す。前の実行が書いた記録を、空にするため
@@ -95,6 +95,7 @@ type CleanupChange =
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でないタスクには、足す予定がないので、何も書かない
  *   - 予定には、閉じた理由として `reason` を書く。閉じた理由(`IssueClosureReason`)でない `reason` と渡すと、例外を投げる
+ * - `entry` は、人の判断で移すときの、判断を送った入口。完了にする移り変わり(`confirmed` と `no_change_needed`)で渡す
  */
 export type StatusChange = {
   readonly at: Date;
@@ -107,7 +108,7 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly answers?: readonly GivenAnswer[];
     readonly requirements?: {
       readonly runId: string;
@@ -122,6 +123,7 @@ export type StatusChange = {
   readonly inputRequests?: "unanswer" | "close";
   readonly resetPatternJudgement?: boolean;
   readonly closeIssue?: boolean;
+  readonly entry?: DecisionEntry;
 };
 
 /** 状態の履歴の1行。入力待ちの中止を元に戻すときに、行き先を決めるのに使う。 */
@@ -130,6 +132,8 @@ type LastStatusChange = {
   readonly to: WorkItemStatus;
   readonly reason: StatusChangeReason;
   readonly runId: string | null;
+  /** 判断を送った入口。入口を残さない行と、この欄を持つ前の行は null。 */
+  readonly entry: DecisionEntry | null;
 };
 
 /** 実行を始める候補のタスク。プロダクトとリポジトリは、効いている値ではなく生の値。 */
@@ -422,7 +426,7 @@ export interface WorkItemRepository {
     readonly pauseReason: PauseReason;
     readonly run: NewGateRedoRun;
     readonly note: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly change: StatusChange;
   }): boolean;
 
@@ -443,7 +447,7 @@ export interface WorkItemRepository {
     readonly workItemId: string;
     readonly runId: string;
     readonly note: string;
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
     readonly places: readonly MockupPlace[];
     readonly change: Pick<StatusChange, "at" | "actor" | "reason">;
   }): boolean;

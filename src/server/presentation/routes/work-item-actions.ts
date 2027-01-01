@@ -97,6 +97,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       (c) => {
         const result = useCases.confirmWorkItem(c.req.valid("param").id, {
           runId: c.req.valid("json").runId,
+          entry: "screen",
         });
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -172,7 +173,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       async (c) => {
         const result = await useCases.continueWorkItem(
           c.req.valid("param").id,
-          c.req.valid("json"),
+          { ...c.req.valid("json"), entry: "screen" },
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -191,7 +192,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       async (c) => {
         const result = await useCases.completeNoChange(
           c.req.valid("param").id,
-          c.req.valid("json"),
+          { ...c.req.valid("json"), entry: "screen" },
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);

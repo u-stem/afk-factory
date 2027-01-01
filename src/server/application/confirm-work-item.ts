@@ -2,6 +2,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { judgeConfirm } from "@/server/domain/investigation";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
 import { latestImplementationRun } from "@/server/domain/run";
@@ -16,7 +17,11 @@ type ConfirmWorkItemResult =
 
 export type ConfirmWorkItem = (
   id: string,
-  input: { readonly runId: string },
+  input: {
+    readonly runId: string;
+    /** 完了にした入口。状態の履歴に残す。 */
+    readonly entry: DecisionEntry;
+  },
 ) => ConfirmWorkItemResult;
 
 /**
@@ -62,6 +67,7 @@ export function createConfirmWorkItem(deps: {
       actor: "human",
       reason: "confirmed",
       runId: judged.runId,
+      entry: input.entry,
     })
       ? { ok: true }
       : { ok: false, reason: "conflict" };

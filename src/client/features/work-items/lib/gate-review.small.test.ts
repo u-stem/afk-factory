@@ -513,7 +513,7 @@ describe("criteriaOfDesign", () => {
             designRedo: { note: "Smaller", entry: "screen" },
           }),
           written("run-2", {
-            continuesInputRequest: { id: "stop-1", note: "Go on" },
+            continuesInputRequest: { id: "stop-1", note: "Go on", entry: null },
           }),
           written("run-1", { requirements: requirements("inherited") }),
         ],

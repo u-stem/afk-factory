@@ -6,6 +6,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { RunDesign } from "@/server/domain/design";
 import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { QuestionAnswer } from "@/server/domain/gate-answers";
@@ -14,7 +15,6 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -205,7 +205,7 @@ function setUpFor(
   const approve = (
     workItemId: string,
     runId: string,
-    input: { readonly digest: string; readonly entry?: GateEntry },
+    input: { readonly digest: string; readonly entry?: DecisionEntry },
   ) => use(document, workItemId, runId, { entry: "screen", ...input });
   return { approve, changes, worktrees, started };
 }

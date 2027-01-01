@@ -4,6 +4,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { isUntouchedWork, judgeComplete } from "@/server/domain/input-request";
 import { workTreeOwnerId } from "@/server/domain/run";
 
@@ -24,6 +25,8 @@ export type CompleteNoChange = (
     readonly inputRequestId: string;
     /** 元の Issue も閉じるか。人が選ぶ。元が Issue でないタスクでは、予定を足さない。 */
     readonly closeIssue: boolean;
+    /** 完了にした入口。状態の履歴に残す。 */
+    readonly entry: DecisionEntry;
   },
 ) => Promise<CompleteNoChangeResult>;
 
@@ -123,6 +126,7 @@ export function createCompleteNoChange(deps: {
       actor: "human",
       reason: "no_change_needed",
       runId: again.open.runId,
+      entry: input.entry,
       // 止まりは、続きを始めずに閉じる。次の止まりと区別するため。
       inputRequests: "close",
       withdrawRequests: true,

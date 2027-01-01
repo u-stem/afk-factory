@@ -76,6 +76,7 @@ import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
+  inputNoteLabel,
 } from "@/shared/input-request-text";
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
@@ -769,7 +770,7 @@ function inputRequestTail(
     request.note === null
       ? sentence("補足なしで続けます。", env)
       : [
-          `  ${style.bold(INPUT_REQUEST_TEXTS.noteHeading)}`,
+          `  ${style.bold(inputNoteLabel(request.answeredEntry))}`,
           ...bordered(request.note, "", env),
           "",
         ];
@@ -785,7 +786,7 @@ function inputRequestTail(
 }
 
 /**
- * 入力待ちのタスクの節。止まりの事実、エージェントが最後に書いた文、人の補足を出す。
+ * 入力待ちのタスクの節。止まりの事実、エージェントが最後に書いた文、渡した補足を出す。
  *
  * 事実の言葉は、画面のカードと同じ(`inputFactRows`)。カードが、帯と回の行に重なるので省く行も、ここでは全部出す。
  * 最後の文と補足は、書いた人の言葉なので、1行ごとに線を付けて出す(`bordered`)。後ろの「実行」の節を偽れない。

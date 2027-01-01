@@ -206,7 +206,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     patternReason: item.patternReason ?? null,
     // ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。画面が、設計の確認で止まった理由を伝えるのに使う。MCP の入口には出さない。
     patternHardToUndo: item.patternHardToUndo === true,
-    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:
       item.inputRequest === null
@@ -224,6 +224,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             askedAt: item.inputRequest.askedAt.toISOString(),
             note: item.inputRequest.note,
             answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+            // 「続ける」を送った入口。画面と CLI が、MCP から渡された補足の見出しを言い分ける。
+            answeredEntry: item.inputRequest.answeredEntry,
             // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
             completable: item.inputRequest.completable,
             // 止まりの種類。一覧の行と同じ決めである。画面が、終えるための操作を先に出すかを決める。
@@ -233,7 +235,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
-    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
     confirmRunId: item.confirmRunId,
     // 設計でサブタスクに分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
     splitParent: item.splitParent,
@@ -289,7 +291,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             repository: item.issue.repository,
             number: item.issue.number,
             url: item.issue.url,
-            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
+            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
             changes:
               item.issue.changes === null
                 ? null
@@ -322,7 +324,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     factoryWait: item.factoryWait,
     // PR の確認待ちのタスクの PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
     pullRequestWait: item.pullRequestWait,
-    // 完了のタスクの、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューのタスクの `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了のタスクの、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューのタスクの `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`、MCP の入口から完了にした `no_change_needed_over_mcp` と `confirmed_over_mcp`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にしたタスクの、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でないタスクと、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,

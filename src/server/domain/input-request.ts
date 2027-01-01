@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { BriefKind, InputBrief } from "@/server/domain/input-brief";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
@@ -106,10 +107,12 @@ export type InputRequest = Omit<NewInputRequest, "facts"> & {
   readonly factsUnreadable: boolean;
   /** 最後の文の要点。まだ作っていないか、作れなかったか、読み戻せないときは null。 */
   readonly brief: InputBrief | null;
-  /** 人が渡した補足。渡していないか、補足なしで続けたときは null。 */
+  /** 渡した補足。書いたのが誰かは `answeredEntry` で分かる。渡していないか、補足なしで続けたときは null。 */
   readonly note: string | null;
-  /** 人が「続ける」を押した時刻。押していなければ null。 */
+  /** 「続ける」を送った時刻。送っていなければ null。 */
   readonly answeredAt: Date | null;
+  /** 「続ける」を送った入口。押していないか、この欄を持つ前の記録は null。 */
+  readonly answeredEntry: DecisionEntry | null;
   /** 補足を受けて始めた続きの実行。始めるまでは null。 */
   readonly continuationRunId: string | null;
   /** やり直して、続けないと決まった時刻。決まっていなければ null。 */
@@ -117,11 +120,11 @@ export type InputRequest = Omit<NewInputRequest, "facts"> & {
 };
 
 /**
- * 人が渡す補足が決まりに合うかを確かめる。
+ * 渡す補足が決まりに合うかを確かめる。
  *
  * 前後の空白を除く。空なら null にする(補足なしで続ける)。上限は、説明と同じ(`DESCRIPTION_MAX_LENGTH`)で、書記素の数で数える。
  *
- * @param note 人が書いた補足。
+ * @param note 渡す補足。
  * @returns 決まりに合えば前後の空白を除いた補足(空なら null)を、合わなければ理由を返す。
  */
 export function validateInputNote(note: string): Result<string | null> {
@@ -157,7 +160,7 @@ export function toAgentMessage(
 type ContinueRefusal = "not_continuable" | "input_request_changed";
 
 /**
- * 人が「続ける」を押したときに、続けてよいかを決める。
+ * 「続ける」を送ったときに、続けてよいかを決める。
  *
  * - `not_continuable`: タスクが入力待ちでない、開いた止まりがない、もう答えた
  * - `input_request_changed`: 画面が見せた止まり(`requestId`)が、今の開いた止まりと違う

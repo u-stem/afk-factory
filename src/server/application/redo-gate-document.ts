@@ -15,6 +15,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import { workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import {
   combinesGates,
   documentsFrom,
@@ -28,7 +29,6 @@ import {
   limitsWhileWriting,
   validateRedoNote,
 } from "@/server/domain/gate-document";
-import type { GateEntry } from "@/server/domain/gate-entry";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { stageLimitsOf } from "@/server/domain/stage-limits";
 import type { FieldError } from "@/server/domain/validation";
@@ -45,7 +45,7 @@ export type RedoGateDocument = (
     readonly digest: string;
     readonly note: string;
     /** 注文を送った入口。注文と一緒に残す。 */
-    readonly entry: GateEntry;
+    readonly entry: DecisionEntry;
   },
 ) => Promise<
   | { readonly ok: true }

@@ -1072,7 +1072,7 @@ function undeliveredStops(
     : [stop];
 }
 
-// 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
+// 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、渡した補足と、止まったときの事実を渡す。
 // 通らなかった検証の出力は、止まった実行が失敗の詳細に残している。
 async function continuationTask(context: RunContext): Promise<string> {
   const { deps, run, item } = context;
@@ -1083,13 +1083,16 @@ async function continuationTask(context: RunContext): Promise<string> {
       "the stop that the run continues is gone",
     );
   }
-  const notes = [stop, ...later].flatMap(({ note }) => note ?? []);
+  const notes = [stop, ...later].flatMap(({ note, answeredEntry }) =>
+    note === null ? [] : [{ note, entry: answeredEntry }],
+  );
   const failedCheck = stop.facts?.failedCheck ?? null;
   return continuationPrompt(
     item,
     {
       failureKind: stop.failureKind,
-      note: notes.length === 0 ? null : notes.join("\n\n"),
+      notes,
+      askedBy: (later.at(-1) ?? stop).answeredEntry,
       failedCheck:
         failedCheck === null
           ? null
