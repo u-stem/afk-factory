@@ -38,6 +38,8 @@ function overlappingTexts(page: Page): Promise<readonly string[]> {
       const found: { text: string; rect: Box }[] = [];
       while (texts.nextNode() !== null) {
         const { currentNode } = texts;
+        // 親の行の中に並ぶサブタスクは、自分の行として見る。
+        if (currentNode.parentElement?.closest("li") !== row) continue;
         const range = document.createRange();
         range.selectNodeContents(currentNode);
         for (const rect of range.getClientRects()) {
@@ -53,17 +55,15 @@ function overlappingTexts(page: Page): Promise<readonly string[]> {
       const { left, right, top, bottom } = shared(one, other);
       return right - left > 1 && bottom - top > 4;
     };
-    return [...document.querySelectorAll("main li")]
-      .filter((row) => row.querySelector("li") === null)
-      .flatMap((row) => {
-        const texts = textsOf(row);
-        return texts.flatMap((one, index) =>
-          texts
-            .slice(index + 1)
-            .filter(({ rect }) => collide(one.rect, rect))
-            .map(({ text }) => `${one.text} / ${text}`),
-        );
-      });
+    return [...document.querySelectorAll("main li")].flatMap((row) => {
+      const texts = textsOf(row);
+      return texts.flatMap((one, index) =>
+        texts
+          .slice(index + 1)
+          .filter(({ rect }) => collide(one.rect, rect))
+          .map(({ text }) => `${one.text} / ${text}`),
+      );
+    });
   });
 }
 

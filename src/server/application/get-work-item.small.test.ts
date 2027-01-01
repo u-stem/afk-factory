@@ -1920,6 +1920,28 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.inputRequest?.stopKind).toBe("decide");
   });
 
+  test("gives no kind of a stop that a person answered already, as the list does", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      {
+        openStop: true,
+        answeredAt: new Date(0),
+        brief: {
+          kind: "decide",
+          headline: "止まった",
+          facts: [],
+          questions: [],
+        },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest?.stopKind).toBeNull();
+  });
+
   test("gives the note and the time of the answer with the stop", () => {
     const answeredAt = new Date("2026-12-03T00:00:00.000Z");
     const getWorkItem = setUp(
