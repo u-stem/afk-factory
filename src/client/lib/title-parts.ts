@@ -4,13 +4,13 @@ import { code, plain, type TextPart } from "@/client/lib/text-parts";
 const INLINE_CODE = /`([^`\n]+)`/g;
 
 /**
- * エージェントが書いた題を、ただの文と名前の片に分ける。バッククォートで囲んだ部分を、名前の片にする。
+ * エージェントが書いた1行の文を、ただの文と名前の片に分ける。バッククォートで囲んだ部分を、名前の片にする。
  *
- * 題は1行の文字列で、Markdown としては読まない(見出しの中にリンクなどを置かせない)。
+ * 調査内容の題と、結論の確信度の理由に使う。Markdown としては読まない(見出しの中にリンクなどを置かせない)。
  * エージェントが、関数やファイルの名前をバッククォートで囲んで書くので、囲みの記号をそのまま出さず、コードの字体で出す。
  * 閉じていない記号と、中身のない記号は、ただの文字として残す。
  *
- * @param title 題。
+ * @param title 1行の文。
  */
 export function titleParts(title: string): readonly TextPart[] {
   const parts: TextPart[] = [];
@@ -28,7 +28,7 @@ export function titleParts(title: string): readonly TextPart[] {
  * エージェントが書いた題を、囲みの記号を除いた文字にする。
  *
  * 題は、Markdown として読まずに出すので、エージェントが名前を囲んだバッククォートが、そのまま見えるため。
- * 何件も並べる題は、コードの字体(`titleParts`)にせず、これで出す。続く題の中で字体が混ざると、読みにくいため。
+ * レビューの指摘、設計への反論、提案の問題の題に使う。短い題が続けて並び、字体が混ざると読みにくいので、コードの字体(`titleParts`)にはしない。
  *
  * @param title 題。
  * @returns 題の文字。閉じていない記号と、中身のない記号は残る。
