@@ -202,7 +202,7 @@ test("a surface that a swipe has slid away does not show its closing motion", as
   await openListFromProposals(page);
   await filterButton(page).click();
   await expect(layers(page)).toHaveCount(1);
-  // 端からのスワイプでは、ブラウザが自分で画面を動かし、そのことを知らせに書く。
+  // 端からのスワイプでは、ブラウザが自分で画面を動かし、そのことを知らせに書く。本物のスワイプは送れないので、知らせを書き換えてまねる。
   await page.evaluate(() =>
     Object.defineProperty(PopStateEvent.prototype, "hasUAVisualTransition", {
       get: () => true,
