@@ -14,7 +14,7 @@
 
 import { findViolations } from "./accessibility";
 import { expect, test } from "./fixtures";
-import { textsOutsidePage } from "./overflow";
+import { textsCutInSafari, textsOutsidePage } from "./overflow";
 import { readServer } from "./server-handoff";
 
 // 見本が、404 の画面を見せるために置いた、存在しないパス(`FIXED_PATHS`)。ここだけは、404 の画面が出るのが正しい。
@@ -61,6 +61,10 @@ for (const { template, path } of readServer().paths) {
       expect(
         await textsOutsidePage(page),
         `texts outside the page at ${path}`,
+      ).toEqual([]);
+      expect(
+        await textsCutInSafari(page),
+        `texts that Safari cuts at ${path}`,
       ).toEqual([]);
     }
   });

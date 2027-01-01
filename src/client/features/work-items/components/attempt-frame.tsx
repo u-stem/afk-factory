@@ -185,6 +185,8 @@ export function AttemptHeader({
 // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
 // 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
 // はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+// 段階の並びの最初の名前(「準備」)は、印を中央に置くので、左へ数 px 出る。箱の側も左へ 8px 広げ(`-ml-2`)、中身を同じだけ戻す(`pl-2`)。
+// 切る縁の指定(`overflow-clip-margin`)だけでは、それを使わない WebKit(iPhone)で、字の左端が切れる。
 export function AttemptBody({
   show,
   children,
@@ -197,7 +199,7 @@ export function AttemptBody({
       {show && (
         <m.div
           key="body"
-          className="overflow-clip [overflow-clip-margin:4px]"
+          className="-ml-2 overflow-clip pl-2 [overflow-clip-margin:4px]"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
