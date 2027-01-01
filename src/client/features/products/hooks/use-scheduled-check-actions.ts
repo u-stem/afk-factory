@@ -13,7 +13,6 @@ import {
   saveScheduledCheck,
 } from "@/client/features/products/api/products-api";
 import {
-  canRetryScheduledCheckSave,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
 } from "@/client/features/products/lib/scheduled-check-form";
@@ -89,12 +88,9 @@ export function useScheduledCheckActions(input: {
     });
     await reload();
     if (result.ok) return;
-    const message = saveScheduledCheckFailureMessage(result);
-    if (canRetryScheduledCheckSave(result.reason)) {
-      notifyRetryableError(message, () => void start(action));
-    } else {
-      notifyError(message);
-    }
+    // やり直しは、トーストには置かない。設定を丸ごと送るので、その間に変わった設定や、見ていないコマンドの承認を送ってしまうため。
+    // 同じ操作のボタンが画面に残り、そこから押せば、今見えている設定で送る。
+    notifyError(saveScheduledCheckFailureMessage(result));
   };
 
   const run = async () => {

@@ -21,8 +21,11 @@ const QUIET_MAX = 150;
 // サーバーは30秒ごとにログインを確かめ、その前後の読み直しでは、ファクトリーの状態が変わる。遅い CI では、続けて3回の読み直しに重なる。
 const QUIET_WAIT_MS = 40_000;
 
+const FEATURES = JSON.stringify([{ field: "kind", values: ["feature"] }]);
+
 for (const [name, template] of [
   ["the list", "/"],
+  ["the list with a filter", `/?filter=${encodeURIComponent(FEATURES)}`],
   ["the description of an item", "/items/:awaiting-children"],
   ["the runs of an item", "/items/:detail/runs"],
 ] as const) {

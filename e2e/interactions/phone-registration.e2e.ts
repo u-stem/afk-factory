@@ -30,13 +30,22 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
     await expect(page.getByText(number, { exact: true })).toBeVisible();
     await expect(page.getByRole("img", { name: /QR/ })).toHaveCount(0);
 
-    await page.getByRole("button", { name: `${number} を許可` }).click();
+    // 続けて2回押しても、許可は1回だけ送り、失敗の文を出さない。
+    let allowed = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/allow")) allowed += 1;
+    });
+    await page.getByRole("button", { name: `${number} を許可` }).dblclick();
     await expect(
       phone.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "登録したデバイス" }),
     ).toContainText("最後に使った日時");
+    await expect(
+      page.getByText("できませんでした。もう一度試してください。"),
+    ).toHaveCount(0);
+    expect(allowed).toBe(1);
 
     await page.getByRole("button", { name: /を外す$/ }).click();
     await page
