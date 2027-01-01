@@ -87,6 +87,7 @@ import { SectionLink } from "@/client/features/stats/components/section-link";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import { StatsSkeleton } from "@/client/features/stats/components/stats-skeleton";
+import { StopReasonRows } from "@/client/features/stats/components/stop-reason-rows";
 import {
   DEFAULT_STATS_PERIOD,
   readStatsSearch,
@@ -981,7 +982,11 @@ function StatsFailuresRoute() {
     <>
       <StatsSurgeNotice />
       <StatsBody tab="failures" stats={stats}>
-        <FailureSections metrics={stats.metrics} />
+        <FailureSections
+          metrics={stats.metrics}
+          now={new Date()}
+          ReasonRows={StopReasonRows}
+        />
       </StatsBody>
     </>
   );

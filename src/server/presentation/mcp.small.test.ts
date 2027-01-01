@@ -338,6 +338,9 @@ const METRICS: Metrics = {
       pausedByFactory: false,
       failureKind: "checks_failed",
       awaitedInput: true,
+      changeUnneeded: false,
+      startedAt: new Date("2026-12-05T00:00:00.000Z"),
+      workItem: { id: "item-1", number: 1, title: "A title of a person" },
     },
   ]),
   internalErrorGroups: {
@@ -3400,13 +3403,18 @@ describe("tools/call: results", () => {
     });
   });
 
-  test("returns the numbers of the period, without the calls split by the effort", async () => {
+  test("returns the numbers of the period, without the calls split by the effort and the titles of the stopped work items", async () => {
     const { useCases } = fakeUseCases();
     const { byEffort: _byEffort, ...modelCalls } = METRICS.modelCalls;
+    const { items: _items, ...stopReasons } = METRICS.stopReasons;
 
     const result = await callTool(useCases, "get_metrics");
 
-    expect(result.structuredContent).toEqual({ ...METRICS, modelCalls });
+    expect(result.structuredContent).toEqual({
+      ...METRICS,
+      modelCalls,
+      stopReasons,
+    });
   });
 
   test("says in get_metrics that the model names are data", async () => {

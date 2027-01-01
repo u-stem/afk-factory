@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { REST_FILL } from "@/client/features/stats/components/chart-fills";
 import { FailureSections } from "@/client/features/stats/components/failure-sections";
+import type { StopReasonRow } from "@/client/features/stats/lib/failure-breakdown";
 import {
   emptyMetrics,
   metrics,
@@ -16,11 +17,28 @@ const STOPPED = metrics({
   stopReasons: {
     counts: stopReasonCounts({ checks_failed: 1 }),
     awaitedInputCount: 0,
+    items: [],
   },
 });
 
+// 本物の行はリンクを持ち、ルーターの外では描けないので、代わりに名前と値だけを出す。
+function PlainRows({ rows }: { rows: readonly StopReasonRow[] }) {
+  return rows.map(({ id, label, value }) => (
+    <p key={id}>
+      {label}
+      {value}
+    </p>
+  ));
+}
+
 function render(source: Metrics = STOPPED): string {
-  return renderToStaticMarkup(<FailureSections metrics={source} />);
+  return renderToStaticMarkup(
+    <FailureSections
+      metrics={source}
+      now={new Date("2027-01-02T03:00:00.000Z")}
+      ReasonRows={PlainRows}
+    />,
+  );
 }
 
 function textOf(source: Metrics): string {

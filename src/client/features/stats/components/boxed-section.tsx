@@ -40,18 +40,24 @@ export function BoxedSection({
   );
 }
 
-const BOX = "divide-y divide-border rounded-xl border border-border text-sm";
+/** 行を並べる箱。押せる行を並べる箱(`StopReasonRows`)も使う。 */
+export const BOX =
+  "divide-y divide-border rounded-xl border border-border text-sm";
 
-// 1行の枠。棒のある行は、文字の下に、棒とその上の空きの分の高さを足す。
-function rowClass(hasBar: boolean): string {
+/**
+ * 1行の枠。棒のある行は、文字の下に、棒とその上の空きの分の高さを足す。
+ *
+ * @param hasBar 棒を引くか。
+ */
+export function rowClass(hasBar: boolean): string {
   return cn(
     "relative flex items-baseline justify-between gap-4 px-4 pt-3",
     hasBar ? "pb-6" : "pb-3",
   );
 }
 
-// 棒は、行の幅いっぱいに、文字の下へ置く。
-const BAR_PLACE = "absolute inset-x-4 bottom-3";
+/** 棒の位置。行の幅いっぱいに、文字の下へ置く。 */
+export const BAR_PLACE = "absolute inset-x-4 bottom-3";
 
 /**
  * 数字を読み込む間の、名前と値の行の箱。名前と棒の溝はすぐに出し、値の場所だけを、淡い形で示す。

@@ -1192,6 +1192,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     stopReasons: {
       counts: stopReasonCounts({ checks_failed: 1 }),
       awaitedInputCount: 0,
+      items: [],
     },
     internalErrorGroups: { rows: [], others: null },
     ...overrides,

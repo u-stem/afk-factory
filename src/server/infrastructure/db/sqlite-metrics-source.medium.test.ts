@@ -131,12 +131,27 @@ function read(period: MetricsPeriod = PERIOD) {
   return createSqliteMetricsSource(db).read(period);
 }
 
+// 始めた実行の、数え方に使う分。タスクと時刻は、別のテストが確かめる。
+type CountedRun = Omit<StartedRun, "workItem" | "startedAt">;
+
+function countedRuns(): readonly CountedRun[] {
+  return read().startedRuns.map(
+    ({ workItem: _workItem, startedAt: _startedAt, ...counted }) => counted,
+  );
+}
+
 // 理由の記録も、入力待ちもない、始めた実行。
 function startedRun(
   result: StartedRun["result"],
   pausedByFactory: boolean,
-): StartedRun {
-  return { result, pausedByFactory, failureKind: null, awaitedInput: false };
+): CountedRun {
+  return {
+    result,
+    pausedByFactory,
+    failureKind: null,
+    awaitedInput: false,
+    changeUnneeded: false,
+  };
 }
 
 describe("createSqliteMetricsSource", () => {
@@ -440,7 +455,7 @@ describe("createSqliteMetricsSource", () => {
       actor: "human",
     });
 
-    expect(read().startedRuns).toEqual([
+    expect(countedRuns()).toEqual([
       startedRun("succeeded", true),
       startedRun("failed", false),
     ]);
@@ -461,7 +476,7 @@ describe("createSqliteMetricsSource", () => {
         actor: "factory",
       });
 
-      expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
+      expect(countedRuns()).toEqual([startedRun("succeeded", false)]);
     },
   );
 
@@ -478,7 +493,7 @@ describe("createSqliteMetricsSource", () => {
       });
     }
 
-    expect(read().startedRuns).toEqual([startedRun("succeeded", true)]);
+    expect(countedRuns()).toEqual([startedRun("succeeded", true)]);
   });
 
   test("counts the retries in the period", () => {
@@ -1222,7 +1237,7 @@ describe("work items of the setup kind", () => {
     addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
     addRun("run-setup", "item-setup", INSIDE, { result: "paused" });
 
-    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
+    expect(countedRuns()).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the run that ended for a redo of its design out of the started runs", () => {
@@ -1238,7 +1253,7 @@ describe("work items of the setup kind", () => {
       })
       .run();
 
-    expect(read().startedRuns).toEqual([startedRun("paused", false)]);
+    expect(countedRuns()).toEqual([startedRun("paused", false)]);
   });
 
   test("leaves the run that ended for a redo of its requirements out of the started runs", () => {
@@ -1254,7 +1269,7 @@ describe("work items of the setup kind", () => {
       })
       .run();
 
-    expect(read().startedRuns).toEqual([startedRun("paused", false)]);
+    expect(countedRuns()).toEqual([startedRun("paused", false)]);
   });
 
   test("does not count the pause that the factory made for a setup item as a stop", () => {
@@ -1269,7 +1284,7 @@ describe("work items of the setup kind", () => {
       actor: "factory",
     });
 
-    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
+    expect(countedRuns()).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the retries of a setup item out", () => {
@@ -1321,7 +1336,7 @@ describe("work items of the investigation kind", () => {
       result: "failed",
     });
 
-    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
+    expect(countedRuns()).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the retries of an investigation out", () => {
@@ -3835,7 +3850,7 @@ describe("the reasons of the runs that failed or stopped", () => {
   });
 
   test("reads the reason that was already kept with the run", () => {
-    expect(read().startedRuns).toEqual([
+    expect(countedRuns()).toEqual([
       { ...startedRun("failed", false), failureKind: "checks_failed" },
     ]);
   });
@@ -3843,7 +3858,7 @@ describe("the reasons of the runs that failed or stopped", () => {
   test("reads a reason it does not know as no reason", () => {
     db.run(sql`update runs set failure_kind = 'from_the_future'`);
 
-    expect(read().startedRuns).toEqual([startedRun("failed", false)]);
+    expect(countedRuns()).toEqual([startedRun("failed", false)]);
   });
 
   test.each([
@@ -3868,6 +3883,48 @@ describe("the reasons of the runs that failed or stopped", () => {
       .run();
 
     expect(read().startedRuns.map((run) => run.awaitedInput)).toEqual([true]);
+  });
+
+  test("reads that a human finished the run as needing no change", () => {
+    addChange("item-a", "run-1", {
+      from: "awaiting_input",
+      to: "done",
+      at: LATER,
+      reason: "no_change_needed",
+      actor: "human",
+    });
+
+    expect(read().startedRuns.map((run) => run.changeUnneeded)).toEqual([true]);
+  });
+
+  test("reads the work item of a run and when the run began", () => {
+    const item = db
+      .select({
+        id: workItems.id,
+        number: workItems.number,
+        title: workItems.title,
+      })
+      .from(workItems)
+      .get();
+
+    expect(
+      read().startedRuns.map(({ workItem, startedAt }) => ({
+        workItem,
+        startedAt,
+      })),
+    ).toEqual([{ workItem: item ?? null, startedAt: INSIDE }]);
+  });
+
+  test("has no work item to open once the item is in the trash", () => {
+    db.update(workItems).set({ deletedAt: LATER }).run();
+
+    expect(read().startedRuns.map((run) => run.workItem)).toEqual([null]);
+  });
+
+  test("does not read the work items for the numbers of the buckets", () => {
+    const [bucket] = createSqliteMetricsSource(db).readSeries([PERIOD]);
+
+    expect(bucket?.startedRuns.map((run) => run.workItem)).toEqual([null]);
   });
 });
 

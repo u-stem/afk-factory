@@ -102,6 +102,9 @@ function started(overrides: Partial<StartedRun> = {}): StartedRun {
     pausedByFactory: false,
     failureKind: null,
     awaitedInput: false,
+    changeUnneeded: false,
+    startedAt: new Date("2026-12-05T00:00:00.000Z"),
+    workItem: null,
     ...overrides,
   };
 }

@@ -53,6 +53,7 @@ src/client/features/sign-in/api/sign-in-api.ts
 src/client/features/stats/api/audit-api.ts
 src/client/features/stats/api/stats-api.ts
 src/client/features/stats/hooks/use-chart-selection.ts
+src/client/features/stats/hooks/use-open-reasons.ts
 src/client/features/work-items/hooks/use-add-work-item-dialog.ts
 src/client/features/work-items/hooks/use-add-work-item-form.ts
 src/client/features/work-items/hooks/use-attached-images.ts

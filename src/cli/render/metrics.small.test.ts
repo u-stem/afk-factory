@@ -1492,6 +1492,7 @@ describe("renderMetrics of the failures", () => {
     stopReasons: {
       counts: stopReasonCounts({ review_state_unsafe: 1 }),
       awaitedInputCount: 0,
+      items: [],
     },
     internalErrorGroups: {
       rows: [{ source: "agent_github", kind: LONG_KIND, count: 1 }],
@@ -1508,6 +1509,7 @@ describe("renderMetrics of the failures", () => {
         stopReasons: {
           counts: stopReasonCounts({ checks_failed: 3, unrecorded: 1 }),
           awaitedInputCount: 2,
+          items: [],
         },
         internalErrorGroups: {
           rows: [
@@ -1538,7 +1540,11 @@ describe("renderMetrics of the failures", () => {
     expect(
       failuresOf({
         stoppedRuns: { numerator: 0, denominator: 0 },
-        stopReasons: { counts: stopReasonCounts(), awaitedInputCount: 0 },
+        stopReasons: {
+          counts: stopReasonCounts(),
+          awaitedInputCount: 0,
+          items: [],
+        },
       }).slice(4),
     ).toEqual([
       "  作業の失敗か停止の理由",
