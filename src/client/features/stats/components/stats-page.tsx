@@ -9,7 +9,7 @@ import {
   STATS_TABS,
   type StatsTab,
 } from "@/client/features/stats/lib/stats-tabs";
-import { useMenuFrame } from "@/client/hooks/use-menu-frame";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 
 /**
  * 統計の画面の枠。見出し、期間の選択欄、タブを持ち、開いているタブの本文を `children` に描く。
@@ -32,11 +32,11 @@ export function StatsPage({
   onChangePeriod: (period: StatsPeriod) => void;
   children: ReactNode;
 }) {
-  const frame = useMenuFrame();
   return (
     <Page
-      {...frame}
       title="統計"
+      // 長く流しても、期間を替えられるようにする。広い幅では、いつもどおり流れる。
+      pinsHeader={usePhoneWidth()}
       toolbar={<PeriodSelect period={period} onChange={onChangePeriod} />}
       tabs={
         <PageTabs

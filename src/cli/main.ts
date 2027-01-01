@@ -5,13 +5,13 @@
  * `bin/afktory` が、リポジトリの Bun でこのファイルを動かす。
  */
 import { read } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { createConnections } from "@/cli/connections";
 import type { Io } from "@/cli/context";
-import { editInEditor } from "@/cli/editor";
+import { editInEditor, keepText } from "@/cli/editor";
 import {
   createLineReader,
   readFileLimited,
@@ -77,6 +77,7 @@ const io: Io = {
   readLine: lines.read,
   readFile: readFileLimited,
   edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
+  keepText: (text) => keepText(text, tmpdir()),
   version: () => readVersion(root, process.env),
   openUrl: (url) =>
     openUrl(url, { platform: process.platform, env: process.env }),

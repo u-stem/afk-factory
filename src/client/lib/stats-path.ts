@@ -1,4 +1,5 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
+import type { ScreenLink } from "@/client/lib/back-target";
 
 /** 統計の画面のタブのパス。タブの名前から引く。 */
 export const STATS_TAB_PATHS = {
@@ -7,6 +8,25 @@ export const STATS_TAB_PATHS = {
   costs: "/stats/costs",
   failures: "/stats/failures",
 } as const;
+
+/** 統計の「品質」のタブ。提案の一覧の「戻る」が、直前の画面がわからないときに指す。 */
+export const STATS_QUALITY_SCREEN: ScreenLink = {
+  title: "統計",
+  href: STATS_TAB_PATHS.quality,
+};
+
+// 「統計」から開く画面の、パスの最初の区切り。提案は、「品質」のタブから開く。
+const BEHIND_STATS: ReadonlySet<string> = new Set(["stats", "proposals"]);
+
+/**
+ * パスが、サイドバーとスマホの下の帯の「統計」に属する画面かを決める。
+ *
+ * @param pathname 比べるパス。
+ * @returns 「統計」を選ばれた状態にするなら true。
+ */
+export function belongsToStats(pathname: string): boolean {
+  return BEHIND_STATS.has(pathname.split("/")[1] ?? "");
+}
 
 /**
  * パスが、統計の画面(すべてのタブと、タブを決める前の根 `/stats`)かを決める。末尾の `/` は除いて比べる。
