@@ -88,6 +88,12 @@ describe("issueClosingNoticeText", () => {
       expect(text).not.toContain(part);
     });
   });
+
+  test("does not say who chose to close an Issue that stayed open", () => {
+    expect(issueClosingNoticeText(7, "left_open_after_merge")).toContain(
+      "その後も Issue が開いていたので、この Issue を閉じました。",
+    );
+  });
 });
 
 describe("isClosureExpired", () => {

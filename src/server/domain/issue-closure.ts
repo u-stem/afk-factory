@@ -98,7 +98,7 @@ export function issueClosingNoticeText(
       return [
         FACTORY_POST_MARKER,
         `${APP_NAME} がこの Issue のタスク ${workItemRef(workItemNumber)} を、PR のマージで完了にしました。`,
-        "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
+        "その後も Issue が開いていたので、この Issue を閉じました。",
       ].join("\n");
   }
 }
