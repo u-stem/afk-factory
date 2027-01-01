@@ -62,6 +62,7 @@ describe("the checks of this repository", () => {
     "typecheck",
     "depcruise",
     "knip",
+    "knip-production",
   ])("include %s", async (name) => {
     const read = parseRepoConfig(
       await Bun.file(join(REPO_ROOT, ".afktory", "config.json")).text(),
@@ -85,7 +86,9 @@ describe("the knip command", () => {
       await Bun.file(join(REPO_ROOT, ".afktory", "config.json")).text(),
     );
     const checks = read.kind === "present" ? read.config.checks : [];
-    return checks.filter(({ name }) => name === "knip").map(({ run }) => run);
+    return checks
+      .filter(({ name }) => name === "knip" || name === "knip-production")
+      .map(({ run }) => run);
   };
 
   // 検査を弱める引数の違いも見つけるため、バッククォートか行末までを読む。

@@ -4,11 +4,8 @@ import {
   FALLBACK_FIX_REPLY_BODY,
   limitedReplyBody,
 } from "@/server/domain/change-request";
-import {
-  ABSENT_MODE,
-  SYMLINK_MODE,
-  type TreeChange,
-} from "@/server/domain/ci-files";
+import { SYMLINK_MODE, type TreeChange } from "@/server/domain/ci-files";
+import { ABSENT_MODE } from "@/server/domain/ci-files.test-support";
 import {
   canSkipFixRereview,
   changesOnlyDocsAndTests,
@@ -32,7 +29,7 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
-import { NO_TEST_SCAN } from "@/server/domain/review-flags";
+import { NO_TEST_SCAN } from "@/server/domain/review-flags.test-support";
 
 const REVIEWED = "a".repeat(40);
 const PUSHED = "b".repeat(40);

@@ -21,18 +21,13 @@ import { failedQuery } from "@/server/application/loggable-error.test-support";
 import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import {
-  computeMetrics,
-  type Metrics,
-  toSeriesMetrics,
-} from "@/server/domain/metrics";
+import { computeMetrics, type Metrics } from "@/server/domain/metrics";
 import { computeAspectMetrics } from "@/server/domain/metrics-aspects";
 import { computeStopReasons } from "@/server/domain/metrics-failures";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import {
-  computeSendBacks,
-  EMPTY_SEND_BACK_INPUT,
-} from "@/server/domain/metrics-send-backs";
+import { computeSendBacks } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
+import { toSeriesMetrics } from "@/server/domain/metrics.test-support";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {

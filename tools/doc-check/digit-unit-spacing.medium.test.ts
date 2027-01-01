@@ -47,7 +47,7 @@ const TEXT_ALLOWLIST: readonly {
     ["1.5", "倍"],
     ["2", "つ"],
   ].map((parts) => ({
-    file: "src/server/domain/markdown-prose.cases.ts",
+    file: "src/server/domain/markdown-prose.cases.test-support.ts",
     text: parts.join(" "),
     reason:
       "an input to the conversion of agent text, checked against the rendering of GitHub; the conversion treats the space of an input as it is",

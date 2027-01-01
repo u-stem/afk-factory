@@ -16,7 +16,7 @@ import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { createScratchSpaces } from "@/server/infrastructure/scratch-spaces";
 import { createAssistantMcp } from "@/server/presentation/assistant-mcp";

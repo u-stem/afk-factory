@@ -67,7 +67,11 @@ const TOOL_KINDS: ReadonlyMap<string, ToolKind> = new Map([
   [STRUCTURED_OUTPUT_TOOL, "submit"],
 ]);
 
-/** 種類の表に載せた道具の名前。要約の表(`SUMMARIZED_TOOLS`)と食い違わないことを、テストが確かめる。 */
+/**
+ * 種類の表に載せた道具の名前。要約の表(`SUMMARIZED_TOOLS`)と食い違わないことを、テストが確かめる。
+ *
+ * @testOnly 要約の表との食い違いを、テストが突き合わせる
+ */
 export const KNOWN_TOOLS: readonly string[] = Array.from(TOOL_KINDS.keys());
 
 /**

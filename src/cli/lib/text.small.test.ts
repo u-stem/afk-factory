@@ -11,7 +11,6 @@ import {
   escapeJson,
   expandTabs,
   padEnd,
-  padStart,
   stripControl,
   toOneLine,
   truncate,
@@ -35,16 +34,6 @@ describe("padEnd", () => {
 
   test("keeps a text that is already wide enough", () => {
     expect(padEnd("abcdef", 3)).toBe("abcdef");
-  });
-});
-
-describe("padStart", () => {
-  test("pads on the left by the display width", () => {
-    expect(padStart("12", 4)).toBe("  12");
-  });
-
-  test("keeps a text that is already wide enough", () => {
-    expect(padStart("abcdef", 3)).toBe("abcdef");
   });
 });
 

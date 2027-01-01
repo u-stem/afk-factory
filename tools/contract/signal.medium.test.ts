@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 
 // 本物の `main.ts` を、答えを返さない偽の `gh` に向けて動かし、実行の途中で SIGTERM を送る。
 // 偽の `gh` は PATH の先頭に置くので、GitHub には出ない。

@@ -28,7 +28,7 @@ const MERGE_SHA = "9".repeat(40);
 const STARTED_AGO = 165;
 const ENDED_AGO = 4;
 
-/** 離席の間に進んだタスク。`doneAgo` がなければ、マージ後の CI を待つところで終わる。 */
+/** 離席の間に進んだタスク。`done` が偽なら、マージ後の CI を待つところで終わる。 */
 type ProgressItem = {
   readonly key: string;
   readonly title: string;

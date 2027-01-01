@@ -18,7 +18,7 @@ export type FileChange = {
 /**
  * 注意が必要な変更の種類。保存する値なので、決めた名前を変えない。
  *
- * 画面と保存のための安定した鍵で、人に見せる文は `reviewFlagReason` が返す。
+ * 画面と保存のための安定した鍵で、人に見せる文は、印の `reason`(`REASONS`)が持つ。
  */
 export const REVIEW_FLAG_KINDS = [
   "agent_instructions",
@@ -73,16 +73,6 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   unread_commits: "コミットのメッセージが長く、閉じる語をすべては読めていない",
 };
 
-/**
- * 種類の、人に見せる理由を返す。
- *
- * @param kind 注意が必要な変更の種類。
- * @returns 日本語の理由。PR の本文に書く文と同じ。
- */
-export function reviewFlagReason(kind: ReviewFlagKind): string {
-  return REASONS[kind];
-}
-
 // 種類の短い名前。画面の表の行の名前(`src/shared/metrics-text.ts` の `CHANGE_FLAG_KIND_LABELS`)と同じ。
 // サーバーは shared を import しないので写してある。テストが突き合わせる。
 const LABELS = {
@@ -120,7 +110,7 @@ export function reviewFlagLabel(kind: ReviewFlagKind): string {
 /** 注意が必要な変更の、種類と、理由と、それに当たるパス。 */
 export type ReviewFlag = {
   readonly kind: ReviewFlagKind;
-  /** 人に見せる理由。種類から決まる(`reviewFlagReason`)。 */
+  /** 人に見せる理由。種類から決まる(`REASONS`)。 */
   readonly reason: string;
   /**
    * リポジトリ直下からのパス。変わったファイルの順。
@@ -185,9 +175,6 @@ export type TestScan = {
   readonly unread: readonly string[];
 };
 
-/** 中身を読んだファイルがない結果。 */
-export const NO_TEST_SCAN: TestScan = { skipped: [], unread: [] };
-
 /**
  * 変更の中身が、差分を読む人に見えるかを確かめた結果。パスは、リポジトリ直下からの、変わったファイルのパスである。
  */
@@ -197,9 +184,6 @@ export type ContentScan = {
   /** 文として差分に出るはずなのに、中身を差分で確かめられなかったファイル。git がバイナリとして扱ったか、差分を読めなかった。 */
   readonly unread: readonly string[];
 };
-
-/** 当たるファイルがない結果。 */
-export const NO_CONTENT_SCAN: ContentScan = { hidden: [], unread: [] };
 
 /**
  * パスが、テストのファイルの形か答える。
@@ -353,7 +337,7 @@ const RULES: readonly FlagRule[] = [
       "**/jest.config.*",
       "**/tsconfig*.json",
       "**/biome.json",
-      "**/knip.json",
+      "**/knip*.json",
     ],
     statuses: ANY_STATUS,
   },

@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 
 import { SKIP_ENV } from "@tools/run-queue/policy";
 
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 
 import { LOWER_LIMIT_ENV } from "./file-times";
 import { UNLOADED_LIST } from "./unloaded";

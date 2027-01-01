@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  ABSENT_MODE,
   type CiFileKind,
   ciLinkTargets,
   entryKind,
@@ -13,6 +12,7 @@ import {
   type SymlinkEntry,
   type TreeChange,
 } from "@/server/domain/ci-files";
+import { ABSENT_MODE } from "@/server/domain/ci-files.test-support";
 
 // 通常のファイルを変えた差分。mode は上書きできる。
 function change(

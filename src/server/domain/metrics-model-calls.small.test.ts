@@ -7,10 +7,10 @@ import {
   MODEL_CALL_ROWS,
   type ModelCallRow,
   type ModelEffortCallRow,
-  toSeriesMetrics,
 } from "@/server/domain/metrics";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
+import { toSeriesMetrics } from "@/server/domain/metrics.test-support";
 
 const EMPTY: MetricsInput = {
   pullRequests: [],

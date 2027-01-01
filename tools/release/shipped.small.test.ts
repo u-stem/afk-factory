@@ -34,6 +34,7 @@ describe("isShipped", () => {
     ".github/workflows/ci.yml",
     ".afktory/config.json",
     "knip.json",
+    "knip.production.json",
     "src/server/main.small.test.ts",
     "src/client/app/app.medium.test.tsx",
     "src/server/infrastructure/db/store.test-support.ts",

@@ -75,37 +75,6 @@ export const FLOW_PATTERN_STAGES = {
 /** パターンの名前。 */
 export type FlowPattern = keyof typeof FLOW_PATTERN_STAGES;
 
-/**
- * パターンごとの、人の確認を待つ門が付く工程の部品。部品を終えた後に、門がある。
- *
- * サーバーの `FLOW_PATTERNS` の `gates`(src/server/domain/flow-pattern.ts)の `after` と同じ値である。
- * パターンを足したときは、ここにも足さないと、型の検査が断る。
- */
-export const FLOW_PATTERN_GATES = {
-  implementation: [],
-  requirements_first: ["requirements"],
-  design_first: ["design"],
-  requirements_design_first: ["requirements", "design"],
-  setup: [],
-  investigation: [],
-  review: [],
-} as const satisfies Record<FlowPattern, readonly StagePart[]>;
-
-/**
- * パターンの門を、設計の後の1つにまとめるかを答える。
- *
- * サーバーの `combinesGates`(src/server/domain/flow-pattern.ts)と同じ答えである。
- *
- * @param pattern パターン。
- * @param chooser パターンを選んだもの。
- */
-export function combinesGates(
-  pattern: FlowPattern,
-  chooser: "human" | "factory" | null,
-): boolean {
-  return chooser === "factory" && FLOW_PATTERN_GATES[pattern].length > 1;
-}
-
 // 実装の流れの種別が選べるパターン。先頭が、既定である。
 const IMPLEMENTATION_CHOICES = [
   "implementation",

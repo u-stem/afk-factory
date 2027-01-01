@@ -10,7 +10,6 @@ import {
   isHumanReply,
   isReplyBurstOver,
   isReplyCandidate,
-  isReplyIgnoreReason,
   judgeReplyContent,
   judgeReplyMeta,
   REPLY_BODY_MAX,
@@ -39,16 +38,6 @@ function meta(overrides: Partial<ReplyMeta> = {}): ReplyMeta {
     ...overrides,
   };
 }
-
-describe("isReplyIgnoreReason", () => {
-  test("accepts a reason of the record", () => {
-    expect(isReplyIgnoreReason("no_write_access")).toBe(true);
-  });
-
-  test("rejects an unknown reason", () => {
-    expect(isReplyIgnoreReason("spam")).toBe(false);
-  });
-});
 
 describe("judgeReplyMeta", () => {
   const judge = (reply: ReplyMeta) => judgeReplyMeta(reply, "U_me", "U_author");

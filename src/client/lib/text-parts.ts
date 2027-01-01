@@ -2,14 +2,12 @@
  * 文の1片。`code` が真の片は、名前として、コードの字体で出す。
  *
  * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
- * `breakBefore` が真の名前の片は、前で改行してよい。
  * `nowrap` が真の片は、途中で改行しない。
  */
 export type TextPart = {
   readonly text: string;
   readonly code: boolean;
   readonly tight?: boolean;
-  readonly breakBefore?: boolean;
   readonly nowrap?: boolean;
 };
 
@@ -35,16 +33,6 @@ export function quotedLabel(text: string): TextPart {
 /** 名前の片。コードの字体で出す。 */
 export function code(text: string): TextPart {
   return { text, code: true };
-}
-
-/**
- * 前で改行してよい名前の片。コードの字体で出す。
- *
- * 前の文と名前の間の空白では、ふつう改行しない(docs/ui/principles.md の「日本語の改行」)。
- * 前の名前と、この名前がつながって1行に収まらないとき、名前を途中で折らずに、この名前を次の行へ送るために使う。
- */
-export function codeAfterBreak(text: string): TextPart {
-  return { text, code: true, breakBefore: true };
 }
 
 /**

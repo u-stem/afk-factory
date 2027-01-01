@@ -14,11 +14,11 @@ import {
   type ReviewOutcome,
   reviewOutcomeOf,
   type StatusStep,
-  toSeriesMetrics,
 } from "@/server/domain/metrics";
 import type { StartedRun } from "@/server/domain/metrics-failures";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
+import { toSeriesMetrics } from "@/server/domain/metrics.test-support";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlagKind } from "@/server/domain/review-flags";
 
@@ -1577,25 +1577,6 @@ describe("computeMetrics by the aspect", () => {
         findings: expect.objectContaining({ impact: 1, ui: 0 }),
       }),
     ]);
-  });
-});
-
-describe("toSeriesMetrics", () => {
-  test("drops the numbers that only the whole period has and keeps the others", () => {
-    const metrics = computeMetrics(EMPTY);
-
-    expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
-      Object.keys(metrics).filter(
-        (key) =>
-          key !== "byChange" &&
-          key !== "prePrReviews" &&
-          key !== "modelCalls" &&
-          key !== "sendBacks" &&
-          key !== "byAspect" &&
-          key !== "stopReasons" &&
-          key !== "internalErrorGroups",
-      ),
-    );
   });
 });
 

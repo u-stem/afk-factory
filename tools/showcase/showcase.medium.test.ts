@@ -392,7 +392,7 @@ describe("the finished away of the showcase", () => {
     expect(awayRepository().findOpen()).toBeUndefined();
   });
 
-  test("keeps the turns of a high risk pull request, a lower one, a question and a failure, in that order", () => {
+  test("keeps the turns of a pull request that needs care, a revised one, a question and a failure, in that order", () => {
     const keys = ["review", "revised", "awaiting-input", "failed"];
 
     expect(lastAway().end.turns.map((turn) => turn.workItemId)).toEqual(

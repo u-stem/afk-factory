@@ -1,13 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
-import {
-  computeMetrics,
-  type Metrics,
-  toSeriesMetrics,
-} from "@/server/domain/metrics";
+import { computeMetrics, type Metrics } from "@/server/domain/metrics";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
+import { toSeriesMetrics } from "@/server/domain/metrics.test-support";
 
 const EMPTY: Metrics = computeMetrics({
   pullRequests: [],

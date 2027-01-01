@@ -31,6 +31,7 @@ export const UNUSED_FILES = [
   "docs/README.md",
   "docs/glossary.md",
   "knip.json",
+  "knip.production.json",
   "lefthook.yml",
   "playwright.config.ts",
   "prh-notation.yml",

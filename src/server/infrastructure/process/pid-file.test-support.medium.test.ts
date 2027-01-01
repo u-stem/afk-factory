@@ -7,7 +7,7 @@ import {
   pidOfTimedOut,
   readPid,
   waitForPid,
-} from "@/server/infrastructure/process/pid-file";
+} from "@/server/infrastructure/process/pid-file.test-support";
 
 let folder: string;
 

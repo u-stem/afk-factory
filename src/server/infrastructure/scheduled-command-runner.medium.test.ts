@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ConfinedPaths } from "@/server/domain/run-place";
-import { pidOfTimedOut } from "@/server/infrastructure/process/pid-file";
+import { pidOfTimedOut } from "@/server/infrastructure/process/pid-file.test-support";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。

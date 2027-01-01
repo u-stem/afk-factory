@@ -7,7 +7,7 @@ import {
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
 import type { MetricsInput, MetricsPeriod } from "@/server/domain/metrics";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
 
 const PERIOD: MetricsPeriod = {
   since: new Date("2026-11-30T15:00:00.000Z"),

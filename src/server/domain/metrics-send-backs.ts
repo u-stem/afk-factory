@@ -89,15 +89,6 @@ export type SendBackMetrics = {
   };
 };
 
-/** 記録が1件もないときの、計算に使うもの。 */
-export const EMPTY_SEND_BACK_INPUT: SendBackInput = {
-  gateRedos: [],
-  gateArrivals: { requirements: 0, design: 0 },
-  changeRequestKinds: [],
-  pullRequestRedos: [],
-  pullRequestsInReview: 0,
-};
-
 // 並びの中の、値の数。
 function countOf<K extends string>(values: readonly K[], key: K): number {
   return values.filter((value) => value === key).length;

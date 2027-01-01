@@ -155,8 +155,8 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 - 外のネットワークに出ない
 - 他のテストと状態を共有しない
 - 子のプロセスがファイルに書いた pid は、次のどちらかで読む
-  - `src/server/infrastructure/process/pid-file.ts` の `waitForPid`
-  - `src/server/infrastructure/process/pid-file.ts` の `readPid`
+  - `src/server/infrastructure/process/pid-file.test-support.ts` の `waitForPid`
+  - `src/server/infrastructure/process/pid-file.test-support.ts` の `readPid`
 - 理由は、シェルの `echo $! > file` が、書く前にファイルを作るので、中身が空のことがあるためである
   - 空の中身を `Number` で読むと 0 になる
   - 0 を `process.kill` に渡すと、テストを流しているプロセスグループ全体にシグナルが届く
@@ -457,6 +457,53 @@ NODE_ENV=production PORT=23999 \
   - 着手しない理由を足すと、理由の一覧（`src/shared/idle-reasons.test-support.ts`）が型検査で落ちる
 - 数と単位は、続けて書く（「3日」「3時間」）
   - 決まりは `docs/development/writing.md` の「全角と半角の間にスペースを置く」にある
+
+## 製品が使わない export
+
+テストだけが使う関数や定数が製品に残っても、型検査もテストも落ちない。
+そのため、knip の本番モードで、製品のコードが使わないものを断る。
+
+- コマンドは `env CI=true bunx knip --production --config knip.production.json` である
+- 設定の SSOT は `knip.production.json` である
+- 見るのは、`src/` と `tools/release/` の、使われないファイルと export である
+  - 型の export と依存は見ない
+  - 同じファイルの中で使う export は断らない
+- テストと `*.test-support.*` は、使う側に数えない
+- ほかの `tools/` は、使う側にも対象にも数えない
+  - `tools/release/` は、製品の版を決めるために `src/` の関数を使う
+- 落ちたら、使われない export を消す
+- テストだけが使う値は、`*.test-support.ts` に移す
+- 製品の値をテストが突き合わせるために export するときは、理由を添える
+  - 書き方は、JSDoc の `@testOnly <理由>` である
+- `tools/` の道具が使う値にだけ、JSDoc の `@public` を付ける
+- JSDoc の `@internal` は付けない
+  - knip の本番モードは、使われていなくても通すため
+
+## コメントの名前
+
+名前を変えたり消したりした後に、コメントに古い名前が残ることを防ぐ。
+`tools/doc-check/comment-names.medium.test.ts` が確かめる。
+
+- 対象は、`src/`、`tools/`、`e2e/` の ts と tsx のコメントである
+- 見るのは、バッククォートで囲んだ名前1つである
+  - 小文字のすぐ後に大文字があるか、アンダースコアを持つ名前だけを見る
+  - `name()` のように、呼び出しの形でもよい
+- 名前がコメントの外のコードか、設定のファイルにあれば通る
+  - 設定のファイルは、sql、json、toml、yml、css、sh と、`bin/` である
+- `_` で終わる名前は、その後に続く名前があれば通る
+- このリポジトリの外の名前は、テストの `ALLOWED` に分類を添えて足す
+  - 使われなくなった名前は、テストが落とす
+- 次のものは見つけない
+  - バッククォートのない名前と、`a.name` のような式
+  - `REASONS` のような、大文字だけの1語の名前
+  - 同じ名前が、別の意味でコードに残っているもの
+    - テストの中にだけ残る名前も、コードにあるとみなす
+  - 引用符（`"` か `'`）を1つだけ含む正規表現か JSX の文の、同じ行の後ろに書いたコメント
+- テンプレート文字列の中の、次の形は、コメントの始まりとみなす
+  - `/*` は、次の `*/` までである
+  - `:` のすぐ後でない `//` は、行の終わりまでである
+  - その間にだけある名前は、コードにないとして落ちる
+  - 落ちたら、文字列を分けて書く
 
 ## 偽物と本物のつなぎ
 

@@ -18,7 +18,6 @@ import {
   type AuditCandidate,
   type AuditEvidence,
   chooseAudits,
-  isAuditBasis,
   mayAudit,
   mergedAuditText,
 } from "@/server/domain/merged-audit";
@@ -112,20 +111,6 @@ describe("the limits of the audit", () => {
 describe("AUDIT_BASES", () => {
   test("lists the sample, the caution, the many lines and the manual", () => {
     expect(AUDIT_BASES).toEqual(["sample", "caution", "many_lines", "manual"]);
-  });
-});
-
-describe("isAuditBasis", () => {
-  test("accepts a listed basis", () => {
-    expect(isAuditBasis("caution")).toBe(true);
-  });
-
-  test("accepts the manual basis", () => {
-    expect(isAuditBasis("manual")).toBe(true);
-  });
-
-  test("refuses a value that is not listed", () => {
-    expect(isAuditBasis("daily")).toBe(false);
   });
 });
 

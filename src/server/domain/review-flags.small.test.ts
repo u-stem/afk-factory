@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test";
 import {
   changedTestFiles,
   type FileChange,
-  NO_CONTENT_SCAN,
-  NO_TEST_SCAN,
   type ReviewFlagKind,
-  reviewFlagReason,
   reviewFlags as reviewFlagsOf,
   touchedFlagKinds,
 } from "@/server/domain/review-flags";
+import {
+  NO_CONTENT_SCAN,
+  NO_TEST_SCAN,
+} from "@/server/domain/review-flags.test-support";
 
 const NO_CLOSING = { references: [], unread: [] };
 
@@ -124,6 +125,11 @@ describe("reviewFlags", () => {
     ],
     ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
+    [
+      "knip of the product code",
+      "knip.production.json",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
   ])("flags a changed file (%s)", (_case, path, reason) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       { kind: expect.any(String), reason, paths: [path] },
@@ -485,14 +491,6 @@ describe("reviewFlags", () => {
         unread: ["c".repeat(40)],
       }).map((flag) => flag.kind),
     ).toEqual(["ci_files", "closing_reference", "unread_commits"]);
-  });
-
-  test("returns the reason that every flag carries for its kind", () => {
-    const flags = reviewFlags([modified("CLAUDE.md")], [], [], NO_CLOSING);
-
-    expect(flags.map((flag) => flag.reason)).toEqual(
-      flags.map((flag) => reviewFlagReason(flag.kind)),
-    );
   });
 
   test("flags a path in protectedPaths", () => {

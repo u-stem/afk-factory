@@ -28,7 +28,7 @@ export type LeakVerdict =
  *
  * @param leaks 秘密の値の走査。
  * @param stop 走査の間も受ける、止める合図。
- * @param input `fullName` は走査するリポジトリ。`from` の後から `to` までを走査する。`ignoreFrom` は、除外を読むコミット。`agentRetry` は、見つかったときの詳細に、やり直すとエージェントが書き直すことを添えるか。
+ * @param input `fullName` は走査するリポジトリ。`from` の後から `to` までを走査する。`ignoreFrom` は、除外を読むコミット。
  * @returns 走査の結果。
  */
 export async function scanCommits(
@@ -69,7 +69,7 @@ export async function scanCommits(
  *
  * @param leaks 秘密の値の走査。
  * @param stop 走査の間も受ける、止める合図。
- * @param input `title` と `body` は走査する文。`agentRetry` は、見つかったときの詳細に、やり直すとエージェントが書き直すことを添えるか。
+ * @param input `title` と `body` は走査する文。
  * @returns 走査の結果。
  */
 export async function scanPullRequestText(

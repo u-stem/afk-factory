@@ -14,19 +14,18 @@ const OPENING_BRACKET = /^[（「『［【〔]/u;
  * 名前の片は途中で折らない。パスは `/` の後でだけ折る(`PathText`)。名前の片に接するかっこは、字の空きを詰める(`halt`)。
  * `nowrap` の片(操作の名前)も、途中で折らない。
  * 名前の片の後に続く開きかっこの前では、改行してよい。
- * `breakBefore` の名前の片の前でも、改行してよい(`<wbr>`)。
  */
 export function TextParts({ parts }: { parts: readonly TextPart[] }) {
   // 片の並びは描くたびに同じなので、位置を鍵にする。
   return parts.map((part, index) => {
     if (part.code) {
       return (
-        <Fragment key={index}>
-          {part.breakBefore === true && <wbr />}
-          <code className="rounded-sm bg-foreground/5 px-1 font-mono text-[12px] wrap-anywhere">
-            <PathText text={part.text} />
-          </code>
-        </Fragment>
+        <code
+          key={index}
+          className="rounded-sm bg-foreground/5 px-1 font-mono text-[12px] wrap-anywhere"
+        >
+          <PathText text={part.text} />
+        </code>
       );
     }
     if (part.nowrap === true) {

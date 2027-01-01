@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
-import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+import {
+  readPid,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file.test-support";
 import {
   createProcessRegistry,
   type ProcessRegistry,

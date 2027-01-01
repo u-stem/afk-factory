@@ -104,7 +104,6 @@ export function ExtensionBlockerStatus({
                 title={extensionBlockerTitle(blocker)}
                 actions={
                   <RowActionButton
-                    size="sm"
                     icon={RotateCwIcon}
                     pending={check.pending}
                     pendingText="確認中"

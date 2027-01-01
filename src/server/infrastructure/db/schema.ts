@@ -1386,7 +1386,7 @@ export const githubPullRequests = sqliteTable(
     number: integer("number").notNull(),
     // PR の URL。GitHub が返した値のまま持つ。
     url: text("url").notNull(),
-    // レビューのきっかけ。値は domain が決め(`PullRequestTrigger`)、CHECK を付けない。今は `label` だけ。
+    // レビューのきっかけ。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。今は `label` だけ。
     trigger: text("trigger").notNull(),
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),

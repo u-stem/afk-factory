@@ -39,6 +39,7 @@ export const ROOT_FILES: readonly string[] = [
   "components.json",
   "drizzle.config.ts",
   "knip.json",
+  "knip.production.json",
   "lefthook.yml",
   "mise.toml",
   "package.json",

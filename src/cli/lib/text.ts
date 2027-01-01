@@ -42,16 +42,6 @@ export function padEnd(text: string, width: number): string {
 }
 
 /**
- * 左に空白を足して、幅をそろえる。幅を超えていれば、そのまま返す。
- *
- * @param text 文字列。
- * @param width そろえる桁数。
- */
-export function padStart(text: string, width: number): string {
-  return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
-}
-
-/**
  * 幅に収まるよう、末尾を省略記号に替えて切る。収まるなら、そのまま返す。
  *
  * 書記素の途中では切らない。省略記号も幅に数える。

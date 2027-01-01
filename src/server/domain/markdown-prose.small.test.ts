@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
-import { VERIFIED_CASES } from "@/server/domain/markdown-prose.cases";
+import { VERIFIED_CASES } from "@/server/domain/markdown-prose.cases.test-support";
 
-// 表(`markdown-prose.cases.ts`)の文は、整えた後の文を GitHub の描画で確かめてある。ここでは、整えた後の文が変わっていないことを確かめる。
+// 表(`markdown-prose.cases.test-support.ts`)の文は、整えた後の文を GitHub の描画で確かめてある。ここでは、整えた後の文が変わっていないことを確かめる。
 describe("proseText on the sentences checked against GitHub's renderer", () => {
   test.each(VERIFIED_CASES.map(([input, expected]) => [input, expected]))(
     "turns %j into %j",

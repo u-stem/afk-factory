@@ -58,7 +58,7 @@ export interface MergedAuditStore {
    * タスクの種別は問わない。削除の印のあるタスクの PR も含める。
    * 変更の要約は、PR を作った実行と、その PR への修正の実行のうち、要約を持つ、いちばん新しい実行のものである。
    * 読み戻せない要約は、記録がないものとして扱う。
-   * 並びは決めない。選ぶのは domain である(`chooseAudit`)。
+   * 並びは決めない。選ぶのは domain である(`chooseAudits`)。
    *
    * @param sinceMs この時刻(UTC のミリ秒)以後にマージを取り込んだものだけを返す。
    */

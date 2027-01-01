@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  combinesGates as serverCombinesGates,
   defaultPatternOf as serverDefaultPatternOf,
   documentsOf as serverDocumentsOf,
   FLOW_PATTERNS as SERVER_FLOW_PATTERNS,
@@ -13,12 +12,10 @@ import {
 import { WORK_ITEM_KINDS as SERVER_WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import type { WorkItemKind } from "@/shared/api-types";
 import {
-  combinesGates,
   defaultPatternOf,
   type DocumentChoice,
   documentChoiceOf,
   documentsOf,
-  FLOW_PATTERN_GATES,
   FLOW_PATTERN_STAGES,
   type FlowPattern,
   isFlowPattern,
@@ -28,21 +25,6 @@ import {
   STAGE_PARTS,
 } from "@/shared/flow-pattern";
 import { GATE_DOCUMENT_NAMES } from "@/shared/gate-document-text";
-
-describe("combinesGates", () => {
-  test.each(["human", "factory", null] as const)(
-    "answers as the server does for the chooser %s",
-    (chooser) => {
-      const patterns = Object.keys(FLOW_PATTERN_STAGES).filter(isFlowPattern);
-
-      expect(
-        patterns.map((pattern) => combinesGates(pattern, chooser)),
-      ).toEqual(
-        patterns.map((pattern) => serverCombinesGates(pattern, chooser)),
-      );
-    },
-  );
-});
 
 describe("STAGE_PARTS", () => {
   test("is the same as the stage parts of the server", () => {
@@ -64,33 +46,6 @@ describe("FLOW_PATTERN_STAGES", () => {
 
     expect(shared).toEqual(server);
   });
-});
-
-describe("FLOW_PATTERN_GATES", () => {
-  test("is the same as the parts that the gates of the server follow", () => {
-    const shared: Readonly<Record<string, readonly string[]>> =
-      FLOW_PATTERN_GATES;
-    const server: Readonly<Record<string, readonly string[]>> =
-      Object.fromEntries(
-        Object.entries(SERVER_FLOW_PATTERNS).map(([pattern, definition]) => [
-          pattern,
-          definition.gates.map((gate) => gate.after),
-        ]),
-      );
-
-    expect(shared).toEqual(server);
-  });
-
-  test.each(Object.entries(FLOW_PATTERN_GATES))(
-    "follows only parts that the stages of the pattern %s have",
-    (pattern, gated) => {
-      const stages: Readonly<Record<string, readonly string[]>> =
-        FLOW_PATTERN_STAGES;
-      const parts = stages[pattern] ?? [];
-
-      expect(gated.filter((part) => !parts.includes(part))).toEqual([]);
-    },
-  );
 });
 
 describe("defaultPatternOf", () => {

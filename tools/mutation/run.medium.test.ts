@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+import {
+  readPid,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file.test-support";
 
 import {
   createRepository,
