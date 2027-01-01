@@ -52,6 +52,7 @@ const ALL_CHANGED: FactorySettings = {
   parallelRuns: 3,
   parallelWrites: 2,
   parallelDockerRuns: 2,
+  canceledWorkDays: 7,
   issueLabelPrefix: "blog",
   auditItemDestination: { productId: "product-a", repository: "acme/api" },
   agentModel: "opus",

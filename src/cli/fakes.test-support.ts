@@ -571,6 +571,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       parallelRuns: 1,
       parallelWrites: 1,
       parallelDockerRuns: 1,
+      canceledWorkDays: 30,
       issueLabelPrefix: "afk",
       auditItemDestination: null,
       agentModel: null,

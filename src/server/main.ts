@@ -1394,6 +1394,10 @@ function scheduledChecksSoon() {
 function mergedAuditSoon() {
   if (!stopped) watchMergedAudit();
 }
+// 片付けを、次の回を待たずに流す。前の回が流れている間は、見張りが飛ばすので、その次の回で片付く。
+function cleanUpSoon() {
+  if (!stopped) watchCleanUp();
+}
 // Issue と PR のラベルが変わったら、どちらも読み直す。ラベルは、同じ接頭辞で決まるため。
 function labelsChanged() {
   issueIntakeSoon();
@@ -2276,6 +2280,8 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
     onPullRequestReviewChanged: pullRequestReviewSoon,
     // マージした PR の監査を入れたとき、次の回を待たずに、監査を足すかを調べる。抜き取りの1日の数は、記録から数えるので、入れ切りを繰り返しても、抜き取りは増えない。
     onMergedAuditEnabled: mergedAuditSoon,
+    // 中止した作業を残す日数を短くしたとき、次の回を待たずに、期間を過ぎたものを片付ける。
+    onCanceledWorkShortened: cleanUpSoon,
   });
 }
 // 画面と CLI は、同じ API を通る。サーバーからは、見分けられない。
@@ -3068,6 +3074,7 @@ const apiUseCases: ApiUseCases = {
       workspaceDir: dirname(dirs.repos),
     }),
     store: workspaceUsageFile,
+    cleanups: runCleanupRepository,
   }),
   // 設定の「Docker」のページと、`afktory setup` が読む。MCP の入口には渡さない。
   getDockerOverview: createGetDockerOverview({
@@ -3834,6 +3841,7 @@ const cleanUpRuns = createCleanUpRuns({
   git,
   folders: runFolders,
   clock: systemClock,
+  settings: settingsRepository,
   runs: runRepository,
   control,
   dirs,

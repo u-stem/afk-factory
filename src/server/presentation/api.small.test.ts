@@ -594,6 +594,7 @@ const DATA_LOCATION = {
   database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data", lastBytes: 3_300_000_000 },
   freeBytes: 418_000_000_000,
+  canceledWorkAt: [new Date("2026-12-04T09:00:00.000Z")],
 };
 
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
@@ -6476,6 +6477,7 @@ describe("GET /api/factory", () => {
           parallelRuns: 1,
           parallelWrites: 1,
           parallelDockerRuns: 1,
+          canceledWorkDays: 30,
           issueLabelPrefix: "afk",
           auditItemDestination: null,
           agentModel: null,
@@ -12823,7 +12825,10 @@ describe("GET /api/data-location", () => {
   test("returns the places, the size of the database and the free bytes", async () => {
     const result = await send(fakeUseCases(), "/api/data-location");
 
-    expect(result).toEqual({ status: 200, body: DATA_LOCATION });
+    expect(result).toEqual({
+      status: 200,
+      body: { ...DATA_LOCATION, canceledWorkAt: ["2026-12-04T09:00:00.000Z"] },
+    });
   });
 
   test("returns null for the path of a database in memory", async () => {
@@ -12861,7 +12866,10 @@ describe("GET /api/data-location", () => {
 
     const result = await send(useCases, "/api/data-location");
 
-    expect(result.body).toEqual(DATA_LOCATION);
+    expect(result.body).toEqual({
+      ...DATA_LOCATION,
+      canceledWorkAt: ["2026-12-04T09:00:00.000Z"],
+    });
   });
 });
 

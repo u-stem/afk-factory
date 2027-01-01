@@ -29,6 +29,7 @@ import {
   FIRST_DOC_SLUG,
 } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
+import { CanceledWorkDaysRow } from "@/client/features/factory/components/canceled-work-days-row";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { GithubSyncPull } from "@/client/features/factory/components/github-sync-pull";
@@ -1284,7 +1285,14 @@ function SettingsGeneralRoute() {
         />
       )}
       {dataLocation !== null && (
-        <LiveDataLocationGroup location={dataLocation} />
+        <LiveDataLocationGroup location={dataLocation}>
+          {factory !== null && (
+            <CanceledWorkDaysRow
+              current={factory.settings.canceledWorkDays}
+              canceledAt={dataLocation.canceledWorkAt}
+            />
+          )}
+        </LiveDataLocationGroup>
       )}
     </GeneralSettings>
   );

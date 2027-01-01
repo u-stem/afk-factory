@@ -65,7 +65,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import { RECORDING_LIMITS } from "@/server/domain/recording";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
-import { canceledCleanupDueMs } from "@/server/domain/retention";
+import { CANCELED_WORK_DAYS, purgeThreshold } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
 import { SCREENSHOT_LIMITS } from "@/server/domain/screenshots";
@@ -220,7 +220,10 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const startAfterMaxDays = START_AFTER_MAX_AHEAD_MS / MS_PER_DAY;
 
 const defaults = DEFAULT_FACTORY_SETTINGS;
-const retentionDays = canceledCleanupDueMs(new Date(0)) / MS_PER_DAY;
+const retentionDays = -purgeThreshold(new Date(0)) / MS_PER_DAY;
+const canceledWorkDays = CANCELED_WORK_DAYS.map((days) => `${days}日`).join(
+  "、",
+);
 
 // 見に行く間隔は、`src/server/main.ts` の中だけの定数である。読み込むとサーバーが起きるので、文字から読む。
 const mainSource = await Bun.file(join(REPO_ROOT, "src/server/main.ts")).text();
@@ -555,15 +558,14 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `コメントは、${INTAKE_QUIET_PERIOD_MS / MS_PER_MINUTE}分ほど待ってから`,
   ],
   ["docs/guide/data.md", `| 削除したタスク | ${retentionDays}日を過ぎると`],
-  ["docs/guide/data.md", `中止から${retentionDays}日を過ぎた後`],
+  ["docs/guide/data.md", `設定の期間（初めは${defaults.canceledWorkDays}日）`],
+  ["docs/guide/data.md", `${canceledWorkDays}から選べます`],
+  ["docs/reference/data.md", `選べるのは、${canceledWorkDays}です`],
+  ["docs/reference/data.md", `初めは${defaults.canceledWorkDays}日です`],
   ["docs/guide/data.md", `削除したタスクは、${retentionDays}日の間は戻せます`],
   [
     "docs/guide/data.md",
     `空きが増えるのは、${retentionDays}日を過ぎて、完全に消えた後です`,
-  ],
-  [
-    "docs/guide/data.md",
-    `中止したものの空きが増えるのは、${retentionDays}日を過ぎた後です`,
   ],
   [
     "docs/guide/upgrading.md",

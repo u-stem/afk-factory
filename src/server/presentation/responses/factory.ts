@@ -106,6 +106,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       parallelRuns: settings.parallelRuns,
       parallelWrites: settings.parallelWrites,
       parallelDockerRuns: settings.parallelDockerRuns,
+      canceledWorkDays: settings.canceledWorkDays,
       issueLabelPrefix: settings.issueLabelPrefix,
       auditItemDestination: settings.auditItemDestination,
       agentModel: settings.agentModel,

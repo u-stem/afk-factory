@@ -4,6 +4,7 @@ import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 const runFixture = createRunFixture(new Date("2026-12-03T09:00:00.000Z"));
 
@@ -42,12 +43,12 @@ function setUp(options: Options = {}) {
   const taken: string[] = [];
   const rescheduled: RunCleanup[] = [];
   const errors: [string, unknown][] = [];
-  const asked: number[] = [];
+  const asked: [number, number][] = [];
   const due = options.due ?? [cleanup("run-1")];
   const cleanUp = createCleanUpRuns({
     cleanups: {
-      listDue: (nowMs) => {
-        asked.push(nowMs);
+      listDue: (nowMs, canceledBeforeMs) => {
+        asked.push([nowMs, canceledBeforeMs]);
         return due;
       },
       take: (runId) => {
@@ -72,6 +73,9 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => NOW },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, canceledWorkDays: 3 }),
+    },
     runs: {
       hasOtherOnBranch: (runId) =>
         options.sharedBranch?.includes(runId) === true,
@@ -97,12 +101,14 @@ function setUp(options: Options = {}) {
 }
 
 describe("createCleanUpRuns", () => {
-  test("asks for the cleanups due now", async () => {
+  test("asks for the cleanups due now, and the canceled work older than the setting", async () => {
     const { cleanUp, asked } = setUp();
 
     await cleanUp();
 
-    expect(asked).toEqual([NOW.getTime()]);
+    expect(asked).toEqual([
+      [NOW.getTime(), new Date("2026-12-01T09:00:00.000Z").getTime()],
+    ]);
   });
 
   test("removes the worktree and the branch of a due cleanup", async () => {

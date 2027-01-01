@@ -1422,6 +1422,20 @@
       "when": 1798777328092,
       "tag": "0202_settle_accepted_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "6",
+      "when": 1798779656610,
+      "tag": "0203_keep_canceled_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "6",
+      "when": 1798779657817,
+      "tag": "0204_date_canceled_work_by_cancel",
+      "breakpoints": true
     }
   ]
 }

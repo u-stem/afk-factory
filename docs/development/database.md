@@ -2775,6 +2775,7 @@
 | `branch`            | text    | 実行が使った、作業のブランチ。NOT NULL                                    |
 | `remove_run_folder` | integer | 実行のフォルダごと消すか。NOT NULL。0 か 1                                |
 | `due_at`            | integer | 片付けてよくなる時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
+| `after_cancel`      | integer | 中止のために残しているか。NOT NULL。0 か 1。既定値 0                      |
 
 - 実行の作業のフォルダと、作業ごとの複製を、後で片付ける予定を持つ
   - いつ予定に残すかは、[docs/factory/pipeline.md](../factory/pipeline.md) の「片付け」にある
@@ -2786,9 +2787,13 @@
 - タスクの状態と一緒に足すか消すときは、状態と同じトランザクションで書く
 - 外部キーを付けない
   - タスクを完全に消して、実行の行が消えた後も残すため
+- `after_cancel` が 1 の行の `due_at` は、中止の時刻である
+  - 中止から設定の日数（`factory_settings.canceled_work_days`）を過ぎたら片付ける
+  - 日数を足した時刻を残さないのは、設定を変えたときに、前に中止した行にも効かせるため
 - 同じ実行の予定は1行にまとめる
   - フォルダごと消すかは、どちらかが消すなら消す
   - 時刻は、早いほうにする
+  - 中止のために残すのは、どちらも中止の予定のときだけにする
 
 ### run_sandboxes
 
@@ -3050,6 +3055,7 @@
 | `parallel_runs`                  | integer | 同時に進める実行の数。NOT NULL。1、2、3。既定値 1                                          |
 | `parallel_writes`                | integer | 同じリポジトリで同時に PR を書く実行の数。NOT NULL。1、2。既定値 1                         |
 | `parallel_docker_runs`           | integer | 同時に VM を使う実行の数。NOT NULL。1、2。既定値 1                                         |
+| `canceled_work_days`             | integer | 中止した作業のフォルダを残す日数。NOT NULL。1、3、7、14、30。既定値 30                     |
 | `keep_awake`                     | integer | 実行と点検の間と、待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1             |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                                             |
 | `issue_intake`                   | integer | Issue からタスクを足すか。NOT NULL。0 か 1。既定値 0                                       |
@@ -3083,6 +3089,7 @@
   - `parallel_runs`
   - `parallel_writes`
   - `parallel_docker_runs`
+  - `canceled_work_days`
   - `issue_label_prefix`
   - `issue_intake`
   - `pull_request_review`

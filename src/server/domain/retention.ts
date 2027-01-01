@@ -1,9 +1,29 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 削除の印を付けた行と、利用者が中止した実行の作業のフォルダを残す期間。定番のゴミ箱と同じく30日にする。
+// 削除の印を付けた行を残す期間。定番のゴミ箱と同じく30日にする。
 const RETENTION_MS = 30 * DAY_MS;
+
+/**
+ * `CanceledWorkDays` の値の一覧。画面の選択肢の並びでもある。
+ *
+ * いちばん長い値は、削除したタスクを残す期間と同じにする。
+ */
+export const CANCELED_WORK_DAYS = [1, 3, 7, 14, 30] as const;
+
+/** 利用者が中止した実行の worktree とブランチを残す日数。 */
+export type CanceledWorkDays = (typeof CANCELED_WORK_DAYS)[number];
+
+/**
+ * 値が `CanceledWorkDays` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+export function isCanceledWorkDays(value: unknown): value is CanceledWorkDays {
+  return isOneOf(CANCELED_WORK_DAYS, value);
+}
 
 // 失敗の記録(内部エラーの件数と、サーバーの起動)を残す日数。1年前と比べられる長さにする。
 const FAILURE_RETENTION_DAYS = 400;
@@ -21,15 +41,16 @@ export function purgeThreshold(now: Date): number {
 }
 
 /**
- * 利用者が中止した実行の worktree とブランチを、片付けてよくなる時刻を返す。
+ * 利用者が中止した実行の worktree とブランチを、片付けてよい境目を返す。中止の時刻がこれ以前のものを片付ける。
  *
- * 期間は、タスクの削除を完全に消すまでと同じにする。
+ * 予定には中止の時刻だけを残し、境目は片付ける回ごとに決める。設定を変えたら、前に中止したものにも効かせるため。
  *
- * @param canceledAt 中止した時刻。
- * @returns 中止から30日後の時刻(UTC のミリ秒)。
+ * @param now 今の時刻。
+ * @param days 残す日数。設定の `canceledWorkDays`。
+ * @returns 今から `days` 日前の時刻(UTC のミリ秒)。
  */
-export function canceledCleanupDueMs(canceledAt: Date): number {
-  return canceledAt.getTime() + RETENTION_MS;
+export function canceledWorkThreshold(now: Date, days: number): number {
+  return now.getTime() - days * DAY_MS;
 }
 
 /**

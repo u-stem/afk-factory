@@ -60,7 +60,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/application/start-pull-request-rereviews.ts": [35],
   "src/server/application/start-state.ts": [19],
   "src/server/application/sync-pull-requests.ts": [28],
-  "src/server/application/update-factory-settings.ts": [16],
   "src/server/application/update-work-item.ts": [20],
   "src/server/domain/auto-resolution.ts": [16],
   "src/server/domain/command-backing.ts": [30],

@@ -17,13 +17,14 @@ import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 export function dataLocationRoutes(useCases: ApiUseCases) {
   return new Hono()
     .get("/data-location", async (c) => {
-      const { database, workspace, freeBytes } =
+      const { database, workspace, freeBytes, canceledWorkAt } =
         await useCases.getDataLocation();
       return c.json(
         {
           database: { path: database.path, bytes: database.bytes },
           workspace: { path: workspace.path, lastBytes: workspace.lastBytes },
           freeBytes,
+          canceledWorkAt: canceledWorkAt.map((at) => at.toISOString()),
         },
         200,
       );
