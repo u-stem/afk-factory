@@ -143,6 +143,8 @@ describe("splitKeptParts", () => {
       [loose("変更1"), kept("2ファイル")],
     ],
     ["a counter of mixed letters", "100ミリ秒", [loose("10"), kept("0ミリ秒")]],
+    ["a length of time", "5日間の", [kept("5日間"), loose("の")]],
+    ["a counter with a small ke", "3ヶ月の", [kept("3ヶ月"), loose("の")]],
     ["a decimal", "1.5倍", [kept("1.5倍")]],
     ["a grouped number", "1,234人", [kept("1,2"), loose("3"), kept("4人")]],
     ["the parts of a date", "1月15日", [kept("1月"), loose("1"), kept("5日")]],
