@@ -4,7 +4,7 @@ import type { UntrustedPart } from "@/server/domain/untrusted-text";
 // 要件と設計の頼みが共有する、人の注文の渡し方。文書ごとに違う文と区切りは、それぞれの頼みの文(`run-work-item-requirements-prompts.ts`、`run-work-item-design-prompts.ts`)が持つ。
 
 /** 複数の注文を1つの区切りに並べるときの、注文どうしの区切りの行。 */
-export const NOTE_SEPARATOR = "\n\n---\n\n";
+const NOTE_SEPARATOR = "\n\n---\n\n";
 
 /**
  * 承認した文書に添える、人の注文を渡す区切りの名前。

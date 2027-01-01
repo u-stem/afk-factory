@@ -1427,14 +1427,14 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     },
   );
 
-  test("hands the note of the revision before to the next one, and refuses a third", async () => {
+  test("hands the note and the place of the revision before to the next one, and refuses a third", async () => {
     const { resume, prompts, redoMockup, shown } = await asked();
     await resume();
     const again = () =>
       redoMockup("item-1", "run-1", {
         digest: shown().digest,
         note: "Make it wide.",
-        places: [],
+        places: [{ ...PLACE, label: "Save" }],
       });
     const second = await again();
     prompts.length = 0;
@@ -1445,5 +1445,13 @@ describe("a revision of the mockup that a person asks for at the gate of the des
       { ok: false, reason: "conflict" },
     ]);
     expect(prompts[0]).toMatch(/<human-note-earlier-[^>]+>\nMove the box\.\n/);
+    const labelIn = (tag: string) =>
+      new RegExp(`<${tag}-(?!earlier)[^>]+>[^<]*"label": "([^"]+)"`).exec(
+        prompts[0] ?? "",
+      )?.[1];
+    expect([
+      labelIn("mockup-places-earlier"),
+      labelIn("mockup-places"),
+    ]).toEqual(["Search", "Save"]);
   });
 });

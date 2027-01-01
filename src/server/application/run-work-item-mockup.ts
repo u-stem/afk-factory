@@ -247,11 +247,10 @@ async function revisionResultOf(
             screen: screenOf(design.details) ?? "",
             file,
             openPoints: current.openPoints,
-            notes: [
-              ...revisions.filter(({ result }) => result?.outcome === "drawn"),
-              open,
-            ].map(({ note }) => note),
-            places: open.places ?? [],
+            earlier: revisions.filter(
+              ({ result }) => result?.outcome === "drawn",
+            ),
+            current: open,
           },
           () => context.deps.ids.generate(),
           method,

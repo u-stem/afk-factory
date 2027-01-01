@@ -1356,8 +1356,21 @@ export const PROMPT_TARGETS = {
           BOTH.map((revising) => mockupReportPrompt(form, refusal, revising)),
       ),
     ),
-  mockupRevisionPrompt: (sample) =>
-    redoNotesOf(sample).flatMap((notes) =>
+  mockupRevisionPrompt: (sample) => {
+    const instruction = {
+      note: sample.body,
+      places: [
+        {
+          number: 1,
+          label: sample.body,
+          heading: null,
+          tag: "p",
+          nth: 1,
+          html: sample.body,
+        },
+      ],
+    };
+    return [[], [instruction]].flatMap((earlier) =>
       ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
         (method) =>
           mockupRevisionPrompt(
@@ -1365,23 +1378,15 @@ export const PROMPT_TARGETS = {
               screen: sample.body,
               file: MOCKUP,
               openPoints: [sample.body],
-              notes,
-              places: [
-                {
-                  number: 1,
-                  label: sample.body,
-                  heading: null,
-                  tag: "p",
-                  nth: 1,
-                  html: sample.body,
-                },
-              ],
+              earlier,
+              current: instruction,
             },
             sampleNonce,
             method,
           ),
       ),
-    ),
+    );
+  },
   investigationPrompt: (sample) =>
     nameUsesOf(sample).map((uses) =>
       investigationPrompt(itemOf(sample), sampleNonce, uses),
