@@ -143,7 +143,6 @@ export function seedFailedCi(context: ShowcaseContext): void {
     costUsd: 0.2,
     activeMs: 3 * 60 * 1000,
     conflictHeadSha: FIXING_HEAD,
-    placeKind: "sandbox",
   });
   context.move("ci-fixing", "running", "paused", {
     reason: "pause",

@@ -5,6 +5,7 @@ import {
   COST_BREAKDOWN_HEADING,
   costBreakdownRows,
 } from "@/cli/lib/run-cost-text";
+import { runPlaceText } from "@/cli/lib/run-place-text";
 import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
@@ -167,7 +168,6 @@ import {
   revisionMarkOf,
   runResultLabelOf,
 } from "@/shared/run-labels";
-import { runPlaceText } from "@/shared/run-place-text";
 import { shownStatusOf } from "@/shared/shown-status";
 import { issueReference, sourceLabel } from "@/shared/source-label";
 import { runsTotalCostText } from "@/shared/total-cost-text";
