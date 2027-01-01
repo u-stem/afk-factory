@@ -105,6 +105,22 @@ describe("readItemOverview", () => {
     expect(read({ figure })?.figure).toEqual(figure);
   });
 
+  test("leaves out the row of a table that has an empty cell", () => {
+    const figure: ItemOverview["figure"] = {
+      kind: "table",
+      title: "After a failure",
+      omits: false,
+      head: ["Failure", "What happens"],
+      rows: [{ cells: ["Network", "Tries again"] }, { cells: ["Login", " "] }],
+    };
+
+    expect(read({ figure })?.figure).toEqual({
+      ...figure,
+      omits: true,
+      rows: [{ cells: ["Network", "Tries again"] }],
+    });
+  });
+
   test("does without a figure that has no content", () => {
     expect(
       read({

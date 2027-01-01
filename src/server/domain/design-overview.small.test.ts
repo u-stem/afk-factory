@@ -222,6 +222,11 @@ describe("the figure of readOverview", () => {
   test.each<[string, DesignFigure]>([
     ["has no title", { ...FLOW, title: " " }],
     [
+      "is a flow without a step",
+      { ...FLOW, trunk: [{ text: " ", by: "app", added: true }] },
+    ],
+    ["is a table with a blank head", { ...TABLE, head: ["Case", " "] }],
+    [
       "is a sample with a line that the design does not have",
       { ...SAMPLE, lines: [{ text: "total  6", added: true }] },
     ],

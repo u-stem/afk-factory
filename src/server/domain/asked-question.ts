@@ -42,6 +42,7 @@ export function plainLineOf(text: string): string {
  * エージェントが書いた、文の並びを整える。1つずつ `plainLineOf` を通し、空になったものを落とす。
  *
  * @param texts エージェントが書いた文の並び。
+ * @returns 空でない文の並び。1つも残らなければ、空の並び。
  */
 export function plainLinesOf(texts: readonly string[]): readonly string[] {
   return texts.map(plainLineOf).filter((text) => text !== "");

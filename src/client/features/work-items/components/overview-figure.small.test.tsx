@@ -122,15 +122,17 @@ describe("OverviewFigure", () => {
     );
   });
 
-  test("marks nothing in a figure that does not tell what is new", () => {
+  test("marks no step of a flow that does not tell what is new", () => {
+    const trunk = [{ text: "It fails", by: "app" }] as const;
+
+    expect(textOf(html({ ...FLOW, trunk: [...trunk], branches: [] }))).toBe(
+      "After a failureIt fails",
+    );
+  });
+
+  test("marks no row of a table that does not tell what is new", () => {
     expect(
-      textOf(
-        html({
-          ...FLOW,
-          trunk: [{ text: "It fails", by: "app" }],
-          branches: [],
-        }),
-      ),
-    ).toBe("After a failureIt fails");
+      html({ ...TABLE, rows: [{ cells: ["Empty", "Nothing"] }] }),
+    ).not.toMatch(/追加|bg-tone-main-fill/);
   });
 });

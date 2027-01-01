@@ -269,8 +269,6 @@ function figureBody(figure: FigureView): ReactNode {
  * 変わるものを見せる図。設計の要点と、説明の要点で使う。
  *
  * 新しく増える所には、地の色と「+」の印を付ける。印を持たない説明の要点の図には、どこにも付けない。どの文も、エージェントが書いた、書かれたとおりの文字で出す。
- *
- * @param props `figure` は、どちらかの図。
  */
 export function OverviewFigure({ figure }: { figure: FigureView }) {
   const allNew = figure.kind === "flow" && isAllNew(figure);

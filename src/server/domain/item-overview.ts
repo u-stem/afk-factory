@@ -47,7 +47,7 @@ export const ITEM_OVERVIEW_SIZES = {
   /** 作業の前と、作業の後。 */
   change: 60,
   changes: 3,
-  cautions: 2,
+  cautions: 3,
   undecided: 4,
   notDoing: 2,
   /** 変わること、決まっていないこと、しないことの1文。 */
@@ -60,7 +60,7 @@ export const ITEM_OVERVIEW_SIZES = {
 /**
  * タスクの要点を作る起動の、金額と時間の上限。設定では変えられない。
  *
- * 実際の説明を測った値(0.04〜0.10米ドル、4〜15秒)に、強い effort を選んだときの分を足しても収まるように決めた。
+ * 実際の説明を測った値(0.03〜0.10米ドル、4〜16秒)に、強い effort を選んだときの分を足しても収まるように決めた。
  */
 export const ITEM_OVERVIEW_LIMITS = {
   budgetUsd: 0.5,

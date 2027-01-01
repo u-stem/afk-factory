@@ -40,11 +40,7 @@ export function OverviewHeading({
   );
 }
 
-/**
- * 設計の要点と、説明の要点の、1つの節。
- *
- * @param props `yours` は、読む人が決めるか、することの節か。
- */
+/** 設計の要点と、説明の要点の、1つの節。`yours` は、読む人が決めるか、することの節か。 */
 export function OverviewSection({
   title,
   yours = false,

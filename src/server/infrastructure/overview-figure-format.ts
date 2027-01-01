@@ -9,6 +9,7 @@ import {
  * エージェントに書かせる1行の形。頼む長さの1.5倍まで受け取る。文が1つ少し長いだけで、全部を失わないようにするためである。
  *
  * @param asked 頼む長さ(コードポイントの数)。
+ * @returns 空の文と、緩めた上限を超える文を断る形。
  */
 export const line = (asked: number) =>
   z
@@ -34,6 +35,7 @@ export const TABLE_ROW = z.strictObject({
  * 流れの図の形。
  *
  * @param step 段の形。
+ * @returns 段と枝の件数を、頼む上限までにした形。
  */
 export const flowFigure = <Step extends z.ZodType>(step: Step) =>
   z.strictObject({
@@ -51,6 +53,7 @@ export const flowFigure = <Step extends z.ZodType>(step: Step) =>
  * 表の図の形。
  *
  * @param row 行の形。
+ * @returns 列と行の件数を、頼む上限までにした形。
  */
 export const tableFigure = <Row extends z.ZodType>(row: Row) =>
   z.strictObject({
