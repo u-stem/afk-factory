@@ -72,7 +72,26 @@ describe("nextActionOf", () => {
       "依頼を確認",
     ],
     ["a result", { status: "reported", turn: "report" }, "結果を確認"],
-    ["a question", { status: "awaiting_input", turn: "question" }, "回答する"],
+    [
+      "a stop that asks something",
+      { status: "awaiting_input", turn: "question", briefKind: "decide" },
+      "回答する",
+    ],
+    [
+      "a stop where the work was done already",
+      { status: "awaiting_input", turn: "question", briefKind: "settled" },
+      "完了を確認",
+    ],
+    [
+      "a stop that could not finish the work",
+      { status: "awaiting_input", turn: "question", briefKind: "stuck" },
+      "原因を確認",
+    ],
+    [
+      "a stop whose kind is not known",
+      { status: "awaiting_input", turn: "question", briefKind: null },
+      "原因を確認",
+    ],
     ["a failure", { status: "failed", turn: "failure" }, "原因を確認"],
     [
       "a stop that the factory gave up on",

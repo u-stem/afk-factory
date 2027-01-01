@@ -41,6 +41,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     children: null,
     splitParent: false,
     inputState: null,
+    briefKind: null,
     findingFixWait: null,
     continuationWait: null,
     findingFixOrigin: null,

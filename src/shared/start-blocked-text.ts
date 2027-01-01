@@ -81,7 +81,7 @@ export function reviewBacklogConsequence(
 ): string {
   const wanted = [
     ...(inReviewCount === 0 ? [] : ["PR を確認する"]),
-    ...(awaitingInputCount === 0 ? [] : ["入力待ちに回答する"]),
+    ...(awaitingInputCount === 0 ? [] : ["入力待ちに対応する"]),
     ...(gateReviewCount === 0 ? [] : ["要件と設計を確認する"]),
   ];
   // どれも0件なら、PR の確認待ちを書く(`reviewBacklogText` と同じ)。

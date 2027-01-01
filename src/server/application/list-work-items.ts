@@ -37,6 +37,7 @@ import {
   humanTurnOf,
   type HumanTurnSource,
 } from "@/server/domain/human-turn";
+import type { BriefKind } from "@/server/domain/input-brief";
 import {
   type PostMergeProblem,
   postMergeProblemOf,
@@ -99,6 +100,11 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly inputState: "unanswered" | "queued" | null;
   /**
+   * 人の答えを待っている止まりの、要点の種類。人に決めてほしいことがあるか、もう済んでいたか、終わらなかったか。
+   * 一覧の行の、次にすることを決めるのに使う。要点がない止まりと、答えを待っていないタスクは null。
+   */
+  readonly briefKind: BriefKind | null;
+  /**
    * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
    * 一覧の行の状態と、題の下の理由を決めるのに使う。枠を待つだけのタスクと、続きを待っていないタスクは null。
    */
@@ -153,7 +159,7 @@ export type ListedWorkItem = WorkItemSummary & {
 function inputStateOf(
   item: Pick<WorkItemSummary, "id" | "status">,
   queued: ReadonlySet<string>,
-  unanswered: ReadonlySet<string>,
+  unanswered: Pick<ReadonlyMap<string, unknown>, "has">,
 ): "unanswered" | "queued" | null {
   if (item.status !== "awaiting_input") return null;
   if (queued.has(item.id)) return "queued";
@@ -310,9 +316,13 @@ export function createListWorkItems(deps: {
     const queuedItemIds = new Set(
       deps.changeRequests.listQueued().map((request) => request.workItemId),
     );
-    // 開いた止まりは、タスクごとに1つまでなので、タスクの ID の集合で足りる。
-    const unansweredItemIds = new Set(
-      deps.inputRequests.listUnanswered().map((request) => request.workItemId),
+    // 開いた止まりは、タスクごとに1つまでなので、タスクの ID で引ける。値は、要点の種類である。
+    const unansweredKinds = new Map(
+      deps.inputRequests
+        .listUnanswered()
+        .map(
+          ({ workItemId, brief }) => [workItemId, brief?.kind ?? null] as const,
+        ),
     );
     const queuedInputItemIds = new Set(
       deps.inputRequests.listAnswered().map((request) => request.workItemId),
@@ -364,7 +374,7 @@ export function createListWorkItems(deps: {
         const inputState = inputStateOf(
           item,
           queuedInputItemIds,
-          unansweredItemIds,
+          unansweredKinds,
         );
         const continuationWait = continuationWaitOf(
           { status: item.status, inputState, run },
@@ -397,6 +407,7 @@ export function createListWorkItems(deps: {
           ...childrenOf(deps.splits, item, childStates),
           splitParent: splitParents.has(item.id),
           inputState,
+          briefKind: unansweredKinds.get(item.id) ?? null,
           continuationWait,
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,

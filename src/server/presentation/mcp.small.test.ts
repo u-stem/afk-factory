@@ -72,6 +72,7 @@ const SUMMARY: ListedWorkItem = {
   childrenProgress: null,
   splitParent: false,
   inputState: null,
+  briefKind: null,
   findingFixWait: null,
   continuationWait: null,
   findingFixOrigin: null,

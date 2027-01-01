@@ -15,6 +15,7 @@ import {
 import type { WorkItemLineage } from "@/server/application/work-item-lineage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type { BriefKind } from "@/server/domain/input-brief";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
@@ -114,7 +115,11 @@ const CI_REPAIR: CurrentCiFailure = {
 };
 
 // 開いた止まり。中身は、一覧の行に使わない。
-function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
+function stopOf(
+  workItemId: string,
+  answeredAt: Date | null,
+  briefKind?: BriefKind,
+): InputRequest {
   return {
     id: `input-of-${workItemId}`,
     workItemId,
@@ -122,7 +127,10 @@ function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
     failureKind: "checks_failed",
     facts: null,
     factsUnreadable: true,
-    brief: null,
+    brief:
+      briefKind === undefined
+        ? null
+        : { kind: briefKind, headline: "止まった", facts: [], questions: [] },
     agentMessage: null,
     agentMessageTruncated: false,
     askedAt: STARTED_AT,
@@ -227,6 +235,8 @@ function setUp(
     >;
     /** 人の答えを待っている、開いた止まりのタスクの ID。 */
     readonly unansweredItemIds?: readonly string[];
+    /** 上の止まりの、要点の種類。省いたタスクの止まりには、要点がない。 */
+    readonly briefKinds?: Readonly<Record<string, BriefKind>>;
     /** 人が答えて、続きの実行を待っている止まりのタスクの ID。 */
     readonly queuedInputItemIds?: readonly string[];
     /** 元の Issue の変化を、知らせているとするタスクの ID。 */
@@ -343,7 +353,9 @@ function setUp(
     },
     inputRequests: {
       listUnanswered: () =>
-        (options.unansweredItemIds ?? []).map((id) => stopOf(id, null)),
+        (options.unansweredItemIds ?? []).map((id) =>
+          stopOf(id, null, options.briefKinds?.[id]),
+        ),
       listAnswered: () =>
         (options.queuedInputItemIds ?? []).map((id) => stopOf(id, STARTED_AT)),
     },
@@ -615,6 +627,7 @@ describe("createListWorkItems", () => {
         children: null,
         splitParent: false,
         inputState: null,
+        briefKind: null,
         findingFixWait: null,
         continuationWait: null,
         findingFixOrigin: null,
@@ -934,6 +947,26 @@ describe("createListWorkItems", () => {
     });
 
     expect(listWorkItems().items[0]?.inputState).toBe("unanswered");
+  });
+
+  test("tells what kind of stop an item waits with", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      unansweredItemIds: ["id-1"],
+      briefKinds: { "id-1": "settled" },
+    });
+
+    expect(listWorkItems().items[0]?.briefKind).toBe("settled");
+  });
+
+  test.each([
+    ["the stop has no brief", ["id-1"]],
+    ["the item has no open stop", []],
+  ])("tells no kind when %s", (_case, unansweredItemIds) => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      unansweredItemIds,
+    });
+
+    expect(listWorkItems().items[0]?.briefKind).toBeNull();
   });
 
   test("tells an item that a person answered and that waits for a slot", () => {
