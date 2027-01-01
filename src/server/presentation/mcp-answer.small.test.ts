@@ -503,6 +503,22 @@ describe.each([
     ]).toEqual([reason, []]);
   });
 
+  test("tells that nothing is found for an item that is gone", async () => {
+    const { useCases } = setUp({
+      overrides: { getWorkItem: () => undefined },
+    });
+
+    expect(
+      (
+        await call(useCases, name, {
+          inputRequestId: STOP_ID,
+          digest: "0".repeat(64),
+          ...extra,
+        })
+      )?.isError,
+    ).toBe(true);
+  });
+
   test("refuses without writing when no stop waits", async () => {
     const { useCases, calls } = setUp();
 
@@ -644,22 +660,6 @@ describe("complete_without_change", () => {
     await call(useCases, "complete_without_change", read);
 
     expect(calls).toEqual([]);
-  });
-
-  test("tells that nothing is found for an item that is gone", async () => {
-    const { useCases } = setUp({
-      overrides: { getWorkItem: () => undefined },
-    });
-
-    expect(
-      (
-        await call(useCases, "complete_without_change", {
-          inputRequestId: STOP_ID,
-          digest: "0".repeat(64),
-          closeIssue: false,
-        })
-      )?.isError,
-    ).toBe(true);
   });
 });
 
