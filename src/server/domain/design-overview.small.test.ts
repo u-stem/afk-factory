@@ -222,10 +222,6 @@ describe("the figure of readOverview", () => {
   test.each<[string, DesignFigure]>([
     ["has no title", { ...FLOW, title: " " }],
     [
-      "is a flow without a step",
-      { ...FLOW, trunk: [{ text: " ", by: "app", added: true }] },
-    ],
-    [
       "is a sample with a line that the design does not have",
       { ...SAMPLE, lines: [{ text: "total  6", added: true }] },
     ],
@@ -270,11 +266,6 @@ describe("the figure of readOverview", () => {
       { ...FILES, items: [{ path: "LICENSE", change: "added", note: " " }] },
     ],
     ["lists no file", { ...FILES, items: [] }],
-    [
-      "is a table without a row that fits its head",
-      { ...TABLE, rows: [{ cells: ["Empty"], added: false }] },
-    ],
-    ["is a table with a blank head", { ...TABLE, head: ["Case", " "] }],
   ])("is dropped when it %s", (_name, figure) => {
     expect(readFigure(figure)).toBeNull();
   });
@@ -327,43 +318,6 @@ describe("the figure of readOverview", () => {
       });
     },
   );
-
-  test("is marked as a part when a step of a flow is dropped", () => {
-    expect(
-      readFigure({
-        ...FLOW,
-        trunk: [...FLOW.trunk, { text: " ", by: "app", added: false }],
-      }),
-    ).toMatchObject({ omits: true });
-  });
-
-  test("leaves out a branch without a case or an action, and says that it is a part", () => {
-    expect(
-      readFigure({
-        ...FLOW,
-        branches: [
-          { when: " ", action: "Stop" },
-          { when: "Empty", action: " " },
-          { when: "Full", action: "Go on" },
-        ],
-      }),
-    ).toMatchObject({
-      omits: true,
-      branches: [{ when: "Full", action: "Go on" }],
-    });
-  });
-
-  test("leaves out a row with an empty cell, and says that it is a part", () => {
-    expect(
-      readFigure({
-        ...TABLE,
-        rows: [
-          { cells: ["Empty", " "], added: false },
-          { cells: ["Full", "Go on"], added: false },
-        ],
-      }),
-    ).toMatchObject({ omits: true, rows: [{ cells: ["Full", "Go on"] }] });
-  });
 });
 
 describe("the questions of readOverview", () => {

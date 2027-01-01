@@ -40,7 +40,7 @@ import type {
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
-import type { Overview } from "@/server/domain/overview";
+import type { ItemOverview } from "@/server/domain/item-overview";
 import { omissionsSection } from "@/server/domain/pr-omissions";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
@@ -56,10 +56,14 @@ const IMAGES = [
 ] as const;
 const IMAGE_FAILURES = [{ reason: "too_large", count: 1 }] as const;
 
-const OVERVIEW: Overview = {
+const OVERVIEW: ItemOverview = {
   before: "It stops.",
   after: "It retries.",
-  blocks: [],
+  changes: ["The log tells why"],
+  figure: null,
+  cautions: [],
+  undecided: [],
+  notDoing: [],
 };
 
 const ITEM: WorkItem = {

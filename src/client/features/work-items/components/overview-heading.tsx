@@ -19,7 +19,7 @@ export function YouMark({ className }: { className?: string }) {
 }
 
 /**
- * 設計の要点の、節の見出し。
+ * 設計の要点と、説明の要点の、節の見出し。
  *
  * @param props `yours` は、読む人が決めるか、することの節か。人の番の印を付ける。
  */
@@ -37,5 +37,27 @@ export function OverviewHeading({
       {yours && <YouMark />}
       {children}
     </h3>
+  );
+}
+
+/**
+ * 設計の要点と、説明の要点の、1つの節。
+ *
+ * @param props `yours` は、読む人が決めるか、することの節か。
+ */
+export function OverviewSection({
+  title,
+  yours = false,
+  children,
+}: {
+  title: string;
+  yours?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <OverviewHeading yours={yours}>{title}</OverviewHeading>
+      <div className="mt-2.5">{children}</div>
+    </section>
   );
 }

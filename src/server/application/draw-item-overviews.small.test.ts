@@ -8,21 +8,21 @@ import type {
 import type { DescribedItem } from "@/server/application/ports/item-overview-repository";
 import type { ToollessJudgementDeps } from "@/server/application/toolless-judgement";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
-import { ITEM_OVERVIEW_MIN_LENGTH } from "@/server/domain/item-overview";
-import type { Overview } from "@/server/domain/overview";
+import {
+  ITEM_OVERVIEW_MIN_LENGTH,
+  type ItemOverview,
+} from "@/server/domain/item-overview";
 
 const LONG = "a".repeat(ITEM_OVERVIEW_MIN_LENGTH);
 
-const OVERVIEW: Overview = {
+const OVERVIEW: ItemOverview = {
   before: "It stops.",
   after: "It retries.",
-  blocks: [
-    {
-      kind: "list",
-      title: "Not covered",
-      items: ["Login"],
-    },
-  ],
+  changes: ["The log tells why"],
+  figure: null,
+  cautions: [],
+  undecided: [],
+  notDoing: [],
 };
 
 const itemOf = (id: string, changed: Partial<DescribedItem> = {}) =>
@@ -41,7 +41,7 @@ function setUp(
     readonly deps?: Partial<ToollessJudgementDeps>;
     /** 答えの形が合わないか。 */
     readonly unreadable?: boolean;
-    /** 図解を書く所が、例外を投げるか。 */
+    /** 要点を書く所が、例外を投げるか。 */
     readonly writeFails?: boolean;
     /** エージェントが動いている間に、止める合図を出すか。 */
     readonly abortWhileRunning?: boolean;
@@ -51,7 +51,7 @@ function setUp(
 ) {
   const state = { items };
   const requests: AgentRequest[] = [];
-  const recorded: (readonly [string, Overview])[] = [];
+  const recorded: (readonly [string, ItemOverview])[] = [];
   const logged: string[] = [];
   const abort = new AbortController();
   const outcome: AgentOutcome = {

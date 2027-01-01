@@ -207,13 +207,11 @@ const FULL_DETAIL: WorkItemDetail = detail({
   overview: {
     before: "MARK-item-overview-before",
     after: "MARK-item-overview-after",
-    blocks: [
-      {
-        kind: "list",
-        title: "MARK-item-overview-title",
-        items: ["MARK-item-overview-tag"],
-      },
-    ],
+    changes: ["MARK-item-overview-change"],
+    figure: null,
+    cautions: ["MARK-item-overview-caution"],
+    undecided: ["MARK-item-overview-undecided"],
+    notDoing: ["MARK-item-overview-not-doing"],
   },
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],

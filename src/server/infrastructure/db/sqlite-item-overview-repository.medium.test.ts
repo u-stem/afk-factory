@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
-import type { Overview } from "@/server/domain/overview";
+import type { ItemOverview } from "@/server/domain/item-overview";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   workItemOverviews,
@@ -19,16 +19,14 @@ const ITEM = {
   description: "People cannot find it.",
 };
 
-const overviewOf = (before: string): Overview => ({
+const overviewOf = (before: string): ItemOverview => ({
   before,
   after: "They find it.",
-  blocks: [
-    {
-      kind: "list",
-      title: "Not covered",
-      items: ["Login"],
-    },
-  ],
+  changes: ["The log tells why"],
+  figure: null,
+  cautions: [],
+  undecided: [],
+  notDoing: [],
 });
 
 let db: AppDatabase;

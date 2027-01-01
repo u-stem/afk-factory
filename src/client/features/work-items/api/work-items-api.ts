@@ -78,6 +78,9 @@ export type {
   WorkLogEntry,
 };
 
+/** タスクの説明の要点。 */
+export type ItemOverviewView = NonNullable<WorkItemDetail["overview"]>;
+
 /** 終わった仕事の一覧の1回分。サブタスクに分けた仕事は、親のタスクが、サブタスクを持つ。`hasMore` は、続きの仕事があるか。 */
 type FinishedWorkPage = {
   readonly works: readonly WorkItemSummary[];

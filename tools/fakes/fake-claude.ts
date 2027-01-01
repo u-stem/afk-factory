@@ -738,21 +738,24 @@ export const FAKE_OVERVIEW = {
   alternatives: [],
 } as const;
 
-/** 偽の claude が書く、タスクの説明の図解。形は `infrastructure/item-overview-format.ts` に合わせる。 */
+/** 偽の claude が書く、タスクの説明の要点。形は `infrastructure/item-overview-format.ts` に合わせる。 */
 export const FAKE_ITEM_OVERVIEW = {
-  before: "一覧に、足したタスクが出ない。",
-  after: "一覧に、足したタスクが出る。",
-  blocks: [
-    {
-      kind: "flow",
-      title: "偽の claude が描いた流れ",
-      trunk: [
-        { text: "タスクを足す", tone: "person" },
-        { text: "一覧に出る", tone: "main" },
-      ],
-      branches: [],
-    },
-  ],
+  before: "一覧に、足したタスクが出ない",
+  after: "一覧に、足したタスクが出る",
+  changes: ["一覧の件数に、足したタスクが入る"],
+  figure: {
+    kind: "flow",
+    title: "偽の claude が描いた流れ",
+    omits: false,
+    trunk: [
+      { text: "タスクを足す", by: "you" },
+      { text: "一覧に出る", by: "app" },
+    ],
+    branches: [],
+  },
+  cautions: [],
+  undecided: [],
+  notDoing: [],
 } as const;
 
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
@@ -1359,7 +1362,7 @@ const FIXED_ANSWERS = [
   ["html", FAKE_MOCKUP],
   ["dropped", FAKE_COORDINATION],
   ["irreversible", FAKE_OVERVIEW],
-  ["blocks", FAKE_ITEM_OVERVIEW],
+  ["undecided", FAKE_ITEM_OVERVIEW],
   ["headline", FAKE_BRIEF],
 ] as const;
 

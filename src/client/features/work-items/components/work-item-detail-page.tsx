@@ -77,7 +77,7 @@ export type WorkLogData = {
 /**
  * タスクの詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`、`/items/$id/log`)。
  *
- * 説明は、図解があれば図解を先に出す(`ItemDescription`)。全文は Markdown として出し、生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
+ * 説明は、要点があれば要点を先に出す(`ItemDescription`)。全文は Markdown として出し、生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。

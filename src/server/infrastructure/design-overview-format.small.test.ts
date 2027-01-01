@@ -18,9 +18,9 @@ import {
 import {
   DESIGN_OVERVIEW_SIZES,
   FILE_CHANGES,
-  FLOW_ACTORS,
   readOverview,
 } from "@/server/domain/design-overview";
+import { FLOW_ACTORS } from "@/server/domain/overview-figure";
 import {
   DESIGN_OVERVIEW_FORMAT,
   parseStoredOverview,

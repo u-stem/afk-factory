@@ -39,6 +39,15 @@ export function plainLineOf(text: string): string {
 }
 
 /**
+ * エージェントが書いた、文の並びを整える。1つずつ `plainLineOf` を通し、空になったものを落とす。
+ *
+ * @param texts エージェントが書いた文の並び。
+ */
+export function plainLinesOf(texts: readonly string[]): readonly string[] {
+  return texts.map(plainLineOf).filter((text) => text !== "");
+}
+
+/**
  * エージェントが作った問いを、画面に出せる形に整える。
  *
  * 空の選択肢があれば、番号がずれるので、選択肢ごと落として、文で答えてもらう。ない選択肢を勧めていれば、勧めを外す。

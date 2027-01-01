@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { expectForAll } from "@tools/test-support/property.test-support";
 import {
   array,
+  boolean,
   constant,
   constantFrom,
   oneof,
@@ -11,45 +12,58 @@ import {
 } from "fast-check";
 
 import {
-  ITEM_OVERVIEW_BLOCKS_MAX,
+  ITEM_OVERVIEW_SIZES,
+  type ItemOverview,
   readItemOverview,
 } from "@/server/domain/item-overview";
-import { OVERVIEW_SIZES, OVERVIEW_TONES } from "@/server/domain/overview";
 import {
   ITEM_OVERVIEW_FORMAT,
   parseStoredItemOverview,
 } from "@/server/infrastructure/item-overview-format";
 
-const OVERVIEW = {
-  before: "It stops.",
-  after: "It retries.",
-  blocks: [
-    {
-      kind: "list",
-      title: "Not covered",
-      items: ["Login"],
-    },
-  ],
+const OVERVIEW: ItemOverview = {
+  before: "It stops",
+  after: "It retries",
+  changes: ["The log tells why"],
+  figure: {
+    kind: "flow",
+    title: "After a failure",
+    omits: false,
+    trunk: [{ text: "Fails", by: "app" }],
+    branches: [{ when: "Network", action: "Tries again" }],
+  },
+  cautions: [],
+  undecided: [],
+  notDoing: [],
 };
 
 describe("ITEM_OVERVIEW_FORMAT", () => {
   test("reads an answer in the shape", () => {
-    expect<unknown>(ITEM_OVERVIEW_FORMAT.parse(OVERVIEW)).toEqual(OVERVIEW);
+    expect(ITEM_OVERVIEW_FORMAT.parse(OVERVIEW)).toEqual(OVERVIEW);
+  });
+
+  test("reads a sentence that is a little longer than it was asked for", () => {
+    const longer = {
+      ...OVERVIEW,
+      before: "a".repeat(ITEM_OVERVIEW_SIZES.change + 1),
+    };
+
+    expect(ITEM_OVERVIEW_FORMAT.parse(longer)).toEqual(longer);
   });
 
   test.each<[string, unknown]>([
     ["with questions", { ...OVERVIEW, questions: [] }],
     [
-      "with a sentence that is too long",
-      { ...OVERVIEW, before: "a".repeat(OVERVIEW_SIZES.change + 1) },
+      "with a sentence that is much too long",
+      { ...OVERVIEW, before: "a".repeat(ITEM_OVERVIEW_SIZES.change * 2) },
     ],
     [
-      "with more parts than an overview of a description may have",
+      "with more changes than it was asked for",
       {
         ...OVERVIEW,
-        blocks: Array.from(
-          { length: ITEM_OVERVIEW_BLOCKS_MAX + 1 },
-          () => OVERVIEW.blocks[0],
+        changes: Array.from(
+          { length: ITEM_OVERVIEW_SIZES.changes + 1 },
+          () => "The log tells why",
         ),
       },
     ],
@@ -60,9 +74,7 @@ describe("ITEM_OVERVIEW_FORMAT", () => {
 
 describe("parseStoredItemOverview", () => {
   test("reads back what was stored", () => {
-    expect<unknown>(parseStoredItemOverview(JSON.stringify(OVERVIEW))).toEqual(
-      OVERVIEW,
-    );
+    expect(parseStoredItemOverview(JSON.stringify(OVERVIEW))).toEqual(OVERVIEW);
   });
 
   test.each(["{}", "not JSON"])("reads nothing from %s", (text) => {
@@ -71,46 +83,35 @@ describe("parseStoredItemOverview", () => {
 
   // 空白だけの文は、頼む形を通るが、1行に整えると空になる。
   const text = constantFrom("Login", " ", "\u200b", "a\nb");
-  const note = option(text);
-  const mark = record({ text, tone: constantFrom(...OVERVIEW_TONES) });
-  const list = <T>(item: Parameters<typeof array<T>>[0], minLength: number) =>
-    array(item, { minLength, maxLength: 3 });
-  const branch = record({
-    when: mark,
-    action: text,
-    note,
-    result: option(mark),
-  });
-  const block = oneof(
+  const list = <T>(item: Parameters<typeof array<T>>[0], minLength = 0) =>
+    array(item, { minLength, maxLength: 2 });
+  const caption = { title: text, omits: boolean() };
+  const figure = oneof(
     record({
       kind: constant("flow"),
-      title: text,
-      trunk: list(mark, 1),
-      branches: list(branch, 0),
+      ...caption,
+      trunk: list(record({ text, by: constantFrom("app", "you") }), 1),
+      branches: list(record({ when: text, action: text })),
     }),
-    record({
-      kind: constant("steps"),
-      title: text,
-      items: list(record({ text, note }), 2),
-    }),
-    record({
-      kind: constant("numbers"),
-      title: text,
-      items: list(record({ value: text, note: text }), 1),
-    }),
-    record({ kind: constant("list"), title: text, items: list(text, 1) }),
     record({
       kind: constant("table"),
-      title: text,
+      ...caption,
       head: list(text, 2),
-      rows: list(list(mark, 2), 1),
+      rows: list(record({ cells: list(text, 2) }), 1),
     }),
-    record({ kind: constant("diagram"), title: text, source: text }),
   );
 
   test("reads back every overview that was kept from an answer", async () => {
     await expectForAll(
-      record({ before: text, after: text, blocks: list(block, 1) }),
+      record({
+        before: text,
+        after: text,
+        changes: list(text),
+        figure: option(figure),
+        cautions: list(text),
+        undecided: list(text),
+        notDoing: list(text),
+      }),
       (answer) => {
         const kept = readItemOverview(ITEM_OVERVIEW_FORMAT.parse(answer));
         return (
