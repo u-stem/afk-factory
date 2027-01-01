@@ -271,8 +271,9 @@
     - 今の実行だけに付ける
   - 行の詳細と、下の補足の行は、切らずに、下の行へ折る
   - 囲いか VM の中で動いた実行は、費用の後ろに、そのことを書く
-    - 文は、画面の状況のタブと同じ関数（`runPlaceText`）で作る
-      - 置き場は、`src/shared/run-place-text.ts` である
+    - 文は、`src/cli/lib/run-place-text.ts` の `runPlaceText` で作る
+    - 画面は出さない
+      - 理由は、[detail.md](../ui/detail.md) の「詳細の実行の情報」にある
   - 詳細の終わりには、版と、動いたモデルと、実際に使われた effort をこの順に並べる
     - 起動の記録がない実行は、どれも出さない
     - モデルと effort の文は、画面の状況のタブと同じ関数（`modelAndEffortText`）で作る
