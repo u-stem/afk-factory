@@ -3,7 +3,6 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import { readConfigText } from "@/server/application/read-config-text";
 import type { FailedCheckLog } from "@/server/application/review-ci";
 import type { RunStop } from "@/server/application/run-control";
 import {
@@ -113,7 +112,7 @@ export async function readConfig(
   sha: string,
 ): Promise<RepoConfig> {
   const read = flow.deps.parseRepoConfig(
-    await readConfigText(flow.deps.git, flow.run.repository, sha),
+    await flow.deps.git.readFile(flow.run.repository, sha, CONFIG_PATH),
   );
   flow.stop.check();
   if (read.kind === "missing") {

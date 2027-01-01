@@ -2,7 +2,7 @@ import { CountedFailure } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
-import { readConfigText } from "@/server/application/read-config-text";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 
 /**
  * 設定のファイルがないか壊れていて着手できないリポジトリを、取り込み直さない長さと、複製できない知らせを繰り返さない長さ。
@@ -106,7 +106,7 @@ export function createRepositoryConfigs(deps: {
       return remembered.read;
     }
     const read = deps.parseRepoConfig(
-      await readConfigText(deps.git, repository, sha),
+      await deps.git.readFile(repository, sha, CONFIG_PATH),
     );
     reads.set(repository, { sha, read });
     return read;

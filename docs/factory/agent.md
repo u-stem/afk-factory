@@ -2396,7 +2396,6 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
     - `.claude/skills/` には置かない
       - 人の手元のセッションにも、skill として現れるため
     - `.afktory/` の変更は、注意が必要な変更として PR に出る
-    - ここに何もないときだけ、前の名前の `.afk-factory/methods/` を読む
 - 名前の一覧の SSOT は `src/server/domain/stage-methods.ts` の `METHOD_NAMES` である
   - 利用者向けの一覧は、[repositories.md](../reference/repositories.md) の「工程の手法」にある
   - 食い違うと、`tools/doc-check/stage-methods.medium.test.ts` が落ちる

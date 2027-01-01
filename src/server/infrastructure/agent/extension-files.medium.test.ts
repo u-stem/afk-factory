@@ -385,33 +385,6 @@ describe("readRepositoryStage", () => {
       });
     });
 
-    test("reads the former folder while the present one has no methods", async () => {
-      expect(
-        await readMethods({
-          ".afk-factory/methods/afk-design-data.md": "data",
-          ".afk-factory/methods/README.md": "x",
-          ".afktory/config.json": "{}",
-        }),
-      ).toEqual({
-        methods: [{ name: "afk-design-data.md", content: "data" }],
-        skipped: [
-          ".afk-factory/methods/README.md: ignored because it is not the name of a method file that can be replaced",
-        ],
-      });
-    });
-
-    test("leaves the former folder alone when the present one has a method", async () => {
-      expect(
-        await readMethods({
-          ".afk-factory/methods/afk-design-flow.md": "former",
-          [`${DIR}/afk-design-data.md`]: "data",
-        }),
-      ).toEqual({
-        methods: [{ name: "afk-design-data.md", content: "data" }],
-        skipped: [],
-      });
-    });
-
     test("notes once a folder whose name differs only in case", async () => {
       expect(
         await readMethods({
