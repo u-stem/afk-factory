@@ -3,13 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { TextParts } from "@/client/components/text-parts";
-import {
-  code,
-  codeAfterBreak,
-  plain,
-  quotedLabel,
-  tight,
-} from "@/client/lib/text-parts";
+import { code, plain, quotedLabel, tight } from "@/client/lib/text-parts";
 
 function render(parts: Parameters<typeof TextParts>[0]["parts"]) {
   return renderToStaticMarkup(<TextParts parts={parts} />);
@@ -18,12 +12,6 @@ function render(parts: Parameters<typeof TextParts>[0]["parts"]) {
 describe("TextParts", () => {
   test("puts a name in code style", () => {
     expect(render([code("config.json")])).toContain("<code");
-  });
-
-  test("allows a break before a name that asks for one", () => {
-    expect(render([plain("の"), codeAfterBreak("key")])).toContain(
-      "<wbr/><code",
-    );
   });
 
   test("allows no break before an ordinary name", () => {

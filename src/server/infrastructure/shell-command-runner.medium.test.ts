@@ -14,7 +14,7 @@ import { NO_CONFINEMENT } from "@/server/infrastructure/confinement/confinement.
 import {
   pidOfTimedOut,
   waitForPid,
-} from "@/server/infrastructure/process/pid-file";
+} from "@/server/infrastructure/process/pid-file.test-support";
 import {
   createProcessRegistry,
   type ProcessRegistry,

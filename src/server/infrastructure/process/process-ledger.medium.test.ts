@@ -19,7 +19,7 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 import {
   createProcessLedger,
   readProcessTable,

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import type { MetricsPeriod } from "@/server/domain/metrics";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
 import type { WorkItemKind } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {

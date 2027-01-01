@@ -18,7 +18,7 @@ import type {
   AssistantRequest,
 } from "@/server/application/ports/assistant-agent";
 import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 const NOW = new Date("2026-12-23T09:00:00.000Z");

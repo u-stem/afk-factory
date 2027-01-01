@@ -12,7 +12,6 @@ import {
   CONFLICT_ENTRY_BODY,
   entryKindsAnswering,
   entryLocation,
-  entryOriginOf,
   type EntryQuestion,
   everyEntryAnswers,
   findingLocation,
@@ -230,23 +229,6 @@ describe("isFindingEntryKind", () => {
   ])("answers for %p", (kind, expected) => {
     expect(isFindingEntryKind(kind)).toBe(expected);
   });
-});
-
-describe("entryOriginOf", () => {
-  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
-    "puts %s in exactly one of the five origins",
-    (kind) => {
-      const classes = [
-        entryOriginOf(kind) === "human",
-        isGithubEntryKind(kind),
-        isFactoryEntryKind(kind),
-        isCiEntryKind(kind),
-        isFindingEntryKind(kind),
-      ].filter(Boolean);
-
-      expect(classes).toHaveLength(1);
-    },
-  );
 });
 
 // 呼び出しごとの問いの答え。種別の抜けは、型が許さない。

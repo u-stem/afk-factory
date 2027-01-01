@@ -21,7 +21,6 @@ import { isLargeChange } from "@/server/domain/change-size";
 import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
 import { CONFIG_DIR } from "@/server/domain/config-rules";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
-import { isOneOf } from "@/server/domain/is-one-of";
 import { foldedCodeBlock } from "@/server/domain/markdown-code";
 import {
   POST_MERGE_CI_NONE_AFTER_MS,
@@ -61,15 +60,6 @@ export const AUDIT_BASES = [
 
 /** 監査を足した理由。 */
 export type AuditBasis = (typeof AUDIT_BASES)[number];
-
-/**
- * 値が、監査を足した理由かを確かめる。
- *
- * @param value 確かめる値。
- */
-export function isAuditBasis(value: unknown): value is AuditBasis {
-  return isOneOf(AUDIT_BASES, value);
-}
 
 /**
  * 終わっていない、監査のタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。ファクトリーが足す監査(`manual` のほか)に掛ける。

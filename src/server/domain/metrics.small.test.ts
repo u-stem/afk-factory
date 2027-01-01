@@ -14,11 +14,11 @@ import {
   type ReviewOutcome,
   reviewOutcomeOf,
   type StatusStep,
-  toSeriesMetrics,
 } from "@/server/domain/metrics";
 import type { StartedRun } from "@/server/domain/metrics-failures";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
+import { toSeriesMetrics } from "@/server/domain/metrics.test-support";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlagKind } from "@/server/domain/review-flags";
 

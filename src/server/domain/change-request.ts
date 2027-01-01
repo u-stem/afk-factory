@@ -64,7 +64,7 @@ export function isChangeRequestEntryKind(
  *
  * 出どころごとの扱いは、出どころでまとめず、呼び出しごとの問い(下の表)で決める。
  */
-export type EntryOrigin = "human" | "github" | "factory" | "ci" | "finding";
+type EntryOrigin = "human" | "github" | "factory" | "ci" | "finding";
 
 const ENTRY_ORIGINS = {
   screen: "human",
@@ -76,15 +76,6 @@ const ENTRY_ORIGINS = {
   issue_comment: "github",
   review_finding: "finding",
 } as const satisfies Record<ChangeRequestEntryKind, EntryOrigin>;
-
-/**
- * 依頼の中身の種別の、出どころを答える。
- *
- * @param kind 依頼の中身の種別。
- */
-export function entryOriginOf(kind: ChangeRequestEntryKind): EntryOrigin {
-  return ENTRY_ORIGINS[kind];
-}
 
 /** GitHub のコメントから受け取った、依頼の中身の種別。GitHub の列を必ず持つ。 */
 export const GITHUB_ENTRY_KINDS = [

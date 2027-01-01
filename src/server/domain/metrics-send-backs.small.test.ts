@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   computeSendBacks,
-  EMPTY_SEND_BACK_INPUT,
   gateRedoRouteOf,
 } from "@/server/domain/metrics-send-backs";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs.test-support";
 
 describe("gateRedoRouteOf", () => {
   test("puts a design redo on the design gate", () => {

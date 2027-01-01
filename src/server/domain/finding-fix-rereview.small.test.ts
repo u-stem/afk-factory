@@ -32,7 +32,7 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
-import { NO_TEST_SCAN } from "@/server/domain/review-flags";
+import { NO_TEST_SCAN } from "@/server/domain/review-flags.test-support";
 
 const REVIEWED = "a".repeat(40);
 const PUSHED = "b".repeat(40);

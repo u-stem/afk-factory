@@ -6,7 +6,7 @@ import { placeFakeCommand } from "@tools/test-support/fake-command.test-support"
 
 import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
 import { childEnv } from "@/server/infrastructure/process/child-env";
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 
 import {
   createRepository,

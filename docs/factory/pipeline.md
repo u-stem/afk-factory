@@ -5895,7 +5895,7 @@ push する前に、Betterleaks で、秘密の値が入っていないかを確
 - 印の種類には、決まった鍵がある
   - 鍵の SSOT は `src/server/domain/review-flags.ts` の `REVIEW_FLAG_KINDS` である
   - 鍵は、変更の要約の記録（下の「変更の要約の記録」）が保存する
-  - 人に見せる理由の文は、鍵から決まる（`reviewFlagReason`）
+  - 人に見せる理由の文は、鍵から決まる（同じファイルの `REASONS`）
   - PR の本文と、止まりの事実に書く文は、鍵を持たない
 
 ### 追加した依存の確認
@@ -6828,7 +6828,7 @@ PR の本文に書いた、コマンドと事実の主張を、ファクトリ�
     - 入力の長さに比例する時間で終わる
     - 規則は、GitHub の描画の振る舞いに頼る
       - 頼る振る舞いは、`src/server/domain/markdown-prose.ts` の規則の横にある
-      - 攻撃の文と、その結果は、`src/server/domain/markdown-prose.cases.ts` にある
+      - 攻撃の文と、その結果は、`src/server/domain/markdown-prose.cases.test-support.ts` にある
       - 規則を変えるときは、GitHub の描画で、リンク、通知、参照、タグ、絵文字、数式が出ないことを、もう一度確かめる
     - 入れなかったコマンドは、コードの範囲に入れる
   - エージェントの答えの長さには、上限がある

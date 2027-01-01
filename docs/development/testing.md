@@ -155,8 +155,8 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 - 外のネットワークに出ない
 - 他のテストと状態を共有しない
 - 子のプロセスがファイルに書いた pid は、次のどちらかで読む
-  - `src/server/infrastructure/process/pid-file.ts` の `waitForPid`
-  - `src/server/infrastructure/process/pid-file.ts` の `readPid`
+  - `src/server/infrastructure/process/pid-file.test-support.ts` の `waitForPid`
+  - `src/server/infrastructure/process/pid-file.test-support.ts` の `readPid`
 - 理由は、シェルの `echo $! > file` が、書く前にファイルを作るので、中身が空のことがあるためである
   - 空の中身を `Number` で読むと 0 になる
   - 0 を `process.kill` に渡すと、テストを流しているプロセスグループ全体にシグナルが届く
