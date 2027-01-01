@@ -167,6 +167,24 @@ export function isDelegatedOnly(
 }
 
 /**
+ * 依頼の中身を、頼んだ人が見ているとみなせるかを答える。
+ *
+ * MCP の入口からの中身があるときは、一番後ろのそれより後に、人が今頼んだ中身(`isHumanAsk`)があれば、見ているとみなす。人は、自分が足した時点までの中身しか見ていないためである。
+ * MCP の入口からの中身がなければ、人が今頼んだ中身が1件でもあればよい。
+ * 実行の前の確かめ(`needsReviewStateCheck`)と、人が衝突の解消を頼んだときの並べ方が、同じ答えを使う。別々に決めると、頼めたのに、始めるときに断られる依頼ができるためである。
+ *
+ * @param entries 依頼の中身。並んだ順。
+ */
+export function isSeenByAsker(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  const lastDelegated = entries.findLastIndex(({ kind }) =>
+    isDelegatedEntryKind(kind),
+  );
+  return someEntryAnswers("isHumanAsk", entries.slice(lastDelegated + 1));
+}
+
+/**
  * 修正の実行で、利用者が判断を任せたエージェントの修正依頼が、承認した守る条件を変えられるかを答える。
  *
  * 守る条件は、要件と設計の承認で決まる。その承認を任せているときだけ、任せたエージェントの文(`delegated`)で変えられる。

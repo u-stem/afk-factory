@@ -446,7 +446,8 @@ Claude に、消す操作として伝わります。
 - `confirm_issue_changes` は、知らせがなければ、何もせずに成功を返します
 
 - `request_changes` は、依頼が始まる前に同じ文で呼び直すと、足さずに成功を返します
-  - 始まった後の呼び直しは、`not_change_requestable` を返します
+  - 修正が動いている間の呼び直しは、`not_change_requestable` を返します
+  - 修正が終わって確認待ちに戻った後の呼び直しは、新しい依頼を足します
 - `resolve_conflict` は、解消が並んでいれば成功を返し、`start_auto_run` は、入っていれば成功を返します
 - `withdraw_change_request`、`request_rereview`、`request_audit` の呼び直しは、断ります
 - `restore_work_item` と `stop_auto_run` は、前から成功を返します

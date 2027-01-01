@@ -18,6 +18,7 @@ import {
   CONFLICT_ENTRY_BODY,
   conflictKindsReplacedBy,
   isAutoCiOnly,
+  isSeenByAsker,
   judgeChangeRequest,
   someEntryAnswers,
 } from "@/server/domain/change-request";
@@ -72,10 +73,11 @@ type RequestConflictResolutionDeps = {
  * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
  * 実行の準備が、既定のブランチを取り込み、衝突を解消させる(`docs/factory/pipeline.md` の「衝突の解消の準備」)。
  * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
- * 並んでいる依頼が、人の中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
+ * 並んでいる依頼が、人が今頼んだ中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
  * MCP の入口からは、MCP の中身を持つ依頼が衝突の解消を含むときも、同じに成功にする。
  * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)があるときは、その中身を、頼んだ中身に替える。2件目は足さない。頼んだ依頼になり、自動進行が切れていても始まる。
  * 人が頼むときは、MCP から頼んだ衝突の解消(`delegated_conflict`)も、人の中身(`conflict`)に替える(`conflictKindsReplacedBy`)。
+ * ただし、後ろに MCP からの中身が並んでいる依頼には、人の中身を末尾に足す。人の中身が前にあるだけでは、承認と自動マージの確かめが外れないためである(`isSeenByAsker`)。人がもう頼んでいたときも、同じである。
  * ファクトリーが並べた依頼を替えるときは、新しく並べる依頼と同じ中身を持ち越して、その依頼の先頭に足す(`carriedEntries`)。ファクトリーが並べた依頼は何も持ち越さないので、そのまま頼んだ依頼になると、前に失敗したコメントの依頼のコメントが、失われるため。
  * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
  * 実行が動いている間は、タスクが確認待ちでないので、断る。
@@ -131,6 +133,7 @@ function createResolution<Refusal>(
 
   // 替える中身があれば、同じ文の中身をもう1件足さず、その中身を、頼んだ中身に替える。替えたら true。
   // ファクトリーが並べた依頼だけのときは、新しく並べる依頼と同じに、前に失敗したコメントの依頼のコメントを、先頭に持ち越す。探すときは、ファクトリーが並べた依頼を飛ばす。
+  // 人が頼むときに、替えても、後ろに MCP の中身が残る依頼は、替えない。末尾に足して、人が見た依頼にするため(`isSeenByAsker`)。
   // 足しただけでは促されないので、ここで促す。
   function takeOver(
     workItemId: string,
@@ -142,6 +145,10 @@ function createResolution<Refusal>(
     if (!queued.entries.some((one) => replaced.includes(one.kind))) {
       return false;
     }
+    const after = queued.entries.map((one) => ({
+      kind: replaced.includes(one.kind) ? kind : one.kind,
+    }));
+    if (kind === "conflict" && !isSeenByAsker(after)) return false;
     const converted = deps.changeRequests.convertQueuedAutoEntries(
       workItemId,
       { kind, body: CONFLICT_ENTRY_BODY },
@@ -201,17 +208,16 @@ function createResolution<Refusal>(
   };
 }
 
-// 頼んだ側の中身を持ち、衝突の解消を含む依頼は、もう頼んである。人にとっては、MCP からの中身だけの依頼は当たらない。
+// 頼んだ側の中身を持ち、衝突の解消を含む依頼は、もう頼んである。人にとっては、MCP からの中身だけの依頼と、人の中身より後に MCP の中身が足された依頼は、当たらない。
 function isAskedAlready(
-  queued: Pick<ChangeRequest, "entries">,
+  { entries }: Pick<ChangeRequest, "entries">,
   entry: DecisionEntry,
 ): boolean {
-  return (
-    someEntryAnswers(
-      entry === "mcp" ? "startsWithoutAutoRun" : "isHumanAsk",
-      queued.entries,
-    ) && asksToResolveConflict(queued.entries)
-  );
+  const asked =
+    entry === "mcp"
+      ? someEntryAnswers("startsWithoutAutoRun", entries)
+      : isSeenByAsker(entries);
+  return asked && asksToResolveConflict(entries);
 }
 
 // 人の中身を足すと、始まるようになる依頼か。自動進行によらず始まる中身を、まだ持たない依頼である。

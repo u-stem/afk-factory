@@ -119,6 +119,7 @@ import {
   isConflictEntryKind,
   isDelegatedEntryKind,
   isFindingOnly,
+  isSeenByAsker,
   judgeNoCommitEnding,
   needsBaseForCi,
   type NoCommitEnding,
@@ -215,19 +216,11 @@ function isFactoryOnlyRequest(request: ChangeRequest): boolean {
 }
 
 // 承認と自動マージを確かめる依頼か。人が確認していない変更を、PR に載せうる実行である。
-// MCP の入口からの中身がある依頼は、その一番後ろより後に、人が今頼んだ中身がなければ当たる。人は、自分が足した時点までの中身しか見ていないため。
-// ほかの依頼は、ファクトリーが並べた中身を持ち、人が今頼んだ中身を持たなければ当たる。落ちた CI の修正だけの依頼も当たる。
+// ファクトリーが並べた中身か、MCP の入口からの中身を持ち、頼んだ人が中身を見ているとみなせない依頼(`isSeenByAsker`)が当たる。落ちた CI の修正だけの依頼も当たる。
 function needsReviewStateCheck({ entries }: ChangeRequest): boolean {
   if (isAutoCiOnly(entries)) return true;
-  const lastDelegated = entries.findLastIndex(({ kind }) =>
-    isDelegatedEntryKind(kind),
-  );
-  if (lastDelegated >= 0) {
-    return !someEntryAnswers("isHumanAsk", entries.slice(lastDelegated + 1));
-  }
   return (
-    someEntryAnswers("needsReviewCheck", entries) &&
-    !someEntryAnswers("isHumanAsk", entries)
+    someEntryAnswers("needsReviewCheck", entries) && !isSeenByAsker(entries)
   );
 }
 
@@ -367,7 +360,7 @@ function logWithoutResolution(
 
 // 衝突の解消の実行の、準備の確かめと、自動のマージ。エージェントを起こす前に、費用を払わずに失敗にできるものは、ここで失敗にする。
 // 1. サーバーの git が、`git merge-tree --write-tree` を使えるか(2.38 以上)。使えなければ `setup_failed`
-// 2. PR が開いていて、取り込み先が既定のブランチか。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
+// 2. PR が開いていて、取り込み先が既定のブランチか。人が確かめていない中身を持つ依頼(`needsReviewStateCheck`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
 // 3. PR のブランチの先頭(P)と、準備の fetch の結果の既定のブランチの先頭(T)を、自動でマージする。解消できない衝突は `conflict_unsupported`
 // 4. マージしたときは、きれいなマージのコミットを作るために要る値を確かめる。利用者の git の名前とメールアドレスと、2つのブランチの名前。足りなければ `setup_failed`
 //    設定のファイルはエージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。

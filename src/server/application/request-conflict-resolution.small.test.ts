@@ -10,6 +10,7 @@ import {
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
+  type ChangeRequestEntryKind,
   CONFLICT_ENTRY_BODY,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
@@ -669,6 +670,71 @@ describe("createRequestConflictResolution over MCP", () => {
     request("item-1", "screen");
 
     expect(convertedCarried).toEqual([[]]);
+  });
+
+  const queuedKinds = (...kinds: ChangeRequestEntryKind[]) =>
+    queuedWith(
+      ...kinds.map((kind) => ({
+        id: `queued-${kind}`,
+        kind,
+        github: null,
+        body: "Queued",
+      })),
+    );
+
+  test.each<[ChangeRequestEntryKind]>([
+    ["delegated_conflict"],
+    ["auto_conflict"],
+    ["conflict"],
+  ])(
+    "puts the entry of a person last when an agent added to a %s entry",
+    (kind) => {
+      const { request, appended, converted } = setup({
+        queued: queuedKinds(kind, "delegated"),
+      });
+
+      request("item-1", "screen");
+
+      expect([
+        appended.map((entries) => entries.map((entry) => entry.kind)),
+        converted,
+      ]).toEqual([[["conflict"]], []]);
+    },
+  );
+
+  test("refuses a person when an agent added to a full request", () => {
+    const { request } = setup({
+      queued: queuedKinds("conflict", "delegated"),
+      full: true,
+    });
+
+    expect(request("item-1", "screen")).toEqual({
+      ok: false,
+      reason: "change_request_full",
+    });
+  });
+
+  test.each<[string, ChangeRequestEntryKind[]]>([
+    ["typed after", ["delegated_conflict", "screen"]],
+    ["asked again after", ["conflict", "delegated", "conflict"]],
+  ])("adds nothing when a person already %s the agent", (_case, kinds) => {
+    const { request, appended, converted } = setup({
+      queued: queuedKinds(...kinds),
+    });
+
+    request("item-1", "screen");
+
+    expect([appended, converted]).toEqual([[], []]);
+  });
+
+  test("still turns the last entry when an agent added before it", () => {
+    const { request, converted } = setup({
+      queued: queuedKinds("delegated", "delegated_conflict"),
+    });
+
+    request("item-1", "screen");
+
+    expect(converted).toHaveLength(1);
   });
 });
 

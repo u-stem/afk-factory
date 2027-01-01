@@ -420,6 +420,39 @@ describe("after a person withdrew the automatic request", () => {
   });
 });
 
+test("a resolution that a person asks for stands after what an agent added", () => {
+  const parts = inReview();
+  const conflicts = createPullRequestConflicts();
+  conflicts.set("run-1", true);
+  parts.requests.add({
+    id: "request-agent",
+    workItemId: "item-a",
+    originRunId: "run-1",
+    entries: (["delegated_conflict", "delegated"] as const).map((kind) => ({
+      id: `entry-${kind}`,
+      kind,
+      github: null,
+      body: "Asked over MCP",
+    })),
+    requestedAt: LATER,
+  });
+  const resolve = createRequestConflictResolution({
+    workItems: createSqliteWorkItemRepository(db),
+    runs: createSqliteRunRepository(db),
+    conflicts,
+    changeRequests: createSqliteChangeRequestRepository(db),
+    clock: { now: () => LATER },
+    idGenerator: { generate: () => crypto.randomUUID() },
+    onMayStart: () => undefined,
+  });
+
+  resolve("item-a", "screen");
+
+  expect(
+    parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+  ).toEqual(["delegated_conflict", "delegated", "conflict"]);
+});
+
 describe("the comments of a failed run", () => {
   const COMMENT = {
     id: "entry-comment",

@@ -26,6 +26,7 @@ import {
   isFindingEntryKind,
   isFindingOnly,
   isGithubEntryKind,
+  isSeenByAsker,
   isUnwrittenReply,
   judgeChangeRequest,
   judgeNoCommitEnding,
@@ -760,6 +761,24 @@ describe("isFindingOnly", () => {
 
   test("is false for a request without entries", () => {
     expect(isFindingOnly([])).toBe(false);
+  });
+});
+
+describe("isSeenByAsker", () => {
+  test.each<[string, ChangeRequestEntryKind[], boolean]>([
+    ["a person alone asked", ["screen"], true],
+    ["a person asked before the factory queued", ["conflict", "auto_ci"], true],
+    ["a person asked after the agent", ["delegated", "conflict"], true],
+    ["the agent added after the person", ["conflict", "delegated"], false],
+    [
+      "the agent asked to resolve after the person",
+      ["screen", "delegated_conflict"],
+      false,
+    ],
+    ["only the agent asked", ["delegated"], false],
+    ["nobody asked", ["auto_conflict", "issue_comment"], false],
+  ])("answers when %s", (_case, kinds, expected) => {
+    expect(isSeenByAsker(kinds.map((kind) => ({ kind })))).toBe(expected);
   });
 });
 
