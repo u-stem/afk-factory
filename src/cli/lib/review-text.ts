@@ -37,7 +37,11 @@ const SHOWN_BY_DESIGN = `Text of the agent or the repository, which ${COMMAND_NA
 const FACTORY =
   "Made by the factory: a state word, a number, a time or a link.";
 
-/** 実行の項目のうち、MCP の入口が返さないもの。 */
+/**
+ * 実行の項目のうち、MCP の入口が返さないもの。
+ *
+ * @testOnly API の項目に、分類の抜けがないかを、テストが突き合わせる
+ */
 export const RUN_TEXT: Readonly<
   Record<Exclude<keyof Run, keyof McpRun>, TextClass>
 > = {
@@ -113,7 +117,11 @@ export const RUN_TEXT: Readonly<
   },
 };
 
-/** 実行の PR 前のレビューの項目のうち、MCP の入口が返さないもの。 */
+/**
+ * 実行の PR 前のレビューの項目のうち、MCP の入口が返さないもの。
+ *
+ * @testOnly API の項目に、分類の抜けがないかを、テストが突き合わせる
+ */
 export const PRE_PR_REVIEW_TEXT: Readonly<
   Record<Exclude<keyof PrePrReview, keyof McpPrePrReview>, TextClass>
 > = {
@@ -130,7 +138,11 @@ export const PRE_PR_REVIEW_TEXT: Readonly<
   },
 };
 
-/** 実行の要件の項目のうち、MCP の入口が返さないもの。 */
+/**
+ * 実行の要件の項目のうち、MCP の入口が返さないもの。
+ *
+ * @testOnly API の項目に、分類の抜けがないかを、テストが突き合わせる
+ */
 export const REQUIREMENTS_TEXT: Readonly<
   Record<Exclude<keyof Requirements, keyof McpRequirements>, TextClass>
 > = {
@@ -160,7 +172,11 @@ export const REQUIREMENTS_TEXT: Readonly<
   redoable: { kind: "shown", why: FACTORY },
 };
 
-/** 実行の設計の項目のうち、MCP の入口が返さないもの。 */
+/**
+ * 実行の設計の項目のうち、MCP の入口が返さないもの。
+ *
+ * @testOnly API の項目に、分類の抜けがないかを、テストが突き合わせる
+ */
 export const DESIGN_TEXT: Readonly<
   Record<Exclude<keyof Design, keyof McpDesign>, TextClass>
 > = {
@@ -208,7 +224,11 @@ export const DESIGN_TEXT: Readonly<
   redoable: { kind: "shown", why: FACTORY },
 };
 
-/** タスクの項目のうち、MCP の入口が返さないもの。 */
+/**
+ * タスクの項目のうち、MCP の入口が返さないもの。
+ *
+ * @testOnly API の項目に、分類の抜けがないかを、テストが突き合わせる
+ */
 export const DETAIL_TEXT: Readonly<
   Record<Exclude<keyof WorkItemDetail, keyof McpDetail>, TextClass>
 > = {

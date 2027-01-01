@@ -6,7 +6,11 @@ export const SYMLINK_MODE = "120000";
 /** サブモジュールの mode。 */
 export const SUBMODULE_MODE = "160000";
 
-/** ない側の mode。git の差分は、足したファイルの前と、消したファイルの後を、この値で表す。 */
+/**
+ * ない側の mode。git の差分は、足したファイルの前と、消したファイルの後を、この値で表す。
+ *
+ * @testOnly テストが、ない側の値を、この名前で組み立てる
+ */
 export const ABSENT_MODE = "000000";
 
 /**

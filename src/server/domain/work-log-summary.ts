@@ -53,7 +53,11 @@ const SUMMARY_FIELDS: ReadonlyMap<string, readonly SummaryField[]> = new Map([
   [STRUCTURED_OUTPUT_TOOL, [word("title")]],
 ]);
 
-/** 要約の表に項目を持つ道具の名前。表の名前が、画面の表と食い違わないことを、テストが確かめる。 */
+/**
+ * 要約の表に項目を持つ道具の名前。表の名前が、画面の表と食い違わないことを、テストが確かめる。
+ *
+ * @testOnly 画面の表との食い違いを、テストが突き合わせる
+ */
 export const SUMMARIZED_TOOLS: readonly string[] = Array.from(
   SUMMARY_FIELDS.keys(),
 );

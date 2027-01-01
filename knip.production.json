@@ -1,0 +1,22 @@
+{
+  "entry": [
+    "src/client/main.tsx!",
+    "src/cli/main.ts!",
+    "src/server/main.ts!",
+    "src/client/pwa/sw.ts!",
+    "src/client/diagram/worker.ts!",
+    "src/server/infrastructure/agent/factory-stage/*.ts!",
+    "tools/release/main.ts!"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}!",
+    "!src/**/*.test.{ts,tsx}!",
+    "!src/**/*.test-support.{ts,tsx}!",
+    "tools/release/*.ts!",
+    "!tools/release/*.test.ts!"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "include": ["files", "exports"],
+  "tags": ["-testOnly"],
+  "ignoreIssues": { "src/client/components/ui/*.tsx": ["exports", "types"] }
+}

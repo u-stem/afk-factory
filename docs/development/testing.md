@@ -475,6 +475,24 @@ NODE_ENV=production PORT=23999 \
 - 数と単位は、続けて書く（「3日」「3時間」）
   - 決まりは `docs/development/writing.md` の「全角と半角の間にスペースを置く」にある
 
+## 製品が使わない export
+
+テストだけが使う関数や定数が製品に残っても、型検査もテストも落ちない。
+そのため、knip の本番モードで、製品のコードが使わないものを断る。
+
+- コマンドは `env CI=true bunx knip --production --config knip.production.json` である
+- 設定の SSOT は `knip.production.json` である
+- 見るのは、`src/` の使われないファイルと export である
+  - 型の export と依存は見ない
+  - 同じファイルの中で使う export は断らない
+- テストと `*.test-support.*` は、使う側に数えない
+- `tools/` は、`tools/release/` のほかは、使う側にも対象にも数えない
+  - `tools/release/` は、製品の版を決めるために `src/` の関数を使う
+- テストだけが使う値は、`*.test-support.ts` に置く
+- 製品の値をテストが突き合わせるために export するときは、理由を添える
+  - 書き方は、JSDoc の `@testOnly <理由>` である
+- `tools/` の道具が使う値には、JSDoc の `@public` を付ける
+
 ## 偽物と本物のつなぎ
 
 偽物（`tools/fakes/`）が、本物とずれないための結び方である。

@@ -22,6 +22,7 @@
 | 型検査                 | `bun run typecheck`                                                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
 | 未使用コードの検出     | `env CI=true bunx knip`                                                                     |
+| 製品の未使用 export    | `env CI=true bunx knip --production --config knip.production.json`                          |
 | テスト                 | `bun run test:parallel`                                                                     |
 | 依存の脆弱性の検査     | `bun audit`                                                                                 |
 | GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）             |
