@@ -791,7 +791,7 @@ const WRITE_TOOL_HINTS = {
   approve_document: { destructive: false, idempotent: true, openWorld: true },
   redo_document: { destructive: false, idempotent: false, openWorld: true },
   redo_mockup: { destructive: false, idempotent: false, openWorld: true },
-  confirm_result: { destructive: false, idempotent: true, openWorld: false },
+  confirm_result: { destructive: false, idempotent: true, openWorld: true },
   continue_work_item: { destructive: false, idempotent: true, openWorld: true },
   complete_without_change: {
     destructive: true,
@@ -1146,6 +1146,17 @@ describe("tools/list", () => {
         idempotentHint: hints.idempotent,
         openWorldHint: hints.openWorld,
       });
+    },
+  );
+
+  test.each(["confirm_result", "complete_without_change"])(
+    "tells the caller that %s can finish a parent and close its Issue",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.description).toContain(
+        "the parent is done too and its original GitHub Issue can be closed",
+      );
     },
   );
 

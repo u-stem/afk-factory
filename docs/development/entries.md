@@ -261,6 +261,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 | `redo_document`      | 文書を書き直す実行が始まる                                               |
 | `redo_mockup`        | モックアップを直す実行が続く                                             |
 | `continue_work_item` | 続きの実行が始まる                                                       |
+| `confirm_result`     | 最後のサブタスクなら、親が完了して、Issue を閉じる                       |
 
 - `destructiveHint` は、次のツールで true にする
   - タスクを消す `delete_work_item`
@@ -280,8 +281,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
       - もともと始まるタスクなので、この呼び出しが起こす仕事には数えない
   - `hold_work_item` と `stop_auto_run` は、着手を止めるだけである
   - `confirm_result` と `confirm_issue_changes` は、結果や変化を確認済みにするだけで、何も消さない
-    - `openWorldHint` も false にする
-      - 空いた上限で始まるのは、もともと始まるタスクである
+    - `confirm_issue_changes` は、`openWorldHint` も false にする
 - `idempotentHint` は、呼び直しても何も変わらないツールで true にする
   - `add_work_item` と `check_work_item` は、呼ぶたびに、タスクか費用が増える
   - `redo_document` と `redo_mockup` は、呼ぶたびに、費用がかかる
