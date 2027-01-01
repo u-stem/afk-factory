@@ -78,6 +78,7 @@ export const WORK_ITEM_DETAIL: WorkItemDetail = {
   imageFailures: [],
   doneReason: null,
   issueClose: null,
+  issueDecidedOverMcp: null,
   issueLeftover: null,
   changeRequest: null,
   status: "todo",

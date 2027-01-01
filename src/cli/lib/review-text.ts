@@ -284,6 +284,7 @@ export const DETAIL_TEXT: Readonly<
   runningFix: { kind: "shown", why: FACTORY },
   doneReason: { kind: "shown", why: FACTORY },
   issueClose: { kind: "shown", why: FACTORY },
+  issueDecidedOverMcp: { kind: "shown", why: FACTORY },
   issueLeftover: {
     kind: "withheld",
     why: "The parts that the pull request left out, with the reasons, written by the agent. The state, the number of the parts and who left them out stay.",

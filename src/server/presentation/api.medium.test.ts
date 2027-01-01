@@ -1443,6 +1443,7 @@ describe("assembled API", () => {
         imageFailures: [],
         doneReason: null,
         issueClose: null,
+        issueDecidedOverMcp: null,
         issueLeftover: null,
         pullRequestConflicting: false,
         ciRepairs: [],
@@ -5068,6 +5069,7 @@ describe("assembled complete-no-change API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "done",
       issueClose: null,
+      issueDecidedOverMcp: null,
       issueLeftover: null,
     });
   });

@@ -992,3 +992,36 @@ describe("reviewUnreadFilesNote", () => {
     expect(reviewUnreadFilesNote(view(null, { unreadFiles }))).toBeNull();
   });
 });
+
+describe("the words of a post that was asked for over MCP", () => {
+  const asked = { requested: true, requestedEntry: "mcp" } as const;
+
+  test("says that the request came over MCP while it waits", () => {
+    expect(reviewPostFacts(view(null, asked)).lines).toEqual([
+      "MCP から GitHub への投稿を受け付けました。まもなく投稿します。",
+    ]);
+  });
+
+  test("says so while the review of pull requests is off", () => {
+    expect(
+      reviewPostFacts(view(null, { ...asked, reviewOn: false })).lines,
+    ).toEqual([
+      "MCP から GitHub への投稿を受け付けました。「PR のレビュー」が無効です。有効にすると投稿します。",
+    ]);
+  });
+
+  test("says that it was posted later because of a request over MCP", () => {
+    expect(reviewPostFacts(view({ state: "posted" }, asked)).lines).toContain(
+      "MCP から依頼を受けて、あとから投稿しました。",
+    );
+  });
+
+  test.each(["screen", "phone", null] as const)(
+    "keeps the words of today for a request with %s",
+    (requestedEntry) => {
+      expect(
+        reviewPostFacts(view(null, { requested: true, requestedEntry })).lines,
+      ).toEqual(["GitHub への投稿を受け付けました。まもなく投稿します。"]);
+    },
+  );
+});

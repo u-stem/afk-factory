@@ -229,6 +229,10 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   request_rereview: written("mcp", "省いた再レビューを依頼する"),
   request_audit: written("mcp", "完了したタスクの監査を依頼する"),
   start_auto_run: written("mcp", "自動進行を始める"),
+  close_pull_request: written("mcp", "確認待ちの PR を閉じて"),
+  post_review: written("mcp", "投稿していないレビューを、GitHub に投稿する"),
+  list_leftover_issues: written("mcp", "残っている Issue"),
+  decide_leftover_issue: written("mcp", "残っている Issue を、閉じるか、残す"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

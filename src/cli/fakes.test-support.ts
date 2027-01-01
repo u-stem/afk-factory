@@ -422,6 +422,7 @@ export function detail(
     imageFailures: [],
     doneReason: null,
     issueClose: null,
+    issueDecidedOverMcp: null,
     issueLeftover: null,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
