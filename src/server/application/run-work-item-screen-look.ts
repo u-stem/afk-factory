@@ -19,6 +19,7 @@ import {
 import {
   SCREEN_LOOK_LIMITS,
   SCREEN_LOOK_RESERVE,
+  SCREEN_LOOK_STATES,
 } from "@/server/domain/screen-look";
 import {
   grantedCap,
@@ -109,6 +110,12 @@ async function screensToLook(
     deps.log(`The unseen screens of run ${run.id} could not be read`);
     return [];
   }
+  // 文は、エージェントが書いた、信頼しない文なので、ログには数だけを残す。文は、作業ログで読める。
+  const counts = SCREEN_LOOK_STATES.map(
+    (state) =>
+      `${state}=${screens.filter((screen) => screen.state === state).length}`,
+  );
+  deps.log(`The unseen screens of run ${run.id}: ${counts.join(" ")}`);
   return screens
     .filter(({ state }) => state === "can_look")
     .slice(0, SCREEN_LOOK_LIMITS.screens)
@@ -156,6 +163,26 @@ async function lookOnce(
   return true;
 }
 
+// 段だけの上限を掛けたセッションを開く。残りが足りなければ、ログに残して undefined。
+function openLook(context: RunContext, look: Look): AgentSession | undefined {
+  const shortage = shortageOf(look.left, [LEAST], look.reserve);
+  if (shortage !== undefined) {
+    context.deps.log(
+      `The changed screens of run ${context.run.id} were not checked: reason=${shortage}`,
+    );
+    return undefined;
+  }
+  // 予備は、起動に渡す上限から引く。始める前に見るだけだと、見させる起動が予備まで使う。
+  return context.cappedSession(
+    grantedCap(SCREEN_LOOK_LIMITS, {
+      spent: { costUsd: 0, activeMs: 0 },
+      left: look.left,
+      reserve: look.reserve,
+    }),
+    look.stage,
+  );
+}
+
 /**
  * 変えた画面のうち、見られるのに、最後のコードで見ていないものを、検証の前に見させる。
  *
@@ -167,33 +194,24 @@ async function lookOnce(
  *
  * @param context 準備を終えた実行。
  * @param look 段と、確かめる範囲と、使ってよい分。
+ * @returns エージェントを起動したか。起動したなら、`look.left` は、もう古い。
  */
 export async function lookAtUnseenScreens(
   context: RunContext,
   look: Look,
-): Promise<void> {
-  const shortage = shortageOf(look.left, [LEAST], look.reserve);
-  if (shortage !== undefined) {
-    context.deps.log(
-      `The changed screens of run ${context.run.id} were not checked: reason=${shortage}`,
-    );
-    return;
-  }
+): Promise<boolean> {
   let session: AgentSession | undefined;
   for (let round = 0; round < SCREEN_LOOK_LIMITS.rounds; round += 1) {
     const head = await readHeadToLook(context, look.from);
-    if (head === undefined) return;
-    // 予備は、起動に渡す上限から引く。始める前に見るだけだと、見させる起動が予備まで使う。
-    session ??= context.cappedSession(
-      grantedCap(SCREEN_LOOK_LIMITS, {
-        spent: { costUsd: 0, activeMs: 0 },
-        left: look.left,
-        reserve: look.reserve,
-      }),
-      look.stage,
-    );
-    if (!(await lookOnce(context, session, look, head))) return;
+    if (head === undefined) return session !== undefined;
+    session ??= openLook(context, look);
+    if (session === undefined) return false;
+    if (!(await lookOnce(context, session, look, head))) return true;
   }
+  context.deps.log(
+    `The looks at the changed screens of run ${context.run.id} reached the limit of ${SCREEN_LOOK_LIMITS.rounds}: what is still unseen was not asked`,
+  );
+  return true;
 }
 
 /**

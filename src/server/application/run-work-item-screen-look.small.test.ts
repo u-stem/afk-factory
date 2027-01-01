@@ -302,6 +302,47 @@ describe("lookAfterWork", () => {
     ]);
   });
 
+  test.each([
+    ["no screen code changed", { files: ["src/a.ts"] }],
+    ["no commit was added", { tip: BASE }],
+  ] satisfies [string, Options][])(
+    "logs nothing when too little is left and %s",
+    async (_name, options) => {
+      const world = setUp({ ...options, budgetLeft: 1 });
+
+      await world.run();
+
+      expect(world.logged).toEqual([]);
+    },
+  );
+
+  test("logs how many screens the agent named, without their text", async () => {
+    const world = setUp({
+      answers: [
+        [canLook("dialog"), cannotLook("loading"), cannotLook("error")],
+        [cannotLook("loading")],
+      ],
+    });
+
+    await world.run();
+
+    expect(world.logged).toEqual([
+      "The unseen screens of run run-1: can_look=1 cannot_look=2",
+      "The unseen screens of run run-1: can_look=0 cannot_look=1",
+    ]);
+  });
+
+  test("logs that the looks ended without asking for what is left", async () => {
+    const left = [canLook("dialog")];
+    const world = setUp({ answers: [left, left] });
+
+    await world.run();
+
+    expect(world.logged.at(-1)).toBe(
+      "The looks at the changed screens of run run-1 reached the limit of 2: what is still unseen was not asked",
+    );
+  });
+
   test("goes on and logs when the answer cannot be read", async () => {
     const world = setUp();
     world.context.deps.unseenScreens.parse = () => undefined;
@@ -361,7 +402,7 @@ describe("lookAfterWork", () => {
     await world.run();
 
     expect(world.events).toEqual(["ask", "look"]);
-    expect(world.logged).toEqual([
+    expect(world.logged.slice(1)).toEqual([
       "The look at the changed screens of run run-1 did not finish: reason=agent_error kind=agent_error",
     ]);
   });
