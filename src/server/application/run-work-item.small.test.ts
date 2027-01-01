@@ -8020,6 +8020,21 @@ describe("createRunWorkItem", () => {
           "要件: 実装の前に人が承認（やり直し1回）",
         );
       });
+
+      test("says in the record of the pull request how many redos came over MCP", async () => {
+        const world = setUp({
+          ...REDOING_SETUP,
+          requirements: [PREVIOUS, { ...APPROVED, runId: "run-1" }],
+          requirementsRedos: [{ ...REDO, entry: "mcp" }],
+          outcomes: IMPLEMENT_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "要件: 実装の前に人が承認（やり直し1回、うち MCP から1回）",
+        );
+      });
     });
 
     describe("a continuation run", () => {
@@ -9014,6 +9029,19 @@ describe("createRunWorkItem", () => {
 
         expect(world.created[0]?.body).toContain(
           "設計: 実装の前に人が承認（やり直し1回）",
+        );
+      });
+
+      test("says in the record of the pull request how many redos of the design came over MCP", async () => {
+        const world = setUp({
+          ...AFTER_REDO_APPROVAL,
+          designRedos: [{ ...REDO, entry: "mcp" }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "設計: 実装の前に人が承認（やり直し1回、うち MCP から1回）",
         );
       });
 

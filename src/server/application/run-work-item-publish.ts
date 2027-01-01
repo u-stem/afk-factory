@@ -36,6 +36,7 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import { fixPrePrFindings } from "@/server/application/run-work-item-fix-findings";
+import { isDelegatedNote } from "@/server/application/run-work-item-gate-prompts";
 import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
@@ -1850,6 +1851,14 @@ function mutationTestLines(context: RunContext, head: string): string[] {
   return [mutationTestLine(test, { atCreation: revising, beforeFix })];
 }
 
+// 記録の行に添える、やり直した回数。MCP から頼んだ分があれば、そのことも書く。
+// マージする人が、自分の書いていない注文で書き直した文書だと分かるため。
+function redoCountText(all: number, overMcp: number): string {
+  if (all === 0) return "";
+  const mcp = overMcp === 0 ? "" : `、うち MCP から${overMcp}回`;
+  return `（やり直し${all}回${mcp}）`;
+}
+
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
 // 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書に、人の承認があるときだけ書く。要件を書き直した後の、古い要件に合わせた設計は、書かない。文書のない実行と、承認のない前の記録は、書かない。
 // 実行の連なりから決めるので、同じ PR を書き換える修正の実行も、同じ行になる。文書の文は、PR の本文に入れない。
@@ -1862,10 +1871,14 @@ function gateReviewLines(context: RunContext): string[] {
       design: () => findCurrentDesignOfFlow(deps, owner),
     });
     if (latest === undefined || !documentApproved(latest)) return [];
-    const redone = redosOf(deps, document).countInFlow(owner);
+    const redos = redosOf(deps, document);
+    const redone = redoCountText(
+      redos.countInFlow(owner),
+      redos.listInFlow(owner).filter(isDelegatedNote).length,
+    );
     const labels = GATE_RECORD_LABELS[document];
     const label = latest.approvedEntry === "mcp" ? labels.mcp : labels.person;
-    return [redone === 0 ? label : `${label}（やり直し${redone}回）`];
+    return [`${label}${redone}`];
   });
   return [...parentApprovalLines(deps, context.item.id), ...own];
 }
