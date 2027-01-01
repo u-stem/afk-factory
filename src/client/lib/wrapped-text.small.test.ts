@@ -97,8 +97,23 @@ describe("splitKeptParts", () => {
     ],
     [
       "a surrogate pair at the longest length to keep",
-      "a-b-c-d-e-f-🔴",
-      [kept("a-b-c-d-e-f-"), loose("🔴")],
+      "a-b-c-d-e· 🔴",
+      [kept("a-b-c-d-e· 🔴")],
+    ],
+    [
+      "a surrogate pair left after the longest length to keep",
+      "a-b-c-d-e-· 🔴",
+      [kept("a-b-c-d-e-· "), loose("🔴")],
+    ],
+    [
+      "a decomposed accent at the longest length to keep",
+      "(a/b/c/d/e/f\u0301/g",
+      [kept("(a/b/c/d/e/f\u0301"), loose("/g")],
+    ],
+    [
+      "a decomposed accent left after the longest length to keep",
+      "a/b/c/d/e/f/g\u0301/h",
+      [kept("a/b/c/d/e/f/"), loose("g\u0301"), kept("/h")],
     ],
     [
       "a space between Latin and Japanese text",
@@ -121,6 +136,13 @@ describe("splitKeptParts", () => {
       [loose("全部で1"), kept("2件"), loose("あります")],
     ],
     ["a counter of two letters", "3時間ごと", [kept("3時間"), loose("ごと")]],
+    ["an ordinal", "2番目の", [kept("2番目"), loose("の")]],
+    [
+      "a counter in katakana",
+      "変更12ファイル",
+      [loose("変更1"), kept("2ファイル")],
+    ],
+    ["a counter of mixed letters", "100ミリ秒", [loose("10"), kept("0ミリ秒")]],
     ["a decimal", "1.5倍", [kept("1.5倍")]],
     ["a grouped number", "1,234人", [kept("1,2"), loose("3"), kept("4人")]],
     ["the parts of a date", "1月15日", [kept("1月"), loose("1"), kept("5日")]],

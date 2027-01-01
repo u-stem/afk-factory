@@ -2,7 +2,7 @@
  * 折り返しの印を入れた文を、どの幅で描いても、Chrome のタブが落ちないことを確かめる。
  *
  * 落ちるかどうかは幅で変わるので、1つの画面を開くだけでは見つからない。部品の HTML だけを置き、幅を少しずつ変える。
- * 落ちる並びと理由は、`needsBreakMark`(`src/client/lib/phrases.ts`)にある。
+ * 落ちたことのある並びは、`needsBreakMark`(`src/client/lib/phrases.ts`)にある。
  */
 
 import { createElement } from "react";
@@ -13,11 +13,12 @@ import { WrappedText } from "@/client/components/wrapped-text";
 
 import { expect, test } from "./fixtures";
 
-// 切れ目の後に空白が来る文。空白の前に `<wbr>` を置くと、どれも落ちた。
+// 前の分け方で落ちた文と、途中で改行しない部分のすぐ後に空白が来る文。
 const TEXTS = [
   "古いサーバーの応答に `startAfter` がないと、CLI が `RangeError` で終わる",
   "`GH_TOKEN` か `GITHUB_TOKEN` があれば、そのトークンだけを使う",
   "指摘を直した後の最初の再レビューでは、NITS と IMO だけでも1回は自動で修正に渡す",
+  "見つかったリポジトリは全部で2つ 3つと続く文です",
 ];
 
 // 部品が付ける class のうち、改行に効くものだけを写す。

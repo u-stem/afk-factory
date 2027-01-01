@@ -51,11 +51,9 @@ const STARTS_WITHOUT_BREAK = /^[ \t\n\r\f)\]}]/;
  * - ASCII の閉じかっこの前には置かない。行の頭に、閉じかっこと句点だけを残さないため
  * - 空白の前には置かない。空白で改行できるので、切れ目がなくても、改行してよい場所は減らない
  *
- * 空白の前に置くと、Chrome がページごと落ちることがある。`text-wrap` が `pretty` か `balance` の段落で、
- * nowrap の要素、`<wbr>`、空白、nowrap の要素の順に並び、幅が合ったときに起きる(Chrome 159 と Chromium 160 で確かめた)。
- *
- * 見直す時期: この並びで Chrome が落ちなくなったとき。
- * 確認方法: `e2e/phrase-breaks.e2e.ts` の文を、この関数が常に true を返す形で流す。
+ * 空白の前に置くと、Chrome がページごと落ちたことがある。`text-wrap` が `pretty` か `balance` の段落で、
+ * nowrap の要素、`<wbr>`、空白の順に並び、幅が合ったときに起きた(Chrome 159 と Chromium 160)。
+ * 今の分け方で落ちる文は見つけていないが、外から来る文も出すので、この並びを作らない。
  *
  * @param phrase 切れ目の後に来る文節。
  */

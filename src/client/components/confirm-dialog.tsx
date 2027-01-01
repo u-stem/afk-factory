@@ -3,7 +3,6 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { BottomSheet } from "@/client/components/bottom-sheet";
-import { Phrases } from "@/client/components/phrases";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -145,7 +144,7 @@ export function ConfirmDialog({
           <>
             <AlertDialogHeader>
               <AlertDialogTitle className="text-pretty">
-                <Phrases text={title} />
+                <WrappedText text={title} />
               </AlertDialogTitle>
               <AlertDialogDescription className="text-pretty">
                 <WrappedText text={description} />

@@ -4,7 +4,7 @@ import { WrappedText } from "@/client/components/wrapped-text";
 import { needsBreakMark, splitPhrases } from "@/client/lib/phrases";
 
 /**
- * 真ん中にそろえた短い文を、文節の切れ目でだけ改行して出す。空の表示、知らせの帯、ダイアログの見出しなどに使う。
+ * 真ん中にそろえた短い文を、文節の切れ目でだけ改行して出す。空の表示、知らせの帯、下から出る面の見出しなどに使う。
  *
  * 真ん中にそろえた文は、左右の空きが目立たず、言葉の途中で折れるほうが目につくため。ほかの文は、`WrappedText` で出す。
  * 切れ目に `<wbr>` を入れ、`keep-all` でそれ以外の場所の改行を止める。

@@ -148,3 +148,22 @@ test("the list of pages follows the heading being read near its end", async ({
   await expect(current).toHaveText("更新が失敗した");
   await expect(current).toBeInViewport({ ratio: 1 });
 });
+
+test("a table with four columns keeps a short word on one line on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openScreen(page, "/docs/work-items", "タスクの流れ");
+
+  const lines = await page
+    .getByRole("table")
+    .filter({ has: page.getByRole("columnheader", { name: "戻し方" }) })
+    .getByRole("cell", { name: "一時停止", exact: true })
+    .evaluate((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return new Set([...range.getClientRects()].map((rect) => rect.top)).size;
+    });
+
+  expect(lines).toBe(1);
+});
