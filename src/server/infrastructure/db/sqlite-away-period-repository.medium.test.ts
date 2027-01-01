@@ -516,7 +516,9 @@ describe("after the database is opened again", () => {
     db = openDatabase(path, { backup: false });
   });
 
+  // 外側の `afterEach` より先に流れるので、消す前に、ここで閉じる。2回目の `close` は、何もしない。
   afterEach(() => {
+    db.$client.close();
     rmSync(dir, { recursive: true, force: true });
   });
 

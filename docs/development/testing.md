@@ -199,9 +199,9 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 - 理由は、`openDatabase` が、開くたびにすべてのマイグレーションを当てるためである
   - かかる時間は、マイグレーションの数に比例して延びる
   - DB を使うテストの数だけ、その時間が積み重なる
-- ファイルの DB は、ファイルでないと確かめられないテストだけが使う
+- ファイルの DB は、ファイルでないと確かめられないテストがあるときに使う
   - 例: 開き直した後の振る舞い
-  - 先に `migratedTemplate()` をファイルに書き、`openDatabase` で開く
+  - 自分でファイルを作るときは、先に `migratedTemplate()` を書き、`openDatabase` で開く
     - 空のファイルから開くと、すべてのマイグレーションを当て直すためである
 - マイグレーションと `openDatabase` そのものを確かめるテストは、`openDatabase` を直に呼ぶ
 

@@ -533,6 +533,7 @@ describe("a post whose outcome is unknown", () => {
         beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
       ).toBe(false);
     } finally {
+      db.$client.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
