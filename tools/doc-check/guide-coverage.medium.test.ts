@@ -210,6 +210,8 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   check_work_item: "reference",
   list_products: "reference",
   get_repeated_failures: "reference",
+  get_waiting_document: written("mcp", "確認を待つ要件か設計を読ませる"),
+  get_design_mockup: written("mcp", "画面のモックアップ"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

@@ -65,6 +65,8 @@ export const CONFLICT_REASONS = [
   "scheduled_elsewhere",
   "not_scheduled",
   "previous_item_open",
+  "not_waiting",
+  "no_mockup",
   "conflict",
 ] as const;
 

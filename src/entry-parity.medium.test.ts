@@ -15,6 +15,11 @@ import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 import { createPhoneApi } from "@/server/presentation/phone-api";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
+import {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
 
 // 画面、CLI(CLI)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
 // CLI と MCP に出すかを決め忘れないよう、API のすべての操作を、ここで分類する。
@@ -83,7 +88,7 @@ const REASONS = {
   item_images:
     "The images are pictures that a person attached, and they can show secret values. Attaching them, looking at them and taking one out are for the screen for now. A terminal cannot show them, and the MCP entry does not take or return them.",
   design_mockup:
-    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
+    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   proposal_findings:
@@ -118,7 +123,11 @@ const REASONS = {
 
 type Reason = keyof typeof REASONS;
 
-type McpTool = { readonly tool: string };
+type McpTool = {
+  readonly tool: string;
+  /** 同じ操作を、目的を分けて読むツール。 */
+  readonly also?: readonly string[];
+};
 
 type Row = {
   /** `true` は、CLI が呼ぶ。理由は、画面だけに残す訳。 */
@@ -127,8 +136,8 @@ type Row = {
   readonly mcp: McpTool | Reason;
 };
 
-function tool(name: string): McpTool {
-  return { tool: name };
+function tool(name: string, ...also: string[]): McpTool {
+  return { tool: name, also };
 }
 
 function both(mcpTool: string): Row {
@@ -153,7 +162,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
   // `get_work_item` は、タスクと実行の記録を、1つの結果で返す。
-  "GET /work-items/:id/runs": both("get_work_item"),
+  // 確認を待つ要件と設計の全文は、任せる設定の間だけ、`get_waiting_document` が返す。
+  "GET /work-items/:id/runs": {
+    cli: true,
+    mcp: tool("get_work_item", "get_waiting_document"),
+  },
   "POST /work-items": both("add_work_item"),
   // タスクを足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
   "POST /work-items/readiness": both("check_work_item"),
@@ -194,7 +207,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
   // 設計に添えた、画面のモックアップの HTML。隔離した枠でだけ描くので、画面だけに出す。
-  "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
+  // CLI は HTML を描けない。MCP の入口は、承認を任せる設定の間だけ、読むエージェントに渡す。
+  "GET /work-items/:id/runs/:runId/mockup": {
+    cli: "design_mockup",
+    mcp: tool("get_design_mockup"),
+  },
   // 実装した画面の画像と、並べる見本。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/screenshots/mockup":
     screenOnly("screenshots"),
@@ -522,6 +539,9 @@ const MCP_USE_CASES: McpUseCases = {
   stopAutoRun: unused,
   findWorkItemIdByNumber: unused,
   isAlreadyDone: unused,
+  // 任せる設定にして、確認のツールも、一覧に出して確かめる。
+  documentApprovalDelegated: () => true,
+  gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";
@@ -717,16 +737,14 @@ function rowsWhere(wanted: (row: Row) => boolean): Set<string> {
   );
 }
 
-function mcpToolOf(row: Row): string | undefined {
-  return typeof row.mcp === "object" ? row.mcp.tool : undefined;
+function mcpToolsOf(row: Row): readonly string[] {
+  return typeof row.mcp === "object"
+    ? [row.mcp.tool, ...(row.mcp.also ?? [])]
+    : [];
 }
 
 function toolsOfRows(): Set<string> {
-  const names = Object.values(OPERATIONS).flatMap((row) => {
-    const name = mcpToolOf(row);
-    return name === undefined ? [] : [name];
-  });
-  return new Set(names);
+  return new Set(Object.values(OPERATIONS).flatMap(mcpToolsOf));
 }
 
 const SEE = "See docs/development/entries.md.";

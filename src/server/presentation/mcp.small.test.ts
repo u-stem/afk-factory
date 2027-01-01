@@ -35,13 +35,18 @@ import {
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+import { WORK_ITEM_DETAIL } from "@/server/presentation/mcp.test-support";
+import {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const OTHER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const PRODUCT_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
 const CAUSE_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03f";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
-const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
 const FINISHED_AT = new Date("2026-12-04T09:40:00.000Z");
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
@@ -81,65 +86,7 @@ const SUMMARY: ListedWorkItem = {
   stopResume: "none",
 };
 
-const DETAIL: WorkItemDetail = {
-  id: ID,
-  source: "mcp",
-  number: 12,
-  title: "Add a work item",
-  kind: "bug",
-  description: "Line 1\nLine 2",
-  productId: null,
-  effectiveProductId: null,
-  repository: null,
-  effectiveRepository: null,
-  startBlocker: "no_product",
-  configIssues: null,
-  extensionIssues: null,
-  canceledMidRun: false,
-  patternJudgementPending: false,
-  inputRequest: null,
-  commentIntake: null,
-  commentIntakeResumesAtMs: null,
-  confirmRunId: null,
-  splitParent: false,
-  split: null,
-  parent: null,
-  siblingBlocks: null,
-  children: [],
-  childrenProgress: null,
-  pullRequestConflicting: false,
-  ciRepairs: [],
-  openPointCount: 0,
-  issue: null,
-  pullRequest: null,
-  cancelReason: null,
-  rereviewPending: null,
-  relabelKept: false,
-  findingFixWait: null,
-  continuationWait: null,
-  factoryWait: null,
-  pullRequestWait: null,
-  runningFix: null,
-  review: null,
-  audit: null,
-  auditRequestable: false,
-  rereviewRequestable: false,
-  originItem: null,
-  cause: null,
-  defects: [],
-  postMerge: null,
-  overview: null,
-  images: [],
-  imageFailures: [],
-  doneReason: null,
-  issueClose: null,
-  issueLeftover: null,
-  changeRequest: null,
-  status: "todo",
-  position: 4,
-  createdAt: CREATED_AT,
-  updatedAt: UPDATED_AT,
-};
+const DETAIL = WORK_ITEM_DETAIL;
 
 // リポジトリとエージェントが書いた文を持つ、失敗した実行。
 const FAILED_RUN = createListedRunFixture(STARTED_AT)({
@@ -637,6 +584,12 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       return FACTORY;
     },
     isAlreadyDone: () => false,
+    documentApprovalDelegated: () => true,
+    readDesignMockup: (id, runId) => {
+      calls.push(["readDesignMockup", id, runId]);
+      return undefined;
+    },
+    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
     findWorkItemIdByNumber: (number) => {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
@@ -785,6 +738,8 @@ const READ_ONLY_TOOLS = [
   "get_metrics",
   "get_metrics_series",
   "get_repeated_failures",
+  "get_waiting_document",
+  "get_design_mockup",
 ];
 // 注記は、ツールごとに書く。クライアントが、確認を出すかを決めるため。
 // `destructiveHint` と `openWorldHint` がどちらも偽の書き込みは、確認なしで呼ばれうる。
@@ -1106,6 +1061,8 @@ describe("tools/list", () => {
       "uncancel_work_item",
       "read_github_now",
       "stop_auto_run",
+      "get_waiting_document",
+      "get_design_mockup",
     ]);
   });
 

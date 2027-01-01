@@ -100,6 +100,11 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { repeatedFailures } from "@/server/presentation/mcp-results";
+import {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
 
 const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 
@@ -219,6 +224,10 @@ beforeEach(async () => {
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    documentApprovalDelegated: () =>
+      settingsRepository.get().mcpDocumentApproval,
+    readDesignMockup: () => undefined,
+    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
@@ -543,7 +552,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(23);
+    expect(tools).toHaveLength(25);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {

@@ -560,6 +560,11 @@ import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 import { workFilter } from "@/server/presentation/schemas/work-filter";
 import {
+  gateOf,
+  requirementsRunOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
+import {
   enabledNotificationContent,
   phoneNotificationContent,
 } from "@/shared/notification-content";
@@ -3524,6 +3529,11 @@ const mcp = createMcp(
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    documentApprovalDelegated: () =>
+      settingsRepository.get().mcpDocumentApproval,
+    readDesignMockup: apiUseCases.readDesignMockup,
+    // 確認を待っているかと、一緒に承認する要件は、画面と同じ判断にする。
+    gateRules: { gateOf, requirementsRunOf, unapprovedRequirementsOf },
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
