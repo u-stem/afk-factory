@@ -1040,6 +1040,8 @@ export function fakeContext(
       logError: unused,
       log: unused,
       auditProposals: { numbers: unused },
+      makeDefectItems: unused,
+      onItemsAdded: unused,
       readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,

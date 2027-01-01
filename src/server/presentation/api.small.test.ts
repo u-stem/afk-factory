@@ -25,7 +25,6 @@ import { failedQuery } from "@/server/application/loggable-error.test-support";
 import { NOTHING_PENDING } from "@/server/application/nothing-pending";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
-import type { AuditDefect } from "@/server/domain/audit-defect";
 import type {
   AuditProposalDetail,
   AuditProposalReport,
@@ -488,22 +487,6 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
   ],
 };
 
-const AUDIT_DEFECT: AuditDefect = {
-  number: 5,
-  severity: "moderate",
-  treatment: "open",
-  title: "Saving twice loses the text",
-  body: "Press save twice.",
-  references: ["src/a.ts:3"],
-  at: new Date("2026-12-03T01:00:00.000Z"),
-  audit: { id: "audit-41", number: 41 },
-  pullRequest: "acme/web#7",
-  originId: "item-7",
-  product: { id: "product-a", name: "Blog" },
-  repository: "acme/web",
-  workItem: null,
-};
-
 const AUDIT_PROPOSAL: AuditProposalDetail = {
   number: 3,
   title: "Show the diff to the review",
@@ -841,9 +824,6 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       value: { title: "Show the diff to the review", description: "Body" },
     }),
     setAuditProposalTreatment: () => ({ ok: true, workItem: undefined }),
-    getAuditDefects: () => [AUDIT_DEFECT],
-    getAuditDefect: () => AUDIT_DEFECT,
-    setAuditDefectTreatment: () => ({ ok: true, workItem: undefined }),
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -12262,133 +12242,6 @@ describe("GET /api/audit-proposals/:number/draft", () => {
     const result = await send(fakeUseCases(), "/api/audit-proposals/03/draft");
 
     expect(result.status).toBe(404);
-  });
-});
-
-describe("GET /api/audit-defects", () => {
-  test("lists the defects without the evidence", async () => {
-    expect(await send(fakeUseCases(), "/api/audit-defects")).toEqual({
-      status: 200,
-      body: {
-        defects: [
-          {
-            number: 5,
-            severity: "moderate",
-            treatment: "open",
-            title: "Saving twice loses the text",
-            at: "2026-12-03T01:00:00.000Z",
-            audit: { id: "audit-41", number: 41 },
-            pullRequest: "acme/web#7",
-            product: { id: "product-a", name: "Blog" },
-            repository: "acme/web",
-            workItem: null,
-          },
-        ],
-      },
-    });
-  });
-});
-
-describe("GET /api/audit-defects/:number", () => {
-  test("returns the defect with the evidence", async () => {
-    expect(await send(fakeUseCases(), "/api/audit-defects/5")).toMatchObject({
-      status: 200,
-      body: { body: "Press save twice.", references: ["src/a.ts:3"] },
-    });
-  });
-
-  test("returns the added task and no product when it is gone", async () => {
-    const workItem = { id: "item-94", number: 94, status: "todo" } as const;
-    const useCases = fakeUseCases({
-      getAuditDefect: () => ({ ...AUDIT_DEFECT, product: null, workItem }),
-    });
-
-    expect(await send(useCases, "/api/audit-defects/5")).toMatchObject({
-      body: { product: null, workItem },
-    });
-  });
-
-  test("returns 404 for a defect that does not exist", async () => {
-    const useCases = fakeUseCases({ getAuditDefect: () => undefined });
-
-    expect(await send(useCases, "/api/audit-defects/9")).toEqual({
-      status: 404,
-      body: { error: "Not Found" },
-    });
-  });
-});
-
-describe("PATCH /api/audit-defects/:number", () => {
-  type SetInput = Parameters<ApiUseCases["setAuditDefectTreatment"]>;
-
-  function choose(
-    useCases: ApiUseCases,
-    body: unknown = { treatment: "accepted" },
-  ) {
-    return send(useCases, "/api/audit-defects/5", patch(JSON.stringify(body)));
-  }
-
-  test("returns 204 after a change without a task", async () => {
-    expect(
-      await statusOf(
-        fakeUseCases(),
-        "/api/audit-defects/5",
-        patch(JSON.stringify({ treatment: "dismissed" })),
-      ),
-    ).toBe(204);
-  });
-
-  test("passes the number and the treatment to the use case", async () => {
-    const calls: SetInput[] = [];
-    const useCases = fakeUseCases({
-      setAuditDefectTreatment: (...input) => {
-        calls.push(input);
-        return { ok: true, workItem: { id: "item-94", number: 94 } };
-      },
-    });
-
-    await choose(useCases);
-
-    expect(calls).toEqual([[5, "accepted"]]);
-  });
-
-  test("returns 200 with the added task", async () => {
-    const workItem = { id: "item-94", number: 94 };
-    const useCases = fakeUseCases({
-      setAuditDefectTreatment: () => ({ ok: true, workItem }),
-    });
-
-    expect(await choose(useCases)).toEqual({ status: 200, body: { workItem } });
-  });
-
-  test("returns 400 with the field errors when the task breaks a rule", async () => {
-    const errors = [{ field: "repository", code: "invalid_value" }] as const;
-    const useCases = fakeUseCases({
-      setAuditDefectTreatment: () => ({ ok: false, reason: "invalid", errors }),
-    });
-
-    expect(await choose(useCases)).toEqual({
-      status: 400,
-      body: { errors: [{ field: "repository", code: "invalid_value" }] },
-    });
-  });
-
-  test("returns 404 for a defect that does not exist", async () => {
-    const useCases = fakeUseCases({
-      setAuditDefectTreatment: () => ({ ok: false, reason: "not_found" }),
-    });
-
-    expect(await choose(useCases)).toEqual({
-      status: 404,
-      body: { error: "Not Found" },
-    });
-  });
-
-  test.each([
-    ["an unknown treatment", { treatment: "done" }],
-    ["an extra field", { treatment: "open", source: "cli" }],
-  ])("returns 400 for %s", async (_case, body) => {
-    expect((await choose(fakeUseCases(), body)).status).toBe(400);
   });
 });
 

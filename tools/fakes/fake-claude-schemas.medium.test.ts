@@ -222,6 +222,13 @@ const ANSWERED = [
     accepts: (value: unknown) => CI_DIAGNOSIS_FORMAT.parse(value)?.length === 1,
   },
   {
+    name: "report of an investigation",
+    jsonSchema: INVESTIGATION_REPORT_FORMAT.jsonSchema,
+    prompt: "次に、調査の報告を書いてください。",
+    accepts: (value: unknown) =>
+      INVESTIGATION_REPORT_FORMAT.parse(value) !== undefined,
+  },
+  {
     name: "claims of the pull request body",
     jsonSchema: CLAIM_JUDGE_FORMAT.jsonSchema,
     prompt: "Check the claims of the body.",
@@ -231,7 +238,6 @@ const ANSWERED = [
 
 // 答えない形。`label` は、`docs/development/preview.md` に書く名前。
 const UNANSWERED = [
-  { label: "調査の報告", jsonSchema: INVESTIGATION_REPORT_FORMAT.jsonSchema },
   { label: "初期設定の PR の文", jsonSchema: SETUP_PR_TEXT_FORMAT.jsonSchema },
   {
     label: "PR 前のレビューの指摘への答え",

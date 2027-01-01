@@ -55,10 +55,6 @@ import {
   canTransition,
   isStatusChangeReason,
 } from "@/server/domain/work-item-status";
-import {
-  forgetAuditDefects,
-  recordAuditDefects,
-} from "@/server/infrastructure/db/audit-defect-records";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
@@ -259,7 +255,7 @@ function assertTransition(
   }
 }
 
-// 監査の報告が確定したときは、タスクの、指摘が提案に当たった記録と、見つけた不具合を書き直す。
+// 監査の報告が確定したときは、タスクの、指摘が提案に当たった記録を書き直し、見つけた不具合を直すタスクを足す。
 function recordAuditReport(
   tx: Transaction,
   id: string,
@@ -273,13 +269,7 @@ function recordAuditReport(
       unreadable: change.auditUnreadable ?? 0,
     });
   }
-  if (change.auditDefects !== undefined) {
-    recordAuditDefects(tx, {
-      workItemId: id,
-      at: change.at,
-      defects: change.auditDefects,
-    });
-  }
+  for (const item of change.addedItems ?? []) insertWorkItem(tx, item);
 }
 
 // 一時停止のタスクの、門の理由で止まって、「再開」を求めていない実行を読む。当てはまらなければ undefined。
@@ -1221,7 +1211,6 @@ export function createSqliteWorkItemRepository(
           tx.delete(auditProposalSightings)
             .where(inArray(auditProposalSightings.workItemId, expiredIds))
             .run();
-          forgetAuditDefects(tx, expiredIds);
           // 監査が見直す PR の記録も、タスクを指すので、タスクより先に消す。
           tx.delete(audits).where(inArray(audits.workItemId, expiredIds)).run();
           // Issue と PR の記録は、タスクを指す。行は消さず、指す先だけを外す。タスクを消した後も、その Issue と PR を二度と足さないため。

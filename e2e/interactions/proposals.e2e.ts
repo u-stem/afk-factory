@@ -2,7 +2,7 @@
  * 提案の一覧と詳細を、開いて読む動きを確かめる。決める操作は、`proposal-decisions.e2e.ts` が確かめる。
  *
  * 何も送らないので、共有のサーバーで流せる。
- * 案と不具合の番号と、置く区切りは、見本が決める(`tools/showcase/audit-fixtures.ts`)。
+ * 案の番号と、置く区切りは、見本が決める(`tools/showcase/audit-fixtures.ts`)。
  * 決まりの SSOT は docs/ui/proposals.md にある。
  */
 
@@ -15,8 +15,6 @@ import { openScreen } from "./screen";
 const REPEATED = "頼まれていない整形を、差分から外させる";
 const ONCE = "レビューの担当に、同じ種類の入力をまとめて試させる";
 const AGAIN = "検証の失敗を、入力待ちの前に直させる";
-
-const DEFECT = "支払い方法を変えた直後に注文すると、前の支払い方法で請求される";
 
 const section = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
@@ -31,13 +29,12 @@ test("the list shows what to decide first, and folds the rest", async ({
   await expect(
     page.getByRole("main").getByRole("heading", { level: 2 }),
   ).toHaveText([
-    "見つかった不具合3件",
     "重大1件",
     "修正後に繰り返し1件",
     "繰り返し2件",
     "1回だけ1件",
     "タスクにした1件",
-    "見送った3件",
+    "見送った2件",
   ]);
   await expect(page.getByRole("link", { name: ONCE })).toBeHidden();
 });
@@ -74,32 +71,6 @@ test("the page tells the proposal from the problem, and marks when it was fixed"
   await expect(
     section(page, "同じ提案で防げた、ほかの問題").getByRole("listitem"),
   ).toHaveText([/^AFK-\d+ で修正/, /^検証の失敗を/]);
-});
-
-test("the page of a defect tells who is troubled first, and folds the evidence", async ({
-  page,
-}) => {
-  await openScreen(page, "/proposals", "提案");
-  await page.getByRole("link", { name: DEFECT }).press("Enter");
-  await expect(heading(page, DEFECT)).toBeFocused();
-  await expect(page.getByText("不具合 #3")).toBeVisible();
-  await expect(
-    page.getByText(/^支払い方法を選び直してすぐに注文した人が/),
-  ).toBeVisible();
-  const toggle = page.getByRole("button", { name: "根拠と直し方" });
-  const files = page.getByRole("list", { name: "根拠のファイル" });
-  await expect(files).toBeHidden();
-
-  await toggle.press("Enter");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(files).toBeVisible();
-
-  await toggle.press("Space");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(files).toBeHidden();
-
-  await page.getByRole("link", { name: "提案に戻る" }).press("Enter");
-  await expect(page.getByRole("link", { name: DEFECT })).toBeFocused();
 });
 
 test("another problem opens with Enter and closes with Space", async ({
@@ -148,13 +119,9 @@ test("a phone shows the facts under the title and the actions within reach", asy
   ]);
 });
 
-for (const path of ["/proposals/abc", "/proposals/defects/abc"]) {
-  test(`the path ${path}, which names nothing, is not found`, async ({
-    page,
-  }) => {
-    await openScreen(page, path, "ページが見つかりません");
-  });
-}
+test("a path that names no proposal is not found", async ({ page }) => {
+  await openScreen(page, "/proposals/abc", "ページが見つかりません");
+});
 
 // 追加の要求は、サーバーに届けず、テストが答える。サーバーの状態を変えないため。
 test("reopening the dialog while an item with an image is being added closes it once the item is added", async ({

@@ -11,6 +11,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
   github_pull_request: "GitHub の PR",
   improvement: "再発防止",
   audit: "監査",
+  audit_defect: "監査が見つけた不具合",
   scheduled_check: "点検",
 };
 

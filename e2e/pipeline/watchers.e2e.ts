@@ -6,11 +6,13 @@
  * 取り出した表の小さなテストでは、取り違えを見つけられないので、本物のサーバーの、偽の gh への問い合わせで確かめる。
  * - 起動の直後: PR の取り込み、マージ後の見張り、再発防止、指示の見直しの回が、間隔(60秒、24時間、1時間)を待たずに動く
  * - 設定の切り替えの直後: Issue の取り込み、PR のレビュー、マージした PR の監査が、それぞれの回を、間隔(5分、1時間)を待たずに流す
+ * - 監査が不具合を見つけた直後: 直すタスクが足され、人が選ばなくても始まる
  * - タスクの一覧の上の帯の「同期」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
  * どの行も、その行だけが出す問い合わせか、記録で確かめる。別の行の問い合わせが、まぎれ込んでも通らない。
  */
 
 import type { IsolatedServer } from "@e2e/isolated-server";
+import { FAKE_DEFECT_TITLE } from "@tools/fakes/fake-claude";
 import { callLogPath } from "@tools/fakes/fake-gh";
 import { CHECKS_REPEAT } from "@tools/fakes/stop-fixtures";
 import { z } from "zod";
@@ -288,5 +290,24 @@ test("the rounds of the watchers run right after boot and right after their sett
     await expect
       .poll(() => countBySource(factory.url, "audit"), { timeout: SOON_MS })
       .toBe(1);
+  });
+
+  await test.step("the audit adds a task for the defect that it found, and the task starts by itself", async () => {
+    expect(await countBySource(factory.url, "audit_defect")).toBe(0);
+    await patchSettings(factory.url, { autoRun: true });
+    const fixes = async () =>
+      (await listItems(factory.url)).filter(
+        (item) => item.source === "audit_defect",
+      );
+    await expect
+      .poll(async () => (await fixes()).map((item) => item.title), {
+        timeout: STEP_MS,
+      })
+      .toEqual([FAKE_DEFECT_TITLE]);
+    await expect
+      .poll(async () => (await fixes()).map((item) => item.status), {
+        timeout: STEP_MS,
+      })
+      .toEqual(["in_review"]);
   });
 });

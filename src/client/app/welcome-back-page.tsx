@@ -97,6 +97,8 @@ function itemLink(id: string, tab: AwayItemTab) {
 // お知らせの行を押したときの行き先。行き先のない行は undefined。
 function noticeLink(target: AwayNoticeData["target"]) {
   switch (target) {
+    case "tasks":
+      return linkOptions({ to: "/" });
     case "proposals":
       return linkOptions({ to: "/proposals" });
     case "scheduled-checks":

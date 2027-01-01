@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
-  auditDefects,
   auditProposals,
   products,
   repositories,
@@ -326,28 +325,31 @@ describe("openProposalCount", () => {
   });
 });
 
-describe("openDefectCount", () => {
-  test("counts the open defects found in the period", () => {
-    for (const [treatment, minutes] of [
-      ["open", 5],
-      ["open", 50],
-      ["dismissed", 6],
-      ["open", 500],
+describe("defectItemCount", () => {
+  test("counts the tasks made in the period from the defects of the audits", () => {
+    for (const [id, source, minutes, deletedAt] of [
+      ["early", "audit_defect", 5, null],
+      ["late", "audit_defect", 50, null],
+      ["after", "audit_defect", 500, null],
+      ["deleted", "audit_defect", 7, at(8)],
+      ["by-hand", "ui", 6, null],
     ] as const) {
-      db.insert(auditDefects)
-        .values({
-          workItemId: "item-a",
-          severity: "moderate",
-          treatment,
-          title: "Defect",
-          body: "",
-          referenceLines: "[]",
-          createdAt: at(minutes),
-        })
-        .run();
+      createSqliteWorkItemRepository(db).add({
+        id,
+        source,
+        title: "Title",
+        kind: "bug",
+        description: "",
+        productId: null,
+        repository: null,
+        status: "todo",
+        createdAt: at(minutes),
+        updatedAt: at(minutes),
+      });
+      db.update(workItems).set({ deletedAt }).where(eq(workItems.id, id)).run();
     }
 
-    expect(history().openDefectCount(at(0), at(60))).toBe(2);
+    expect(history().defectItemCount(at(0), at(60))).toBe(2);
   });
 });
 

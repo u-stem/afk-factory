@@ -53,8 +53,8 @@ export interface AwayHistory {
   /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)提案の数。 */
   openProposalCount(since: Date, until: Date): number;
 
-  /** `since` 以後 `until` 以前に監査が見つけて、今も扱いが決まっていない(`open`)不具合の数。 */
-  openDefectCount(since: Date, until: Date): number;
+  /** `since` 以後 `until` 以前に、監査が見つけた不具合から足したタスクの数。削除の印を付けたタスクは含めない。 */
+  defectItemCount(since: Date, until: Date): number;
 
   /**
    * `since` 以後 `until` 以前に終えた、点検の結果。1つの予定につき1つで、順は決めない。

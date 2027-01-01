@@ -56,14 +56,9 @@ import {
 } from "@/client/features/products/lib/product-list";
 import { productHistoryTitle } from "@/client/features/products/lib/product-settings-title";
 import {
-  fetchDefect,
-  fetchDefects,
-} from "@/client/features/proposals/api/audit-defects-api";
-import {
   fetchProposal,
   fetchProposals,
 } from "@/client/features/proposals/api/proposals-api";
-import { DefectPage } from "@/client/features/proposals/components/defect-page";
 import { ProposalPage } from "@/client/features/proposals/components/proposal-page";
 import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
 import { parseProposalNumber } from "@/client/features/proposals/lib/proposal-path";
@@ -968,28 +963,17 @@ const statsFailuresRoute = createRoute({
   component: StatsFailuresRoute,
 });
 
-// 提案の画面。期間で絞らず、すべての期間の案と、監査が見つけた不具合を読む。
+// 提案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。扱いを変えた直後の読み直しで、前の扱いを返さないため。
 // デバイスでは、何も変えていなければ、前に読めた内容で先に開く(`keptScreens`)。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
-const loadProposals = reloadSafe(async () => {
-  const [{ proposals }, defects] = await Promise.all([
-    fetchProposals(),
-    fetchDefects(),
-  ]);
-  return { proposals, defects };
-});
+const loadProposals = reloadSafe(() => fetchProposals());
 // 提案1つの詳細。読み直しと、使い回さないことは、一覧と同じである。
 const loadProposal = reloadSafe(
   fetchProposal,
   String,
   (proposal) => proposal === undefined,
-);
-const loadDefect = reloadSafe(
-  fetchDefect,
-  String,
-  (defect) => defect === undefined,
 );
 
 // スマホの下の帯の「メニュー」が開く画面。並べるものは、どれも枠とルートの loader が持つので、読むものはない。
@@ -1063,28 +1047,6 @@ function ProposalRoute() {
           loadedItems(products),
         ) !== undefined
       }
-      now={new Date()}
-    />
-  );
-}
-
-const defectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/proposals/defects/$number",
-  loader: async ({ params, ...context }) => {
-    const number = parseProposalNumber(params.number);
-    const defect =
-      number === undefined ? undefined : await loadDefect(number, context);
-    if (defect === undefined) throw notFound();
-    return { defect };
-  },
-  component: DefectRoute,
-});
-
-function DefectRoute() {
-  return (
-    <DefectPage
-      defect={defectRoute.useLoaderData<typeof router>().defect}
       now={new Date()}
     />
   );
@@ -1720,7 +1682,6 @@ const routeTree = rootRoute.addChildren([
   menuRoute,
   proposalsRoute,
   proposalRoute,
-  defectRoute,
   scheduledChecksRoute,
   scheduledCheckRoute,
   welcomeBackRoute,

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  defectPath,
   parseProposalNumber,
   proposalPath,
   PROPOSALS_SCREEN,
@@ -13,10 +12,6 @@ test("names the list and its path", () => {
 
 test("puts the number of a proposal after the path of the list", () => {
   expect(proposalPath(13)).toBe("/proposals/13");
-});
-
-test("puts a defect under the path of the list, apart from the proposals", () => {
-  expect(defectPath(3)).toBe("/proposals/defects/3");
 });
 
 describe("parseProposalNumber", () => {

@@ -43,10 +43,7 @@ import {
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
-import type {
-  AuditDefectFinding,
-  AuditSighting,
-} from "@/server/domain/audit-attribution";
+import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -56,7 +53,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { InvestigationReport } from "@/server/domain/investigation";
-import type { WorkItem } from "@/server/domain/work-item";
+import type { NewWorkItem, WorkItem } from "@/server/domain/work-item";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
@@ -67,6 +64,22 @@ const CONFIG_PATH = ".afktory/config.json";
 // プロダクトの拡張リポジトリと、着手の前の確かめが決めた、その先頭のコミット。
 const EXTENSION = "acme/blog-kit";
 const EXTENSION_SHA = "e".repeat(40);
+
+// 監査が見つけた不具合から作るタスク。
+const NEW_ITEM: NewWorkItem = {
+  id: "item-fix",
+  title: "",
+  kind: "bug",
+  description: "",
+  productId: null,
+  repository: null,
+  source: "audit_defect",
+  status: "todo",
+  causedBy: null,
+  pattern: null,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
 
 const RUN: Run = {
   extensionRepository: null,
@@ -290,6 +303,10 @@ type Options = {
   repositoryMethods?: StageExtensions["methods"];
   /** いまある提案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
+  /** 同じ監査の、前の実行の報告。null は、報告を残さずに終わった実行。省くと、前の実行はない。 */
+  earlierReports?: readonly (InvestigationReport | null)[];
+  /** 見つけた不具合を、タスクにできないか。 */
+  defectsLeft?: boolean;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
   /** 監査のタスクが見直す、マージのコミット。省くと、監査でない調査。 */
@@ -314,7 +331,8 @@ function setUp(options: Options = {}) {
   const logged: unknown[] = [];
   // 状態と同じ変更で渡された、指摘が提案に当たった記録。状態の変更ごとに1つ。渡さなかった変更は undefined。
   const sightings: (readonly AuditSighting[] | undefined)[] = [];
-  const defects: (readonly AuditDefectFinding[] | undefined)[] = [];
+  const addedItems: (readonly NewWorkItem[] | undefined)[] = [];
+  let hurried = 0;
   const unreadables: (number | undefined)[] = [];
   const logs: string[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
@@ -345,7 +363,8 @@ function setUp(options: Options = {}) {
       listRevisionPushes: () => [],
       prBodies: () => [],
       prBodyHead: () => null,
-      listByWorkItem: () => [],
+      listByWorkItem: () =>
+        (options.earlierReports ?? []).map((report) => ({ ...RUN, report })),
       targetShas: () => [],
     },
     runSessions: createFakeRunSessions(),
@@ -390,7 +409,7 @@ function setUp(options: Options = {}) {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
         sightings.push(change.auditSightings);
-        defects.push(change.auditDefects);
+        addedItems.push(change.addedItems);
         unreadables.push(change.auditUnreadable);
         actors.push(change.actor);
         if (options.moved === false) return false;
@@ -406,7 +425,7 @@ function setUp(options: Options = {}) {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
         sightings.push(change.auditSightings);
-        defects.push(change.auditDefects);
+        addedItems.push(change.addedItems);
         unreadables.push(change.auditUnreadable);
         if (options.moved === false && to === "reported") return false;
         if (change.run !== undefined) updates.push(change.run);
@@ -617,6 +636,19 @@ function setUp(options: Options = {}) {
     auditProposals: {
       numbers: () => options.proposalNumbers ?? new Set<number>(),
     },
+    makeDefectItems: (_audit, defects) =>
+      options.defectsLeft === true
+        ? { items: [], left: defects.length }
+        : {
+            items: defects.map(({ title }) => ({
+              ...NEW_ITEM,
+              title,
+            })),
+            left: 0,
+          },
+    onItemsAdded: () => {
+      hurried += 1;
+    },
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);
       return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
@@ -713,7 +745,8 @@ function setUp(options: Options = {}) {
     mcpTargets,
     logged,
     sightings,
-    defects,
+    addedItems,
+    hurried: () => hurried,
     unreadables,
     logs,
     latest: (): RunChanges =>
@@ -1250,7 +1283,7 @@ describe("an investigation", () => {
         ],
       };
 
-      test("passes them in the status change that moves the item", async () => {
+      test("adds their tasks in the status change that moves the item", async () => {
         const world = setUp({
           item: AUDIT_ITEM,
           outcomes: [completed(null), completed(FOUND)],
@@ -1258,16 +1291,95 @@ describe("an investigation", () => {
 
         await world.start();
 
-        expect(world.defects).toEqual([
-          [
-            {
-              severity: "moderate",
-              title: "Saving twice loses the text",
-              body: "Press save twice.",
-              references: ["src/a.ts:1"],
-            },
-          ],
+        expect(world.addedItems).toEqual([
+          [expect.objectContaining({ title: "Saving twice loses the text" })],
         ]);
+      });
+
+      test("hurries the start of the added tasks once", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [completed(null), completed(FOUND)],
+        });
+
+        await world.start();
+
+        expect(world.hurried()).toBe(1);
+      });
+
+      test.each([
+        ["nothing was found", CLEAN_ANSWER, true],
+        ["the item moved before the report was written", FOUND, false],
+      ] as const)("hurries nothing when %s", async (_case, answer, moved) => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          moved,
+          outcomes: [completed(null), completed(answer)],
+        });
+
+        await world.start();
+
+        expect(world.hurried()).toBe(0);
+      });
+
+      describe("that became no task", () => {
+        const FOUND_BEFORE = {
+          ...REPORT,
+          findings: FOUND.findings,
+        };
+
+        test("leaves the audit to a person", async () => {
+          const world = setUp({
+            item: AUDIT_ITEM,
+            defectsLeft: true,
+            outcomes: [completed(null), completed(FOUND)],
+          });
+
+          await world.start();
+
+          expect(world.statuses.at(-1)?.to).toBe("reported");
+        });
+
+        test("tells how many they are in the log", async () => {
+          const world = setUp({
+            item: AUDIT_ITEM,
+            defectsLeft: true,
+            outcomes: [completed(null), completed(FOUND)],
+          });
+
+          await world.start();
+
+          expect(world.logs).toContain(
+            "Added no work item for 1 defect(s) in the report of run run-1",
+          );
+        });
+
+        test("adds no second task when an earlier report of the audit found a defect", async () => {
+          const world = setUp({
+            item: AUDIT_ITEM,
+            earlierReports: [null, FOUND_BEFORE],
+            outcomes: [completed(null), completed(FOUND)],
+          });
+
+          await world.start();
+
+          expect([world.addedItems, world.statuses.at(-1)?.to]).toEqual([
+            [[]],
+            "reported",
+          ]);
+        });
+
+        test("adds the tasks when the earlier report found none", async () => {
+          const world = setUp({
+            item: AUDIT_ITEM,
+            earlierReports: [{ ...REPORT, findings: [] }],
+            outcomes: [completed(null), completed(FOUND)],
+          });
+
+          await world.start();
+
+          expect(world.addedItems[0]).toHaveLength(1);
+        });
       });
 
       test("passes nothing for an investigation that is not an audit", async () => {
@@ -1277,7 +1389,7 @@ describe("an investigation", () => {
 
         await world.start();
 
-        expect(world.defects).toEqual([undefined]);
+        expect(world.addedItems).toEqual([undefined]);
       });
     });
 

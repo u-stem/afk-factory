@@ -637,6 +637,8 @@ function setUp(options: Options = {}) {
     logError: () => {},
     log: () => {},
     auditProposals: { numbers: () => new Set<number>() },
+    makeDefectItems: () => ({ items: [], left: 0 }),
+    onItemsAdded: () => {},
     readProductStage: async () => ({
       ok: true,
       stage: {

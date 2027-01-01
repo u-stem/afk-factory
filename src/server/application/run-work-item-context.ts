@@ -3,6 +3,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
+import type { MakeDefectItems } from "@/server/application/make-defect-items";
 import type { OpenConfinement } from "@/server/application/open-confinement";
 import type { OpenSandbox } from "@/server/application/open-sandbox";
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
@@ -347,6 +348,10 @@ export type RunWorkItemDeps = {
   readonly log: (message: string) => void;
   /** 監査の報告の指摘が選んだ、提案の番号が、実在するかを確かめる。 */
   readonly auditProposals: Pick<AuditProposalStore, "numbers">;
+  /** 監査が見つけた不具合から、直すタスクを作る。 */
+  readonly makeDefectItems: MakeDefectItems;
+  /** 監査が見つけた不具合を直すタスクを足したときに呼ぶ。パターンの判断と着手を急がせる。 */
+  readonly onItemsAdded: () => void;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
   /** 監査のタスクが、どのマージのコミットを見直すかを読む。 */

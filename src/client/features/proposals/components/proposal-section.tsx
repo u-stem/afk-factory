@@ -5,7 +5,6 @@ import { useId } from "react";
 import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
 import { Phrases } from "@/client/components/phrases";
-import { ProductMark } from "@/client/components/product-mark";
 import { SECTION_ICONS } from "@/client/features/proposals/components/section-icons";
 import {
   PROPOSAL_SECTION_LABELS,
@@ -15,37 +14,7 @@ import {
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-// 行の左に出すもの。案では回数、不具合ではプロダクトの印である。どちらも、同じ幅に収める。
-function RowLead({
-  lead,
-  quiet,
-}: {
-  lead: ProposalRowView["lead"];
-  quiet: boolean;
-}) {
-  if ("count" in lead) {
-    return (
-      <span className="w-9 shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">
-        <span className={cn("font-semibold", !quiet && "text-foreground")}>
-          {lead.count}
-        </span>{" "}
-        回
-      </span>
-    );
-  }
-  return (
-    <span className="flex w-9 shrink-0 justify-end self-center">
-      {lead.product !== null && (
-        <>
-          <ProductMark name={lead.product} place="list" />
-          <span className="sr-only">{lead.product}</span>
-        </>
-      )}
-    </span>
-  );
-}
-
-// 案か不具合1つの行。どこを押しても、詳細を開く。
+// 案1つの行。どこを押しても、詳細を開く。
 // 狭い幅では、右に添える文字を、題の下の行へ移す。
 function ProposalRow({
   row,
@@ -66,11 +35,7 @@ function ProposalRow({
       transition={ROW_PRESENCE}
     >
       <Link
-        to={
-          row.kind === "defect"
-            ? "/proposals/defects/$number"
-            : "/proposals/$number"
-        }
+        to="/proposals/$number"
         params={{ number: String(row.number) }}
         data-proposal-link={row.path}
         data-arrival-focus={arrival.join(" ")}
@@ -81,7 +46,12 @@ function ProposalRow({
           "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:rounded-b-[calc(var(--radius-xl)-1px)]",
         )}
       >
-        <RowLead lead={row.lead} quiet={quiet} />
+        <span className="w-9 shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+          <span className={cn("font-semibold", !quiet && "text-foreground")}>
+            {row.count}
+          </span>{" "}
+          回
+        </span>
         <span
           className={cn(
             "min-w-0 flex-1 text-pretty",
@@ -101,7 +71,7 @@ function ProposalRow({
 }
 
 /**
- * 提案の一覧の区切り1つ。見出しと、案と不具合の行からなる。
+ * 提案の一覧の区切り1つ。見出しと、案の行からなる。
  *
  * 見出しと箱の形は、タスクの一覧と同じである。畳む区切りは、見出しだけを出し、押すと行を開く。
  * 後から入った行と出ていく行は、高さを動かす。画面を開いたときからある行は動かさない。

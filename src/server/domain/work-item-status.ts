@@ -170,7 +170,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `review_clean` は、レビューのタスクの確認待ちから完了へ、ファクトリーが移したとき。レビューが何も見つけず、GitHub に書き終えている。人の `confirmed` と、見分けるための理由である。
  * `review_nits_fixed` は、レビューのタスクの確認待ちから完了へ、ファクトリーが移したとき。直しが軽かったので、修正の後の再レビューを省いている(`canSkipFixRereview`)。名前は、指摘が `nits` だけのときに省いていた頃のもので、保存した値なので変えない。
  * `audit_clean` は、「問題なし」の監査(追加元が `audit` の調査のタスク)を、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。人の `confirmed` と、見分けるための理由である。
- * `audit_recorded` は、指摘のある監査(追加元が `audit` の調査のタスク)を、指摘のすべてを提案と不具合の一覧に記録して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
+ * `audit_recorded` は、指摘のある監査(追加元が `audit` の調査のタスク)を、指摘のすべてを提案か直すタスクに残して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];

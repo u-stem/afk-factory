@@ -21,10 +21,6 @@ import type { DecideLeftoverIssue } from "@/server/application/decide-leftover-i
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteScheduledCheck } from "@/server/application/delete-scheduled-check";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
-import type {
-  GetAuditDefect,
-  GetAuditDefects,
-} from "@/server/application/get-audit-defects";
 import type { GetAuditProposal } from "@/server/application/get-audit-proposal";
 import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
@@ -87,7 +83,6 @@ import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { ReturnFromAway } from "@/server/application/return-from-away";
 import type { SaveScheduledCheck } from "@/server/application/save-scheduled-check";
-import type { SetAuditDefectTreatment } from "@/server/application/set-audit-defect-treatment";
 import type { SetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import type { SetFactoryHold } from "@/server/application/set-factory-hold";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
@@ -156,9 +151,6 @@ export type ApiUseCases = {
   readonly getAuditProposal: GetAuditProposal;
   readonly getAuditProposalDraft: GetAuditProposalDraft;
   readonly setAuditProposalTreatment: SetAuditProposalTreatment;
-  readonly getAuditDefects: GetAuditDefects;
-  readonly getAuditDefect: GetAuditDefect;
-  readonly setAuditDefectTreatment: SetAuditDefectTreatment;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly setFactoryHold: SetFactoryHold;
