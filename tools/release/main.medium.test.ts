@@ -106,6 +106,20 @@ describe("tools/release/main.ts as a process", () => {
     );
   });
 
+  test("says why it makes no release", () => {
+    gitOk(["tag", "v0.3.0"]);
+    writeFileSync(join(folder, "README.md"), "# x");
+    gitOk(["add", "README.md"]);
+    gitOk(["commit", "--quiet", "-m", "docs: second"]);
+    const result = plan(gitOk(["rev-parse", "HEAD"]));
+
+    expect([result.code, result.stdout, readFileSync(output, "utf8")]).toEqual([
+      0,
+      "No release: nothing that the service uses has changed since v0.3.0.\n",
+      "skip=true\n",
+    ]);
+  });
+
   test("exits with 1 and writes nothing when GITHUB_SHA is not a commit id", () => {
     const result = plan("--help");
 

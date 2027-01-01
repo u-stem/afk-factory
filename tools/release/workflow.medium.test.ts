@@ -31,7 +31,10 @@ const Workflow = z.object({
     plan: z.object({
       if: z.string(),
       permissions: z.never().optional(),
-      steps: z.array(z.object({ uses: z.string().optional() })),
+      outputs: z.record(z.string(), z.string()),
+      steps: z.array(
+        z.object({ id: z.string().optional(), uses: z.string().optional() }),
+      ),
     }),
     release: z.object({
       needs: z.array(z.string()),
@@ -115,8 +118,23 @@ describe("the shape of the workflow", () => {
     expect(workflow.jobs.plan.permissions).toBeUndefined();
   });
 
-  test("keeps both jobs from running for anything but a push to main", () => {
-    expect(workflow.jobs.plan.if).toBe(workflow.jobs.release.if);
+  test("keeps both jobs from running for anything but a push to main, and the release from running when the plan says so", () => {
+    expect(workflow.jobs.release.if).toBe(
+      `${workflow.jobs.plan.if} && needs.plan.outputs.skip != 'true'`,
+    );
+  });
+
+  test("hands on both outputs of the plan", () => {
+    expect([
+      workflow.jobs.plan.outputs,
+      workflow.jobs.plan.steps.some((step) => step.id === "plan"),
+    ]).toEqual([
+      {
+        tag: "${{ steps.plan.outputs.tag }}",
+        skip: "${{ steps.plan.outputs.skip }}",
+      },
+      true,
+    ]);
   });
 });
 

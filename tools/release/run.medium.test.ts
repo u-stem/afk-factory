@@ -41,8 +41,11 @@ function gitOk(args: readonly string[]): string {
   return result.stdout.toString().trim();
 }
 
-function commit(message: string): string {
-  gitOk(["commit", "--quiet", "--allow-empty", "-m", message]);
+// ファイルを1つ書き換えて、コミットする。既定のファイルは、動いているサーバーが使うものである。
+function commit(message: string, path = "server.ts"): string {
+  writeFileSync(join(repository, path), message);
+  gitOk(["add", path]);
+  gitOk(["commit", "--quiet", "-m", message]);
   return gitOk(["rev-parse", "HEAD"]);
 }
 
@@ -83,6 +86,18 @@ describe("runRelease", () => {
     const sha = commit("feat: b");
 
     expect(await run(sha)).toEqual({ tag: "v0.2.0", tagged: false });
+  });
+
+  test("holds a change that is not shipped until the next release", async () => {
+    commit("chore: first");
+    gitOk(["tag", "v0.1.1"]);
+    const held = commit("feat: a", "README.md");
+    const shipped = commit("fix: b");
+
+    expect([await run(held), await run(shipped)]).toEqual([
+      { tag: null, since: "v0.1.1" },
+      { tag: "v0.2.0", tagged: false },
+    ]);
   });
 
   test("keeps the tag when the commit already has one", async () => {
@@ -127,5 +142,9 @@ describe("runRelease", () => {
 describe("outputOf", () => {
   test("writes the plan as lines for GITHUB_OUTPUT", () => {
     expect(outputOf({ tag: "v0.1.1", tagged: false })).toBe("tag=v0.1.1\n");
+  });
+
+  test("says that there is no release to make, instead of an empty tag", () => {
+    expect(outputOf({ tag: null, since: "v0.1.1" })).toBe("skip=true\n");
   });
 });

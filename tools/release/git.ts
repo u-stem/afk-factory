@@ -80,6 +80,21 @@ export function createReleaseGit(
           `${tag}..${sha}`,
         ]),
       ),
+    // 名前の変更は、消したファイルと足したファイルに分ける。使うファイルを、使わない場所へ移したことに気づくため。
+    // `-z` は、日本語などの名前を、引用符で囲まずに出す。
+    changedFiles: async (tag, sha) =>
+      (
+        await run(root, env, [
+          "diff",
+          "-z",
+          "--name-only",
+          "--no-renames",
+          tag,
+          sha,
+        ])
+      )
+        .split("\0")
+        .filter((path) => path !== ""),
     tagExists: async (name) => {
       const child = Bun.spawn(
         ["git", "rev-parse", "--verify", "--quiet", `refs/tags/${name}`],
