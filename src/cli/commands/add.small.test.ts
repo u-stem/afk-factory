@@ -657,7 +657,7 @@ describe("afktory add --edit", () => {
     [
       "where it is and how to send it again",
       "/tmp/a b/description.md",
-      "書いた説明を、ファイルに残しました。送り直すには、--edit の代わりに --description-file '/tmp/a b/description.md' を付けてください。",
+      "書いた説明を、ファイルに残しました。もう一度送るときは、--edit の代わりに --description-file '/tmp/a b/description.md' を付けてください。",
     ],
     [
       "that it could not be kept",
@@ -674,6 +674,25 @@ describe("afktory add --edit", () => {
     );
 
     expect(result.stderr.split("\n")[0]).toBe(line);
+  });
+
+  test("still says to look first when the item may have been added", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "書いた説明\n" });
+
+    const result = await cli(
+      ["add", "t", "--edit"],
+      {
+        ...routes(),
+        "POST /api/work-items": () => {
+          throw new Error("The socket connection was closed unexpectedly.");
+        },
+      },
+      { ...overrides, keepText: fakeKeeper("/tmp/description.md").keepText },
+    );
+
+    expect(result.stderr).toMatch(
+      /もう一度送るときは、[\s\S]*変更の操作はサーバー側で完了している可能性があります。/,
+    );
   });
 
   test("keeps nothing when nothing was written", async () => {

@@ -734,13 +734,52 @@ describe("installService and the places of the installed definition", () => {
     });
   });
 
-  test("keeps the places that came from a variable this shell does not have", async () => {
+  test("keeps the data home that this shell does not have", async () => {
     expect(
-      await environmentAfter({ XDG_DATA_HOME: "/Users/example/x" }),
-    ).toMatchObject({
-      DATABASE_PATH: "/Users/example/x/afktory/afktory.db",
-      AFKTORY_DATA_DIR: "/Users/example/x/afktory",
+      await environmentAfter({ LANG: "C", XDG_DATA_HOME: "/Users/example/x" }),
+    ).toEqual({
+      NODE_ENV: "production",
+      PATH,
+      XDG_DATA_HOME: "/Users/example/x",
     });
+  });
+
+  test("does not take the data home that only this shell has", async () => {
+    const run = install({
+      env: { PATH, XDG_DATA_HOME: "/Users/example/x" },
+      texts: { [UNIT]: plist({ LANG: "C" }) },
+    });
+    await run.result;
+
+    expect(run.memory.texts.get(UNIT)).not.toContain("XDG_DATA_HOME");
+  });
+
+  test("keeps the places of a relative path when it moves to another checkout", async () => {
+    const text = plist({
+      DATABASE_PATH: "data/a.db",
+      AFKTORY_DATA_DIR: "data",
+    }).replaceAll(
+      `<string>${ROOT}</string>`,
+      "<string>/Users/example/old</string>",
+    );
+    const run = install({ texts: { [UNIT]: text } });
+    await run.result;
+
+    expect(run.memory.texts.get(UNIT)).toContain(
+      "<string>/Users/example/old/data/a.db</string>",
+    );
+  });
+
+  test("still says that the places of this shell were not copied", async () => {
+    const run = install({
+      env: { PATH, DATABASE_PATH: "/Users/example/shell/a.db" },
+      texts: { [UNIT]: plist(PLACES) },
+    });
+    await run.result;
+
+    expect(run.notes).toContain(
+      "DATABASE_PATH は、写していません。使うときは、--database を付けてください。",
+    );
   });
 
   test("writes no place when the installed ones are the usual ones", async () => {

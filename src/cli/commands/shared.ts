@@ -698,7 +698,7 @@ export async function keepingWritten<T>(
         context,
         path === undefined
           ? "書いた説明を、ファイルに残せませんでした。"
-          : `書いた説明を、ファイルに残しました。送り直すには、--edit の代わりに --description-file ${shellWord(path)} を付けてください。`,
+          : `書いた説明を、ファイルに残しました。もう一度送るときは、--edit の代わりに --description-file ${shellWord(path)} を付けてください。`,
       );
     }
     throw error;

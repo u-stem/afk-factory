@@ -122,7 +122,7 @@ function locationFlags(flags: InstallFlags): Record<string, string> {
   if (database === undefined || dataDir === undefined) {
     throw usageError(
       "--database と --data-dir は、一緒に指定してください。",
-      "片方だけだと、サーバーは起動しません。どちらも指定しなければ、既定の保存先を使います。",
+      "片方だけだと、サーバーは起動しません。どちらも指定しなければ、初めて入れるときは既定の保存先を、入れ直すときは今の保存先を使います。",
     );
   }
   return {
@@ -308,6 +308,7 @@ export function locationsOf(
  * @param flags 付けられたオプション。
  * @param installed 入っている定義で、サーバーが使う場所。
  * @param next `flags` のまま入れ直すと、サーバーが使う場所。
+ * @returns 入れ直しに使うオプション。埋めるものがなければ、`flags` と同じ値になる。
  */
 export function keepPlaces(
   flags: InstallFlags,

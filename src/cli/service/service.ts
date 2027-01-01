@@ -980,11 +980,24 @@ export async function installService(
   );
 }
 
+// 入れ直すときの環境変数。データの置き場(`XDG_DATA_HOME`)だけは、シェルの値でなく、入っている定義の値にする。定義になければ、ないままにする。
+// Claude のログインとアクセスキーの場所も、この変数で決まる。シェルの値にすると、DB だけが残り、ログインが移ってしまうため。
+function envKeepingDataHome(
+  host: ServiceHost,
+  previous: Definition,
+): ServiceHost["env"] {
+  if (previous.kind !== "ok") return host.env;
+  const { XDG_DATA_HOME } = previous.installed.environment;
+  return { ...host.env, XDG_DATA_HOME };
+}
+
 // 付けなかった場所とポートを、入っている定義の値で埋める。定義がないか、読めなければ、そのまま返す。
+// `asked` は、付けられたオプションのまま入れ直すときに、定義に書く環境変数。
 function flagsKeepingPlaces(
   host: ServiceHost,
   previous: Definition,
   flags: InstallFlags,
+  asked: ReturnType<typeof planEnvironment>,
 ): InstallFlags {
   if (previous.kind !== "ok") return flags;
   return keepPlaces(
@@ -994,11 +1007,7 @@ function flagsKeepingPlaces(
       previous.installed.workingDirectory,
       host.home,
     ),
-    locationsOf(
-      planEnvironment(host.env, flags).environment,
-      host.root,
-      host.home,
-    ),
+    locationsOf(asked.environment, host.root, host.home),
   );
 }
 
@@ -1031,8 +1040,13 @@ async function installLocked(
   const backend = backendOf(host);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
-  const flags = flagsKeepingPlaces(host, previous, options.flags);
-  const { plan, bun, text } = await prepareInstall(deps, flags);
+  const env = envKeepingDataHome(host, previous);
+  const asked = planEnvironment(env, options.flags);
+  const flags = flagsKeepingPlaces(host, previous, options.flags, asked);
+  const { plan, bun, text } = await prepareInstall(
+    { ...deps, host: { ...host, env } },
+    flags,
+  );
   const locations = locationsOf(plan.environment, host.root, host.home);
   const state = await backend.inspect();
   if (
@@ -1041,7 +1055,8 @@ async function installLocked(
   ) {
     return { kind: "kept", previous, state };
   }
-  reportNotCopied(plan, say);
+  // 写さなかった変数は、引き継ぐ前の指定で決める。引き継いだ値を、シェルの値を使ったものと読み違えさせないため。
+  reportNotCopied(asked, say);
   const envFiles = await findEnvFiles(host, say);
   if (previous.kind === "ok" && previous.text === text && state.loaded) {
     say.mark("done", "変更はありません。サービスは、すでに入っています。");
