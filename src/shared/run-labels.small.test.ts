@@ -32,6 +32,7 @@ import {
   bandShowsStopReason,
   changeRequestWaitText,
   confidenceLabelText,
+  CONFIRMED_OVER_MCP_DONE_TEXT,
   continuationHoldOf,
   type ContinuationWait,
   continuationWaitText,
@@ -45,6 +46,7 @@ import {
   ISSUE_LEFT_OPEN_TEXT,
   ISSUE_NOT_CLOSED_TEXT,
   NO_CHANGE_DONE_TEXT,
+  NO_CHANGE_OVER_MCP_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
   PR_CLOSED_DONE_TEXT,
@@ -2129,6 +2131,16 @@ describe("doneReasonText", () => {
       "軽い直しだけだったので、直した後の再レビューを省いて完了にしました。",
       "問題なしだったので、ファクトリーが完了にしました。",
       "見つかった問題を記録して、ファクトリーが完了にしました。",
+    ]);
+  });
+
+  test("is made of the shared texts over MCP", () => {
+    expect([
+      NO_CHANGE_OVER_MCP_DONE_TEXT,
+      CONFIRMED_OVER_MCP_DONE_TEXT,
+    ]).toEqual([
+      "MCP から、変更不要で完了にしました。",
+      "MCP から、結果を確認して完了にしました。",
     ]);
   });
 

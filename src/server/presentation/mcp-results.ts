@@ -1090,7 +1090,7 @@ const reviewDocument = z.object({
 });
 
 /** 確認を待つ結果の種類。マージの後は、マージのコミットの CI の問題で、実装のタスクを人が完了にできる状態である。 */
-export const RESULT_KINDS = ["investigation", "review", "post_merge"] as const;
+const RESULT_KINDS = ["investigation", "review", "post_merge"] as const;
 
 /** 確認を待つ結果の中身。指紋(`digest`)は、この形の JSON から作る。 */
 export const resultContent = z.object({
