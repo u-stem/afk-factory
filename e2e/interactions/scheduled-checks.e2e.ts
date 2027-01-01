@@ -379,8 +379,9 @@ test("the results lead to the item that a round added, until the item is deleted
   page,
 }) => {
   await openCheck(page, factory.url, "依存の脆弱性");
+  // 結果の日時は、テストを流した日から決まる。今の年でない日時には、年が付く。
   await expect(results(page)).toHaveText([
-    /^タスクを追加した AFK-\d+12月/,
+    /^タスクを追加した AFK-\d+(?:\d{4}年)?\d+月/,
     /^問題なし/,
     /^実行できなかった（setup に失敗）/,
     /^問題なし/,
@@ -404,7 +405,9 @@ test("the results lead to the item that a round added, until the item is deleted
 
   await deleteItem(factory.url, id);
   await openCheck(page, factory.url, "依存の脆弱性");
-  await expect(results(page).first()).toHaveText(/^タスクを追加した12月/);
+  await expect(results(page).first()).toHaveText(
+    /^タスクを追加した(?:\d{4}年)?\d+月/,
+  );
   await expect(link).toHaveCount(0);
 });
 
