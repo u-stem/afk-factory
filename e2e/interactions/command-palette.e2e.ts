@@ -48,6 +48,21 @@ test("Escape closes the palette and returns focus to the previous element", asyn
   await expect(link).toBeFocused();
 });
 
+test("the theme and the accent in use are told in words, not only by an icon", async ({
+  page,
+}) => {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+
+  for (const group of ["テーマ", "アクセント色"]) {
+    await expect(
+      palette
+        .getByRole("group", { name: group })
+        .getByRole("option", { name: "（選択中）" }),
+    ).toHaveCount(1);
+  }
+});
+
 // 見本(`tools/showcase/`)の、完了したタスクと、着手待ちのタスクの題。
 const FINISHED_TITLE = "商品の詳細に、レビューの件数を出す";
 const WAITING_TITLE =

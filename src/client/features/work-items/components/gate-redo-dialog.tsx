@@ -127,6 +127,13 @@ export function GateRedoDialog({
     open,
     close: () => setOpen(false),
   });
+  // 注文は、書いた相手の文書のものである。要件を承認して設計の確認に替わったら、要件への注文を持ち越さない。
+  const { setNote } = form;
+  const document = target?.document;
+  useLayoutEffect(() => {
+    setNote("");
+    // 文書の種類が替わったときだけ動かす。同じ文書が書き直されても、注文は残す。
+  }, [document]);
   const dialogProps = useFormDialogLifecycle({
     open,
     focusFirst: form.focusField,
