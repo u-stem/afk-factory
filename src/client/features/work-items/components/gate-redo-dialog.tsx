@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { redoGateDocument } from "@/client/features/work-items/api/work-items-api";
@@ -127,13 +127,16 @@ export function GateRedoDialog({
     open,
     close: () => setOpen(false),
   });
-  // 注文は、書いた相手の文書のものである。要件を承認して設計の確認に替わったら、要件への注文を持ち越さない。
+  // 注文は、書いた相手の文書のものである。前に開いた後で、確認する文書が替わっていたら、持ち越さない。
+  // 空にするのは、次に開くときである。閉じる動きの間に消すと、注文が消えるちらつきになる。
   const { setNote } = form;
-  const document = target?.document;
+  const askedAbout = useRef<RedoTarget["document"] | undefined>(undefined);
   useLayoutEffect(() => {
-    setNote("");
-    // 文書の種類が替わったときだけ動かす。同じ文書が書き直されても、注文は残す。
-  }, [document]);
+    if (!open || target === undefined) return;
+    if (askedAbout.current !== target.document) setNote("");
+    askedAbout.current = target.document;
+    // 開いたときだけ動かす。
+  }, [open]);
   const dialogProps = useFormDialogLifecycle({
     open,
     focusFirst: form.focusField,
