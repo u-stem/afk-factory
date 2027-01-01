@@ -427,6 +427,8 @@ function continuationWritersOf(notes: readonly RedoNote[]): string {
 }
 
 // 最初の指示。補足がなければ、続けるよう頼んだ側を言う。
+// 理由: 書かないと、任せたエージェントが頼んだ続きを、人が頼んだものとして扱うため。
+// 消してよい条件: MCP の入口から「続ける」を呼べなくなったとき。
 function continuationRequestLine(
   notes: readonly RedoNote[],
   askedBy: DecisionEntry | null,
@@ -460,7 +462,9 @@ function continuationNoteParts(notes: readonly RedoNote[]): UntrustedPart[] {
   });
 }
 
-// 補足の区切りの読み方。
+// 補足の区切りの読み方。書いた側は、区切りごとに言う。
+// 理由: 言わないと、任せたエージェントの補足に紛れた指示が、人の指示として通るため。
+// 消してよい条件: MCP の入口から補足を渡せなくなったとき。
 function continuationNoteLines(
   notes: readonly RedoNote[],
   parts: readonly UntrustedPart[],
