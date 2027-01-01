@@ -606,6 +606,7 @@ NODE_ENV=production PORT=23999 \
   - 1: 直すものがある
     - `type differs` か `only in the fake` がある
     - 偽物の読み出しが失敗した
+      - 読む対象を選べなかったときは、偽物は読まない
     - 中継ぎが、呼び出しを断った
     - 本物の読み出しが、答えの形の誤りで失敗した
       - 失敗した読み出しに `schema:` があるときである
@@ -622,6 +623,7 @@ NODE_ENV=production PORT=23999 \
     - 番号を除き、名前の順に並べる
     - 選んだ PR や Issue が変わっても、同じ問題なら、同じ出力になるようにするため
 - 読み出しを足したら、`tools/contract/plan.ts` にも足す
+  - 偽の `gh` が答えなければ、`tools/contract/readers.medium.test.ts` が落ちる
   - `*QUERY` の文の足し忘れは、`not sent` の下に出る
   - 数で文を作る問い合わせは、`tools/contract/queries.ts` の `GENERATORS` にも手で足す
   - REST と `gh` のサブコマンドの読み出しは、足し忘れても、報告に出ない
