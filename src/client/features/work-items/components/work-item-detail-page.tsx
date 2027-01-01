@@ -280,7 +280,12 @@ function WorkItemDetailView({
         back={parent}
         title={item.title}
         titleNote={
-          <DetailTitleNote item={item} progress={progress} now={now} />
+          <DetailTitleNote
+            item={item}
+            run={run}
+            progress={progress}
+            now={now}
+          />
         }
         underTitle={
           <DetailChips

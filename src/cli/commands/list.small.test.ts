@@ -8,6 +8,7 @@ import {
   json,
   jsonWithoutStartAfter,
   product,
+  runSummary,
   summary,
 } from "@/cli/fakes.test-support";
 import type { WorkItemStatus } from "@/shared/api-types";
@@ -555,6 +556,65 @@ describe("afktory list", () => {
   });
 });
 
+describe("afktory list --status with a design that waits for the person", () => {
+  const WAITING = {
+    ...ROUTES,
+    "GET /api/work-items": json({
+      ...UNFINISHED,
+      items: [
+        summary({
+          number: 3,
+          title: "設計を見る",
+          status: "paused",
+          turn: "approval",
+          run: runSummary({ result: "paused", pauseReason: "design_review" }),
+        }),
+        summary({
+          number: 4,
+          title: "止めた",
+          status: "paused",
+          turn: null,
+          run: runSummary({ result: "paused", pauseReason: "user" }),
+        }),
+      ],
+    }),
+  };
+
+  // 出た行の番号。
+  async function listedWith(status: string): Promise<readonly string[]> {
+    const { stdout } = await cli(["list", "--status", status], WAITING);
+    return stdout.match(/AFK-\d+/g) ?? [];
+  }
+
+  test.each([
+    ["確認待ち", ["AFK-3"]],
+    ["一時停止", ["AFK-4"]],
+  ])("finds by the name that the screen shows (%s)", async (name, numbers) => {
+    expect(await listedWith(name)).toEqual(numbers);
+  });
+
+  test.each([
+    ["in_review", []],
+    ["paused", ["AFK-3", "AFK-4"]],
+  ])(
+    "finds by the status itself with the API name (%s)",
+    async (name, numbers) => {
+      expect(await listedWith(name)).toEqual(numbers);
+    },
+  );
+
+  test("gives the same items as json", async () => {
+    const { stdout } = await cli(
+      ["list", "--status", "確認待ち", "--json"],
+      WAITING,
+    );
+
+    expect(
+      JSON.parse(stdout).items.map((item: { number: number }) => item.number),
+    ).toEqual([3]);
+  });
+});
+
 describe("parseStatuses", () => {
   test.each<[string, string, WorkItemStatus[]]>([
     ["the API name", "on_hold", ["on_hold"]],
@@ -565,7 +625,14 @@ describe("parseStatuses", () => {
     ["the API name of the results that wait", "reported", ["reported"]],
     ["the name that two statuses share", "確認待ち", ["in_review", "reported"]],
   ])("reads %s", (_case, text, statuses) => {
-    expect(parseStatuses(text)).toEqual(statuses);
+    expect(parseStatuses(text).statuses).toEqual(statuses);
+  });
+
+  test.each([
+    ["保留", true],
+    ["on_hold", false],
+  ])("tells whether %s is a name on the screen", (text, byLabel) => {
+    expect(parseStatuses(text).byLabel).toBe(byLabel);
   });
 
   test("rejects an unknown status with the list of statuses", () => {

@@ -167,6 +167,7 @@ import {
   runResultLabelOf,
 } from "@/shared/run-labels";
 import { runPlaceText } from "@/shared/run-place-text";
+import { shownStatusOf } from "@/shared/shown-status";
 import { issueReference, sourceLabel } from "@/shared/source-label";
 import { runsTotalCostText } from "@/shared/total-cost-text";
 import {
@@ -285,6 +286,29 @@ function splitChildRows({
   ];
 }
 
+// 状態の名前と、その頭の印。
+function statusCell(
+  detail: Detail,
+  run: Runs[number] | undefined,
+  style: RenderEnv["style"],
+): Cell {
+  const status = shownStatusOf(detail.status, run);
+  return markedCell(
+    style,
+    // 詳細は、マージの後の CI の様子だけを持つので、`list` と同じ印になるよう、問題を決め直して渡す。
+    // 承認した後の一時停止は、人の手が要らないので、記録の状態の印にする。
+    statusMarkOf({
+      ...detail,
+      status: run?.resumeRequested === true ? detail.status : status,
+      postMergeProblem: postMergeProblemOfState(
+        detail.status,
+        detail.postMerge,
+      ),
+    }),
+    STATUS_LABELS[status],
+  );
+}
+
 function attributes(
   detail: Detail,
   runs: Runs,
@@ -314,20 +338,10 @@ function attributes(
   ) {
     add(LABELS.pattern, preImplementationText(detail.pattern));
   }
+  const run = currentRunOf(detail.status, runs);
   pairs.push([
     { text: LABELS.status, paint: style.dim },
-    markedCell(
-      style,
-      // 詳細は、マージの後の CI の様子だけを持つので、`list` と同じ印になるよう、問題を決め直して渡す。
-      statusMarkOf({
-        ...detail,
-        postMergeProblem: postMergeProblemOfState(
-          detail.status,
-          detail.postMerge,
-        ),
-      }),
-      STATUS_LABELS[detail.status],
-    ),
+    statusCell(detail, run, style),
   ]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
@@ -336,7 +350,6 @@ function attributes(
   // - マージ後の CI の問題は、ここではなく「マージ後」の行の下に出る
   // - 調査とレビューの確認待ちは、帯を持たない画面と違い、結果が出たことを1行で言う。結果のタブへ行く手がかりになる
   // - 並べる順は、画面と違う。着手できない理由、完了の理由、再レビュー待ちは、状態が重ならないので、順は結果に効かない
-  const run = currentRunOf(detail.status, runs);
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
       ? undefined

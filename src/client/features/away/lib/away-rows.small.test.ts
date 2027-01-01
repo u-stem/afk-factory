@@ -173,6 +173,13 @@ describe("the sentence under a row", () => {
     ).toBe(DECISION_PAUSE_TEXTS.ci_files_changed);
   });
 
+  test("shows a decision pause as waiting to be confirmed", () => {
+    expect(
+      awayRowOf(rowOf({ status: "paused", pauseReason: "design_review" }), NOW)
+        .status,
+    ).toBe("in_review");
+  });
+
   test("says nothing for a pause without a reason", () => {
     expect(
       awayRowOf(rowOf({ status: "paused", pauseReason: null }), NOW).note,

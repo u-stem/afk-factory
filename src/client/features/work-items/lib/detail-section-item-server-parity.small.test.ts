@@ -77,8 +77,8 @@ describe("the one who moves next in the detail", () => {
     (ci, now, watched) => {
       const { list, detail } = mergedItem("merge_checking", ci, now, watched);
 
-      expect(statusToneOf(list)).toBe("call");
-      expect(statusToneOf(detailSectionItemOf(detail))).toBe("call");
+      expect(statusToneOf(list, undefined)).toBe("call");
+      expect(statusToneOf(detailSectionItemOf(detail), undefined)).toBe("call");
     },
   );
 
@@ -91,8 +91,8 @@ describe("the one who moves next in the detail", () => {
     (child) => {
       const { list, detail } = parentItem("awaiting_children", [child]);
 
-      expect(statusToneOf(list)).toBe("call");
-      expect(statusToneOf(detailSectionItemOf(detail))).toBe("call");
+      expect(statusToneOf(list, undefined)).toBe("call");
+      expect(statusToneOf(detailSectionItemOf(detail), undefined)).toBe("call");
     },
   );
 
@@ -130,6 +130,7 @@ describe("the one who moves next in the detail", () => {
           status: "reported",
           findingFixWait: "fix_running",
         }),
+        undefined,
       ),
       statusToneOf(
         detailSectionItemOf({
@@ -137,6 +138,7 @@ describe("the one who moves next in the detail", () => {
           status: "in_review",
           factoryWait: { reason: "reviewing", reviewNumber: 125 },
         }),
+        undefined,
       ),
     ]).toEqual(["live", "live"]);
   });

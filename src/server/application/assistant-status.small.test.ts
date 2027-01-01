@@ -197,6 +197,14 @@ describe("openWorkItemsPart", () => {
     ],
     ["a paused item without a reason", { status: "paused" }, "一時停止"],
     [
+      "the design that waits to be confirmed, with the name on the screen",
+      {
+        status: "paused",
+        run: { ...LISTED_RUN, pauseReason: "design_review" },
+      },
+      "確認待ち: 設計の確認を待っています",
+    ],
+    [
       "why it failed",
       { status: "failed", run: { ...LISTED_RUN, failureKind: "no_commits" } },
       "失敗: エージェントが何もコミットしませんでした",

@@ -39,6 +39,7 @@ import {
   runResultLabelOf,
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
+import { shownStatusOf } from "@/shared/shown-status";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -321,6 +322,14 @@ async function read(
   };
 }
 
+// 状態の名前。画面に出すものと同じである。
+function statusText({
+  status,
+  latestRun,
+}: Pick<Snapshot, "status" | "latestRun">): string {
+  return STATUS_LABELS[shownStatusOf(status, latestRun)];
+}
+
 // 実行の呼び名。修正の実行は、そう呼ぶ。
 function runName(run: Run): string {
   const kind = isRevisionRun(run) ? "修正の実行" : "実行";
@@ -381,8 +390,8 @@ function describeChange(
   const changed = runChange(before.latestRun, after.latestRun);
   const statusChanged = before.status !== after.status;
   const status = statusChanged
-    ? `${STATUS_LABELS[before.status]} → ${STATUS_LABELS[after.status]}`
-    : STATUS_LABELS[after.status];
+    ? `${statusText(before)} → ${statusText(after)}`
+    : statusText(after);
   const message = stripControl(
     [
       `${workItemRef(item.number)} ${status}`,
@@ -589,7 +598,7 @@ function describeCondition(
     pullRequest: pullRequestOf(now.latestRun),
     message: stripControl(
       [
-        `${workItemRef(item.number)} ${STATUS_LABELS[now.status]}`,
+        `${workItemRef(item.number)} ${statusText(now)}`,
         reason === undefined
           ? "対応が必要なので、待つのを終了しました"
           : CONDITION_TEXTS[condition].stalled,
@@ -728,8 +737,8 @@ async function waitItem(
   // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     condition === undefined
-      ? `${workItemRef(item.number)} を待っています（${STATUS_LABELS[start.status]}）`
-      : `${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].waiting}（${STATUS_LABELS[start.status]}）`,
+      ? `${workItemRef(item.number)} を待っています（${statusText(start)}）`
+      : `${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].waiting}（${statusText(start)}）`,
     { liveOnly: true },
   );
   // 前の回に読んだ材料。`condition` がなければ、状態と最新の実行は、変われば返るので、待ち始めと同じである。
@@ -795,8 +804,8 @@ async function waitItem(
         timeoutFailure(
           context,
           condition === undefined
-            ? `待つ上限に達しました。${workItemRef(item.number)} は${STATUS_LABELS[start.status]}のままです。`
-            : `待つ上限に達しました。${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].timedOut}（${STATUS_LABELS[last.status]}）。`,
+            ? `待つ上限に達しました。${workItemRef(item.number)} は${statusText(start)}のままです。`
+            : `待つ上限に達しました。${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].timedOut}（${statusText(last)}）。`,
           { item: itemOf(last), from: start.status, to: last.status },
         ),
     });

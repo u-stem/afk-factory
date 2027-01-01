@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { DECISION_PAUSE_REASONS } from "@/server/domain/run";
 import type { FilterCondition } from "@/server/domain/work-filter";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -166,6 +167,50 @@ describe("the conditions that choose from values", () => {
     add("held", { status: "on_hold" });
 
     expect(matches({ field: "status", values: ["on_hold"] })).toEqual(["held"]);
+  });
+
+  describe("a pause that waits for the person's decision", () => {
+    function addPaused(id: string, reason: string) {
+      add(id);
+      addRun(id);
+      db.run(
+        sql`UPDATE runs SET result = 'paused', pause_reason = ${reason} WHERE work_item_id = ${id}`,
+      );
+      db.run(sql`UPDATE work_items SET status = 'paused' WHERE id = ${id}`);
+    }
+
+    beforeEach(() => {
+      addPaused("stopped", "user");
+      for (const reason of DECISION_PAUSE_REASONS) addPaused(reason, reason);
+      add("pull-request");
+      db.run(
+        sql`UPDATE work_items SET status = 'in_review' WHERE id = 'pull-request'`,
+      );
+    });
+
+    test("is found as waiting to be confirmed", () => {
+      expect(
+        matches({ field: "status", values: ["in_review", "reported"] }),
+      ).toEqual([...DECISION_PAUSE_REASONS, "pull-request"].toSorted());
+    });
+
+    test("is not found as paused", () => {
+      expect(matches({ field: "status", values: ["paused"] })).toEqual([
+        "stopped",
+      ]);
+    });
+
+    test("is judged by the newest run", () => {
+      addRun("design_review");
+      db.run(
+        sql`UPDATE runs SET result = 'paused', pause_reason = 'user' WHERE id = ${`run-${attempts}`}`,
+      );
+
+      expect(matches({ field: "status", values: ["paused"] })).toEqual([
+        "design_review",
+        "stopped",
+      ]);
+    });
   });
 
   test("takes a deleted product as undecided", () => {

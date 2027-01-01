@@ -57,6 +57,7 @@ import {
   isDecisionPauseReason,
 } from "@/shared/run-failure-text";
 import { startAfterText } from "@/shared/start-after-text";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
 /** 実行の段階の表示名。 */
@@ -273,18 +274,26 @@ function redoneLabelOf(
  * 入力待ちで止まった実行(`isStopRun`)は、結果の記録が失敗のままでも「中断」と呼ぶ。
  * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
  * 人が要件か設計のやり直しを頼んで終えた実行は、「要件をやり直し」「設計をやり直し」と呼ぶ。
+ * 人の判断を待って一時停止している実行は、タスクの状態(`shownStatusOf`)と同じ「確認待ち」と呼ぶ。
  * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
  *
- * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`requirementsRedone`、`designRedone`)。
+ * @param run 実行の結果と、一時停止の理由と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`requirementsRedone`、`designRedone`)。
  * @returns 表示名。
  */
 export function runResultLabelOf(
   run: Pick<
     Run,
-    "result" | "inputRequest" | "requirementsRedone" | "designRedone"
+    | "result"
+    | "pauseReason"
+    | "inputRequest"
+    | "requirementsRedone"
+    | "designRedone"
   >,
 ): string {
   if (isStopRun(run)) return RUN_STOP_LABEL;
+  if (run.result === "paused" && isDecisionPauseReason(run.pauseReason)) {
+    return STATUS_LABELS.in_review;
+  }
   return redoneLabelOf(run) ?? RUN_RESULT_LABELS[run.result];
 }
 

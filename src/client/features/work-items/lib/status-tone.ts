@@ -28,10 +28,16 @@ const TONE_OF_SECTION = {
  * 状態のラベルの強さを決める。
  *
  * 状態の名前だけでは決めない。同じ「確認待ち」でも、指摘の修正を待っている間は、人の出番ではないため。
+ * 承認したか「再開」を押した一時停止も、続きを始めるのはファクトリーなので、人の出番ではない。
  *
  * @param item 次に動くのが誰かを決める材料。
+ * @param run 今の実行。なければ undefined。
  */
-export function statusToneOf(item: SectionItem): StatusTone {
+export function statusToneOf(
+  item: SectionItem,
+  run: { readonly resumeRequested: boolean } | undefined,
+): StatusTone {
+  if (item.status === "paused" && run?.resumeRequested === true) return "live";
   const section = sectionOf(item);
   return section === undefined ? "quiet" : TONE_OF_SECTION[section];
 }

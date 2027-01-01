@@ -33,6 +33,7 @@ export function RunPicker({
     | "id"
     | "attempt"
     | "result"
+    | "pauseReason"
     | "inputRequest"
     | "requirementsRedone"
     | "designRedone"

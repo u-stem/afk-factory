@@ -299,6 +299,18 @@ describe("afktory wait", () => {
     expect(result.stdout).toBe("AFK-16 進行中 · 1回目の実行が動き出しました\n");
   });
 
+  test("calls a design that waits for the person the same as the screen does", async () => {
+    const result = await wait([
+      {},
+      {
+        status: "paused",
+        runs: [run({ result: "paused", pauseReason: "design_review" })],
+      },
+    ]);
+
+    expect(result.stdout).toStartWith("AFK-16 進行中 → 確認待ち");
+  });
+
   test("tells the reason of a new turn of the person", async () => {
     const result = await wait([
       {},

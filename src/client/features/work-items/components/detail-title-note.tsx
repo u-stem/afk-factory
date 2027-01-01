@@ -2,12 +2,16 @@ import { Link, linkOptions } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 
 import { QuietTooltip } from "@/client/components/quiet-tooltip";
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import type {
+  Run,
+  WorkItemDetail,
+} from "@/client/features/work-items/api/work-items-api";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { StatusBadge } from "@/client/features/work-items/components/status-badge";
 import { detailSectionItemOf } from "@/client/features/work-items/lib/detail-section-item";
 import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
 import type { RunProgressNote } from "@/shared/run-labels";
+import { shownStatusOf } from "@/shared/shown-status";
 import { ATTRIBUTE_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -86,10 +90,13 @@ function ItemPath({
  */
 export function DetailTitleNote({
   item,
+  run,
   progress,
   now,
 }: {
   item: WorkItemDetail;
+  /** 今の実行。 */
+  run: Run | undefined;
   progress: RunProgressNote | undefined;
   now: number;
 }) {
@@ -97,8 +104,8 @@ export function DetailTitleNote({
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-note text-muted-foreground">
       <ItemPath item={item} />
       <StatusBadge
-        status={item.status}
-        tone={statusToneOf(detailSectionItemOf(item))}
+        status={shownStatusOf(item.status, run)}
+        tone={statusToneOf(detailSectionItemOf(item), run)}
       />
       {progress !== undefined && (
         <span className="tabular-nums">

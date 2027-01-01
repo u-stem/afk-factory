@@ -312,6 +312,7 @@ type LogRun = Pick<
   | "id"
   | "attempt"
   | "result"
+  | "pauseReason"
   | "inputRequest"
   | "requirementsRedone"
   | "designRedone"

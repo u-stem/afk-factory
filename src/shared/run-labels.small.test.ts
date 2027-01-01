@@ -195,6 +195,7 @@ describe("runResultLabelOf", () => {
       expect(
         runResultLabelOf({
           result: "failed",
+          pauseReason: null,
           inputRequest: { id: "s", state, hasAgentMessage: true },
           requirementsRedone: false,
           designRedone: false,
@@ -207,6 +208,7 @@ describe("runResultLabelOf", () => {
     expect(
       runResultLabelOf({
         result: "failed",
+        pauseReason: null,
         inputRequest: null,
         requirementsRedone: false,
         designRedone: false,
@@ -225,6 +227,7 @@ describe("runResultLabelOf", () => {
       expect(
         runResultLabelOf({
           result,
+          pauseReason: null,
           inputRequest: { id: "s", state: "unanswered", hasAgentMessage: true },
           requirementsRedone: false,
           designRedone: false,
@@ -244,6 +247,7 @@ describe("runResultLabelOf", () => {
       expect(
         runResultLabelOf({
           result,
+          pauseReason: null,
           inputRequest: null,
           requirementsRedone: false,
           designRedone: false,
@@ -256,6 +260,7 @@ describe("runResultLabelOf", () => {
     expect(
       runResultLabelOf({
         result: "canceled",
+        pauseReason: null,
         inputRequest: null,
         requirementsRedone: false,
         designRedone: true,
@@ -267,6 +272,7 @@ describe("runResultLabelOf", () => {
     expect(
       runResultLabelOf({
         result: "canceled",
+        pauseReason: null,
         inputRequest: null,
         requirementsRedone: true,
         designRedone: false,
@@ -278,11 +284,36 @@ describe("runResultLabelOf", () => {
     expect(
       runResultLabelOf({
         result: "paused",
+        pauseReason: null,
         inputRequest: null,
         requirementsRedone: false,
         designRedone: true,
       }),
     ).toBe("一時停止");
+  });
+
+  test("calls a run that waits for the design to be confirmed the same as its item", () => {
+    expect(
+      runResultLabelOf({
+        result: "paused",
+        pauseReason: "design_review",
+        inputRequest: null,
+        requirementsRedone: false,
+        designRedone: false,
+      }),
+    ).toBe("確認待ち");
+  });
+
+  test("does not call a run that goes on after the confirmation a wait", () => {
+    expect(
+      runResultLabelOf({
+        result: "running",
+        pauseReason: "design_review",
+        inputRequest: null,
+        requirementsRedone: false,
+        designRedone: false,
+      }),
+    ).toBe("進行中");
   });
 });
 
