@@ -23,8 +23,6 @@ function setUp(
   options: {
     readonly synced?: boolean;
     readonly text?: string;
-    /** 前の名前のフォルダにだけある、設定のファイルの文面。 */
-    readonly formerText?: string;
   } = {},
 ) {
   const clock = { now: new Date("2026-12-07T09:00:00.000Z") };
@@ -39,8 +37,7 @@ function setUp(
           ? { ok: false, detail: "offline" }
           : { ok: true, defaultBranch: "main", sha: head.sha };
       },
-      readFile: async (_repository, _sha, path) => {
-        if (path.startsWith(".afk-factory/")) return options.formerText;
+      readFile: async () => {
         calls.reads += 1;
         return options.text;
       },
@@ -174,13 +171,6 @@ describe("createRepositoryConfigs", () => {
     await configs.beginRound().check("acme/web", { throttle: false });
 
     expect(calls.reads).toBe(2);
-  });
-
-  test("reads the config of the former folder", async () => {
-    const { configs } = setUp({ formerText: "{}" });
-    await configs.beginRound().check("acme/web", { throttle: false });
-
-    expect(configs.last("acme/web")?.read).toEqual(PRESENT);
   });
 
   test("reads a missing config again at the same head", async () => {

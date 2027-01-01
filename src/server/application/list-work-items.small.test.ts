@@ -15,7 +15,10 @@ import {
 import type { WorkItemLineage } from "@/server/application/work-item-lineage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
-import type { InputRequest } from "@/server/domain/input-request";
+import type {
+  InputRequest,
+  InputRequestFacts,
+} from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { StopResumeState } from "@/server/domain/run";
@@ -113,8 +116,28 @@ const CI_REPAIR: CurrentCiFailure = {
   ciRunning: false,
 };
 
-// 開いた止まり。中身は、一覧の行に使わない。
-function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
+// 止まりの事実。コミットしていない変更はない。
+const FACTS: InputRequestFacts = {
+  failedCheck: null,
+  fixCount: 0,
+  fixLimit: 2,
+  activeMs: 1000,
+  costUsd: 0.5,
+  budgetUsd: 10,
+  budgetLow: false,
+  fixNotStarted: false,
+  headSha: null,
+  changes: { files: 0, additions: 0, deletions: 0, paths: [], omitted: 0 },
+  uncommitted: { paths: [], omitted: 0 },
+  reviewFlags: [],
+};
+
+// 開いた止まり。一覧の行は、止まりの種類(`stopKindOf`)のほかの中身を使わない。
+function stopOf(
+  workItemId: string,
+  answeredAt: Date | null,
+  overrides: Partial<InputRequest> = {},
+): InputRequest {
   return {
     id: `input-of-${workItemId}`,
     workItemId,
@@ -130,6 +153,7 @@ function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
     answeredAt,
     continuationRunId: null,
     closedAt: null,
+    ...overrides,
   };
 }
 
@@ -227,6 +251,8 @@ function setUp(
     >;
     /** 人の答えを待っている、開いた止まりのタスクの ID。 */
     readonly unansweredItemIds?: readonly string[];
+    /** 上の止まりの、既定と違う値。タスクの ID で引く。 */
+    readonly stops?: Readonly<Record<string, Partial<InputRequest>>>;
     /** 人が答えて、続きの実行を待っている止まりのタスクの ID。 */
     readonly queuedInputItemIds?: readonly string[];
     /** 元の Issue の変化を、知らせているとするタスクの ID。 */
@@ -343,7 +369,9 @@ function setUp(
     },
     inputRequests: {
       listUnanswered: () =>
-        (options.unansweredItemIds ?? []).map((id) => stopOf(id, null)),
+        (options.unansweredItemIds ?? []).map((id) =>
+          stopOf(id, null, options.stops?.[id]),
+        ),
       listAnswered: () =>
         (options.queuedInputItemIds ?? []).map((id) => stopOf(id, STARTED_AT)),
     },
@@ -615,6 +643,7 @@ describe("createListWorkItems", () => {
         children: null,
         splitParent: false,
         inputState: null,
+        stopKind: null,
         findingFixWait: null,
         continuationWait: null,
         findingFixOrigin: null,
@@ -934,6 +963,44 @@ describe("createListWorkItems", () => {
     });
 
     expect(listWorkItems().items[0]?.inputState).toBe("unanswered");
+  });
+
+  test.each([
+    ["at the start commit", "a".repeat(40), "settled"],
+    ["past the start commit", "b".repeat(40), "stuck"],
+  ] as const)(
+    "tells a stop that says the work was done already, left %s",
+    (_case, headSha, kind) => {
+      const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+        runs: new Map([["id-1", { ...RUN, startSha: "a".repeat(40) }]]),
+        unansweredItemIds: ["id-1"],
+        stops: {
+          "id-1": {
+            failureKind: "no_commits",
+            facts: { ...FACTS, headSha },
+            brief: {
+              kind: "settled",
+              headline: "済んでいた",
+              facts: [],
+              questions: [],
+            },
+          },
+        },
+      });
+
+      expect(listWorkItems().items[0]?.stopKind).toBe(kind);
+    },
+  );
+
+  test.each([
+    ["the stop has no brief", ["id-1"]],
+    ["the item has no open stop", []],
+  ])("tells no kind when %s", (_case, unansweredItemIds) => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      unansweredItemIds,
+    });
+
+    expect(listWorkItems().items[0]?.stopKind).toBeNull();
   });
 
   test("tells an item that a person answered and that waits for a slot", () => {

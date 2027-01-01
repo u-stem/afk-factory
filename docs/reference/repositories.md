@@ -479,9 +479,6 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
 | `scheduledChecks` | 決めた頻度で実行する点検の登録                              | 任意 |
 
-- 前の名前のフォルダ（`.afk-factory/`）に置いた設定も読みます
-  - `.afktory/` に同じものがないときだけです
-  - 名前の変え方は、[upgrading.md](./upgrading.md) の「名前が変わった版に上げる」にあります
 - `requires` と `services` は、下の「Docker を使うリポジトリ」と「コマンドの囲い」にあります
 - `setup` が、リポジトリの git の設定に足した値は、ファクトリーの git には効きません
   - 例: `git lfs install --local`、`core.excludesFile`、`core.autocrlf`
@@ -672,7 +669,7 @@ VM の中では、Mac の Docker とは別の Docker が動きます。
   - 一時停止と入力待ちの間は、止めて残します
 - 残っている VM の様子は、詳細の「状況」のタブと `afktory show` で見られます
   - 使っているメモリと、中で動くコンテナの様子が出ます
-- VM の中で動いた回には、詳細の「状況」のタブと `afktory show` に、「VM の中で実行」と出ます
+- VM の中で動いた回には、`afktory show` に、「VM の中で実行」と出ます
   - VM が消えた後も、残ります
 - 準備の様子、今ある VM、使っているディスクは、設定の「Docker」で見られます
 
@@ -746,7 +743,7 @@ VM の中では、Mac の Docker とは別の Docker が動きます。
     - 囲うには、`requires` に `confinement` を足します
 - 囲いが効くことは、作業を始めるたびに確かめます
   - 効かなければ、コマンドを動かさずに止まります
-- 囲いの中で動いた回には、詳細の「状況」のタブと `afktory show` に、「囲いの中で実行」と出ます
+- 囲いの中で動いた回には、`afktory show` に、「囲いの中で実行」と出ます
 - `docker` も書いたときは、VM だけを使います
   - 点検は VM を使わないので、囲いの中で実行します
 

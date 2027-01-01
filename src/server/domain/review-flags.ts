@@ -1,5 +1,5 @@
 import type { CommitClosingRead } from "@/server/domain/closing-reference";
-import { CONFIG_DIR, FORMER_CONFIG_DIR } from "@/server/domain/config-rules";
+import { CONFIG_DIR } from "@/server/domain/config-rules";
 import { matchesGlob } from "@/server/domain/glob";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
@@ -303,10 +303,10 @@ const RULES: readonly FlagRule[] = [
     statuses: ANY_STATUS,
     ignoresCase: true,
   },
-  // ファクトリーが読むのは、リポジトリ直下の、設定のフォルダだけ。前の名前のものも読む。
+  // ファクトリーが読むのは、リポジトリ直下の、設定のフォルダだけ。
   {
     kind: "factory_config",
-    patterns: [`${CONFIG_DIR}/**`, `${FORMER_CONFIG_DIR}/**`],
+    patterns: [`${CONFIG_DIR}/**`],
     statuses: ANY_STATUS,
   },
   {

@@ -1036,7 +1036,7 @@ describe("a count with a record", () => {
     [
       "no error in the part with a record",
       errorDays(none, partial(0), full(0)),
-      "12月11日からの記録に、内部エラーはありません。",
+      "この期間に内部エラーはありません。",
     ],
   ])("says what an empty chart means (%s)", (_case, series, text) => {
     const model = barsOf(series, "internalErrors");

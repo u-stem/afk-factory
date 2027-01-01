@@ -11,8 +11,6 @@ import {
 import type { Metrics } from "@/shared/api-types";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
-const NOW = new Date("2026-12-25T03:00:00.000Z");
-
 const STOPPED = metrics({
   stoppedRuns: { numerator: 1, denominator: 9 },
   stopReasons: {
@@ -22,7 +20,7 @@ const STOPPED = metrics({
 });
 
 function render(source: Metrics = STOPPED): string {
-  return renderToStaticMarkup(<FailureSections metrics={source} now={NOW} />);
+  return renderToStaticMarkup(<FailureSections metrics={source} />);
 }
 
 function textOf(source: Metrics): string {

@@ -289,35 +289,20 @@ describe("the words of the failures", () => {
     ).toBe("2025年12月10日からの記録");
   });
 
-  test("keeps the whole sentence for an empty record that began in another year", () => {
-    expect(
-      failureEmptyText(
-        "内部エラー",
-        { count: 0, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
-        NOW,
-      ),
-    ).toBe("2025年12月10日からの記録に、内部エラーはありません。");
-  });
-
   test.each([
-    [
-      "the whole period",
-      recorded(0, "full"),
-      "この期間に内部エラーはありません。",
-    ],
-    [
-      "a part of the period",
-      recorded(0, "partial"),
-      "12月10日からの記録に、内部エラーはありません。",
-    ],
+    ["the whole period", "full", "この期間に内部エラーはありません。"],
+    ["a part of the period", "partial", "この期間に内部エラーはありません。"],
     [
       "none of the period",
-      recorded(null, "none"),
+      "none",
       "この期間は、記録を始める前か、保存の期限を過ぎています。",
     ],
-  ])("says there was nothing in a record of %s", (_case, one, text) => {
-    expect(failureEmptyText("内部エラー", one, NOW)).toBe(text);
-  });
+  ] as const)(
+    "says there was nothing in a record of %s",
+    (_case, recording, text) => {
+      expect(failureEmptyText("内部エラー", recording)).toBe(text);
+    },
+  );
 
   test("lists the reasons that were counted, the largest first", () => {
     expect(

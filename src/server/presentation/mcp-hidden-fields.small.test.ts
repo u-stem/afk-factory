@@ -82,6 +82,7 @@ const LISTED: ListedWorkItem = {
   childrenProgress: null,
   splitParent: false,
   inputState: null,
+  stopKind: null,
   findingFixWait: null,
   continuationWait: null,
   findingFixOrigin: null,
@@ -301,6 +302,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen about the children of a split item; the caller tells such a parent by its status and reads each child as an item of its own.",
       splitParent:
         "A hint for the row on the screen, which opens the children of an item that was split, and for the completion of the CLI to leave out its retry; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
+      stopKind:
+        "A hint for the row on the screen about what the stop that the user answers needs; the MCP entry has no continue operation (docs/development/entries.md).",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       continuationWait:
@@ -458,7 +461,7 @@ const CASES: readonly Case[] = [
       efforts:
         "The effort that was asked for and the one that was used, for the screen and the CLI; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
       placeKind:
-        "Where the commands of the run ran, for the screen and the CLI; the caller has no operation that depends on it (docs/reference/mcp.md).",
+        "Where the commands of the run ran, for the CLI; the caller has no operation that depends on it (docs/reference/mcp.md).",
       costBreakdown:
         "The cost of each step with the model and the effort that it ran on, for the screen and the CLI; it carries the effort, which this entry does not return, and the caller reads the total in costUsd (docs/reference/mcp.md).",
       changeRequest:

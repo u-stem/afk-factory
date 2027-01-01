@@ -590,16 +590,6 @@ export function recordedCountText(recorded: RecordedCount): string {
   return `${amount}${unit}`;
 }
 
-// 記録の始まりの日。記録が期間の一部だけのときのほかは undefined。
-function recordingStart(
-  { recording, since }: RecordedCount,
-  now: Date,
-): string | undefined {
-  return recording !== "partial" || since === null
-    ? undefined
-    : formatDate(new Date(since), now, JST_TIME_ZONE);
-}
-
 /**
  * いつからの記録かの文を作る(`12月25日からの記録`)。日付は日本時間で書く。
  *
@@ -610,33 +600,31 @@ function recordingStart(
  * @returns 文。記録が期間の一部だけのときのほかは undefined。
  */
 export function recordingNote(
-  recorded: RecordedCount,
+  { recording, since }: RecordedCount,
   now: Date,
 ): string | undefined {
-  const start = recordingStart(recorded, now);
-  return start === undefined ? undefined : `${start}からの記録`;
+  return recording !== "partial" || since === null
+    ? undefined
+    : `${formatDate(new Date(since), now, JST_TIME_ZONE)}からの記録`;
 }
 
 /**
  * 件数が0か、記録がないときに、内訳や推移の代わりに出す文を作る。
  *
- * 記録が期間の一部だけのときは、期間の全体で0件だったとは言わない。
+ * 記録が期間の一部だけでも、断りを付けない。画面の件数の箱が「0件」とだけ書くのと、そろえるため。
+ * `afktory metrics` も同じ文を使う。記録の始まりの日は、件数の横に出す(`recordingNote`)。
  *
  * @param label 数えたものの名前(`FAILURE_COUNTS` の `label`)。
- * @param recorded 記録の揃い方を添えた件数。
- * @param now 今の時刻。日付に年を書くかを決める。
+ * @param recording 期間の記録の揃い方。
  * @returns 文。
  */
 export function failureEmptyText(
   label: string,
-  recorded: RecordedCount,
-  now: Date,
+  recording: RecordedCount["recording"],
 ): string {
-  if (recorded.recording === "none") return RECORDING_ABSENT_TEXT;
-  const start = recordingStart(recorded, now);
-  return start === undefined
-    ? `この期間に${label}はありません。`
-    : `${start}からの記録に、${label}はありません。`;
+  return recording === "none"
+    ? RECORDING_ABSENT_TEXT
+    : `この期間に${label}はありません。`;
 }
 
 /** 失敗の内訳の1行。 */

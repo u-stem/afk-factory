@@ -981,7 +981,7 @@ function StatsFailuresRoute() {
     <>
       <StatsSurgeNotice />
       <StatsBody tab="failures" stats={stats}>
-        <FailureSections metrics={stats.metrics} now={new Date()} />
+        <FailureSections metrics={stats.metrics} />
       </StatsBody>
     </>
   );

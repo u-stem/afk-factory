@@ -83,7 +83,6 @@ const LATER = new Date("2026-12-03T12:00:00.000Z");
 const SHA = "a".repeat(40);
 const NEW_SHA = "b".repeat(40);
 const CONFIG_PATH = ".afktory/config.json";
-const FORMER_CONFIG_PATH = ".afk-factory/config.json";
 
 const CONFIG: RepoConfig = {
   setup: [],
@@ -3355,10 +3354,10 @@ describe("createStartNextWorkItem", () => {
 
       await startNext();
 
-      const both = [CONFIG_PATH, FORMER_CONFIG_PATH];
-      expect(read).toEqual(
-        [...both, ...both].map((path) => `acme/web@${SHA}:${path}`),
-      );
+      expect(read).toEqual([
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+      ]);
     });
 
     test("starts an item whose missing config reads at the same default branch", async () => {

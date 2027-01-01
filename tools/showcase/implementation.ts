@@ -214,7 +214,6 @@ export async function seedImplementation(
     phase: "verifying",
     costUsd: 2.1,
     changes: {
-      placeKind: "mac",
       failureKind: "checks_failed",
       failureDetail: "test: 3 tests failed",
       failedCheck: "test",
@@ -240,7 +239,6 @@ export async function seedImplementation(
     phase: "implementing",
     costUsd: 0.7,
     changes: {
-      placeKind: "confined",
       failureKind: "agent_error",
       failureDetail: "The agent ended without a result",
     },
@@ -466,15 +464,11 @@ export async function seedImplementation(
     durationMinutes: 9,
     result: "succeeded",
     costUsd: 0.8,
-    changes: {
-      ...prRunChanges({
-        repository: "acme/store-site",
-        number: 7,
-        seed: "2",
-      }),
-      // 初期設定は、Docker を選ばなければ、囲いの中で動く。
-      placeKind: "confined",
-    },
+    changes: prRunChanges({
+      repository: "acme/store-site",
+      number: 7,
+      seed: "2",
+    }),
   });
   move("setup", "todo", "running", {
     reason: "start",

@@ -1,4 +1,4 @@
-import { CONFIG_DIR, FORMER_CONFIG_DIR } from "@/server/domain/config-rules";
+import { CONFIG_DIR } from "@/server/domain/config-rules";
 import { matchesGlob } from "@/server/domain/glob";
 import { isTestFile } from "@/server/domain/review-flags";
 
@@ -61,7 +61,6 @@ const BEHAVIOUR_TEXT_PATTERNS: readonly string[] = [
   "**/.agents/**",
   "**/.github/**",
   `**/${CONFIG_DIR}/**`,
-  `**/${FORMER_CONFIG_DIR}/**`,
   "**/src/**",
 ];
 

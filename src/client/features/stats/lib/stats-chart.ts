@@ -20,7 +20,6 @@ import {
   type FailureCountDef,
   failureEmptyText,
   METRIC_LABELS,
-  type RecordedCount,
   recordedCountText,
   REVIEW_METRIC_LABELS,
   SPENDING_TEXT,
@@ -242,7 +241,7 @@ type SingleDef = {
   readonly name: string;
   readonly support?: SupportDef;
   readonly caption: string;
-  readonly empty: (series: MetricsSeries, now: Date) => string;
+  readonly empty: (series: MetricsSeries) => string;
 };
 
 // 折れ線にする数の決まり。出せない区切りは、値が null で、点を置かない。
@@ -265,11 +264,14 @@ function failureDef(count: FailureCountDef, caption: string): SingleDef {
     text: (metrics) => recordedCountText(count.of(metrics)),
     name: count.label,
     caption,
-    empty: (series, now) =>
+    empty: ({ buckets }) =>
       failureEmptyText(
         count.label,
-        recordingOf(series.buckets.map(({ metrics }) => count.of(metrics))),
-        now,
+        // どの区切りにも記録がないときだけ、記録がないと言う。区切りが1つもなければ、言わない。
+        buckets.length > 0 &&
+          buckets.every(({ metrics }) => count.of(metrics).recording === "none")
+          ? "none"
+          : "full",
       ),
   };
 }
@@ -642,18 +644,6 @@ function barsModel(
   };
 }
 
-// 区切りごとの記録の揃い方から、並び全体の揃い方を決める。どの区切りも同じなら、それにする。
-function recordingOf(counts: readonly RecordedCount[]): RecordedCount {
-  const total = counts.reduce((sum, { count }) => sum + (count ?? 0), 0);
-  const since = counts[0]?.since ?? null;
-  if (counts.every(({ recording }) => recording === "full")) {
-    return { count: total, recording: "full", since };
-  }
-  return counts.every(({ recording }) => recording === "none")
-    ? { count: null, recording: "none", since }
-    : { count: total, recording: "partial", since };
-}
-
 // 値1つと、あれば裏づけの数を、吹き出しの行と、画面に出ない表の列にする。1色の棒と折れ線が使う。
 function valueHeaders(def: SingleDef | LineDef): readonly string[] {
   return def.support === undefined ? [def.name] : [def.name, def.support.name];
@@ -700,7 +690,7 @@ function singleModel(
     legend: undefined,
     empty: values.every((value) => value === null || value === 0),
     texts: {
-      empty: def.empty(series, now),
+      empty: def.empty(series),
       caption: def.caption,
       headers: valueHeaders(def),
     },

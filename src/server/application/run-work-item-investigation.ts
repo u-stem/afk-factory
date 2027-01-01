@@ -1,5 +1,4 @@
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import { readConfigText } from "@/server/application/read-config-text";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/server/application/run-work-item-investigation-prompts";
 import { withFailedPreparation } from "@/server/application/run-work-item-prompts";
 import { auditProposalListLines } from "@/server/domain/audit-proposal-list";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type InvestigationReport,
   unstructuredInvestigationReport,
@@ -36,7 +36,7 @@ export async function readOptionalConfig(
   sha: string,
 ): Promise<RepoConfig | null> {
   const read = flow.deps.parseRepoConfig(
-    await readConfigText(flow.deps.git, flow.run.repository, sha),
+    await flow.deps.git.readFile(flow.run.repository, sha, CONFIG_PATH),
   );
   flow.stop.check();
   return read.kind === "present" ? read.config : null;

@@ -437,21 +437,6 @@ describe("the finished away of the showcase", () => {
   });
 });
 
-test.each([
-  ["failed-1", "mac"],
-  ["failed-2", "confined"],
-  ["setup-1", "confined"],
-  ["ci-fixing-1", "sandbox"],
-  ["awaiting-input-1", "sandbox"],
-  ["review-1", null],
-] as const)("records where the run %s worked: %s", (run, placeKind) => {
-  const runId = showcase.ids.runs[run] ?? "";
-
-  expect(createSqliteRunRepository(db).findById(runId)?.placeKind).toBe(
-    placeKind,
-  );
-});
-
 describe("the showcase of the launches", () => {
   // 回の見出しの下の行(`modelAndEffortText`)が書き分ける、終わった実行の状態。
   test.each([

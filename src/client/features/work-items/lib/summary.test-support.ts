@@ -33,6 +33,7 @@ export function summary(
     children: null,
     splitParent: false,
     inputState: null,
+    stopKind: null,
     findingFixWait: null,
     continuationWait: null,
     findingFixOrigin: null,

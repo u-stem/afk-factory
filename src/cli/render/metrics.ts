@@ -820,7 +820,7 @@ function failureLines(metrics: Metrics, env: RenderEnv): string[] {
   );
   const reasons = stopReasonRows(metrics.stopReasons.counts);
   const emptyText = ({ label, of }: (typeof FAILURE_COUNTS)[FailureCountId]) =>
-    failureEmptyText(label, of(metrics), env.now);
+    failureEmptyText(label, of(metrics).recording);
   return [
     ...valueRows(counts, columnsOf(counts), env),
     "",

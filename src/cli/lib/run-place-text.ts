@@ -10,7 +10,7 @@ const RUN_PLACE_TEXTS: Readonly<
 };
 
 /**
- * 囲いか VM の中で動いた回に出す文。画面と `afktory show` が、費用の隣に同じものを出す。
+ * 囲いか VM の中で動いた回に出す文。`afktory show` が、費用の隣に出す。画面は出さない(docs/ui/detail.md の「詳細の実行の情報」)。
  *
  * @param run 実行の、コマンドを動かした場所(`placeKind`)。場所が決まる前に終わった実行と、記録のない古い実行は null。欄を持たない古いサーバーの応答では、省かれている。
  * @returns 文。この Mac でそのまま動いた回と、分からない回は undefined。

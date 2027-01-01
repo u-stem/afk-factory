@@ -268,7 +268,7 @@ export function toRunResponse(run: ListedRun) {
       run.extensions === null
         ? null
         : extensionRecordSchema.parse(JSON.parse(run.extensions)),
-    // 実行のコマンドを動かした場所。決まる前に終わった実行と、記録のない古い実行は null。画面と CLI が出す。MCP の入口には出さない。
+    // 実行のコマンドを動かした場所。決まる前に終わった実行と、記録のない古い実行は null。CLI が出す。画面と MCP の入口には出さない。
     placeKind: run.placeKind,
     // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
     claudeCodeVersions: run.claudeCodeVersions,

@@ -425,7 +425,6 @@ describe("reviewFlags", () => {
     [".Claude/settings.json", "claude_settings"],
     [".MCP.json", "mcp_config"],
     [".afktory/config.json", "factory_config"],
-    [".afk-factory/config.json", "factory_config"],
     ["tsconfig.json", "tooling_config"],
     ["package.json", "dependencies"],
     ["Dockerfile", "deploy_config"],

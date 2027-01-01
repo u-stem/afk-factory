@@ -548,12 +548,7 @@ function NoteForm({
   const handleKeyDown = useFormShortcuts(undefined, () => {
     void form.submit();
   });
-  // 上限に達して途中で止まった止まりも、手つかずのことがある。コミットがいらないと決めて終えた止まりだけを、済んでいたとみなす。
-  const settled =
-    stop.brief?.kind === "settled" &&
-    stop.failureKind === "no_commits" &&
-    stop.completable &&
-    !arrivedLate;
+  const settled = stop.stopKind === "settled" && !arrivedLate;
   const completeGroup = (
     <CompleteGroup
       form={form}

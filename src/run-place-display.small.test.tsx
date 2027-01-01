@@ -13,7 +13,7 @@ import { RUN_RESULTS, type RunResult } from "@/server/domain/run";
 import { RUN_PLACE_KINDS, type RunPlaceKind } from "@/server/domain/run-place";
 import { toRunResponse } from "@/server/presentation/responses/runs";
 
-// 囲いか VM の中で動いたことを、サーバーの応答から、画面の回の見出しと `afktory show` が同じに出すかを確かめる。
+// 囲いか VM の中で動いたことを、サーバーの応答から、`afktory show` だけが出し、画面の回の見出しは出さないことを確かめる。
 // 決まりは、docs/ui/detail.md と docs/reference/cli.md にある。
 
 const STARTED_AT = new Date("2026-12-04T00:10:00.000Z");
@@ -66,12 +66,12 @@ const EXPECTED: Readonly<Record<RunPlaceKind, string | undefined>> = {
 
 describe.each(RUN_RESULTS)("a run that is %s", (result) => {
   test.each(RUN_PLACE_KINDS)(
-    "tells the same place on the screen and in the CLI: %s",
+    "tells the place in the CLI, and nothing on the screen: %s",
     (kind) => {
       const run = responseOf(result, kind);
 
       expect([screenText(run), cliText(run)]).toEqual([
-        EXPECTED[kind],
+        undefined,
         EXPECTED[kind],
       ]);
     },

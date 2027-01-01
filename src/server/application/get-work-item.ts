@@ -89,9 +89,11 @@ import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import { judgeSkippedRereview } from "@/server/domain/finding-fix-rereview";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type { BriefKind } from "@/server/domain/input-brief";
 import {
   type InputRequest,
   inputState,
+  stopKindOf,
   wasUntouchedAtStop,
 } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
@@ -154,6 +156,7 @@ export type WorkItemDetail = WorkItem & {
    * `id` は、「続ける」に添える止まりの ID。`state` は、人の答えを待っているか(`unanswered`)、答えた後で枠を待っているか(`queued`)。
    * `completable` は、画面が「変更不要で完了にする」を出すか。人の答えを待っていて、止まったときに作業のフォルダが手つかずだったとき(`wasUntouchedAtStop`)だけ真になる。
    * 止まりの事実の写しから決める安い判定なので、完了にしてよいかの判定ではない。判定は、サーバーが git の今の状態で行う(`createCompleteNoChange`)。
+   * `stopKind` は、止まりの種類(`stopKindOf`)。一覧の行と同じ決めで、答えた後は null。画面が、終えるための操作を先に出すかを決めるのに使う。
    * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
    * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
    */
@@ -161,6 +164,7 @@ export type WorkItemDetail = WorkItem & {
     | (InputRequest & {
         readonly state: "unanswered" | "queued";
         readonly completable: boolean;
+        readonly stopKind: BriefKind | null;
       })
     | null;
   /**
@@ -755,13 +759,13 @@ function inputRequestOf(
 ): WorkItemDetail["inputRequest"] {
   if (item.status !== "awaiting_input" || open === undefined) return null;
   const state = inputState(open);
-  const stoppedRun = runs.find((run) => run.id === open.runId);
+  const startSha = runs.find((run) => run.id === open.runId)?.startSha ?? null;
+  const unanswered = state === "unanswered";
   return {
     ...open,
     state,
-    completable:
-      state === "unanswered" &&
-      wasUntouchedAtStop(open.facts, stoppedRun?.startSha ?? null),
+    completable: unanswered && wasUntouchedAtStop(open.facts, startSha),
+    stopKind: unanswered ? stopKindOf(open, startSha) : null,
   };
 }
 

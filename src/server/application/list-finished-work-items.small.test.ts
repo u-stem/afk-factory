@@ -204,6 +204,7 @@ describe("createListFinishedWorkItems", () => {
         splitParent: false,
         parent: null,
         inputState: null,
+        stopKind: null,
         findingFixWait: null,
         continuationWait: null,
         findingFixOrigin: null,

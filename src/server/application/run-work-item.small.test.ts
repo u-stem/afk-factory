@@ -1982,18 +1982,6 @@ describe("createRunWorkItem", () => {
     ]);
   });
 
-  test("reads the config of the former folder", async () => {
-    const world = setUp({
-      files: { ".afk-factory/config.json": "malformed" },
-    });
-
-    await world.start();
-
-    expect(world.latest().failureDetail).toBe(
-      ".afktory/config.json is malformed",
-    );
-  });
-
   test("says the config could not be read when the file is missing", async () => {
     const world = setUp({ files: {} });
 

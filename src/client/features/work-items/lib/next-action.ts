@@ -34,6 +34,7 @@ export type NextActionItem = SettingsTargetItem &
   > &
   ChildrenProgressField & {
     readonly turn?: WorkItemSummary["turn"];
+    readonly stopKind?: WorkItemSummary["stopKind"];
     readonly run: Pick<
       NonNullable<WorkItemSummary["run"]>,
       "result" | "originRunId" | "prUrl" | "pauseReason"
@@ -89,6 +90,16 @@ function startActionOf(item: NextActionItem): NextAction | undefined {
   return label === undefined ? undefined : { label, target: ITEM };
 }
 
+const STOP_LABELS: ReadonlyMap<string | null | undefined, string> = new Map([
+  ["decide", "回答する"],
+  ["settled", "完了を確認"],
+]);
+
+// 答える問いも、済んでいたことの確かめもない止まりと、種類の分からない止まりでは、止まった原因を見せる。
+function stopActionOf({ stopKind }: NextActionItem): NextAction {
+  return { label: STOP_LABELS.get(stopKind) ?? "原因を確認", target: ITEM };
+}
+
 // 衝突と失敗は、詳細から直す。ほかの PR は、GitHub で確かめる。
 // 人の番なのに依頼が並んでいれば、ひとりでには始まらない。始めるためにすることは、詳細の知らせが言う。
 function pullRequestActionOf(item: NextActionItem): NextAction {
@@ -122,7 +133,7 @@ export function nextActionOf(item: NextActionItem): NextAction | undefined {
     case "report":
       return { label: "結果を確認", target: ITEM };
     case "question":
-      return { label: "回答する", target: ITEM };
+      return stopActionOf(item);
     case "approval":
       return {
         label: APPROVAL_LABELS.get(item.run?.pauseReason) ?? "変更を確認",

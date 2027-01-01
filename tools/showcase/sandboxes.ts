@@ -64,7 +64,7 @@ const TEMPLATE_BYTES = 2_700_000_000;
 const VM_BYTES = 1_900_000_000;
 
 /**
- * 見本の実行に、VM の控えと、VM の中で動いた記録を付ける。
+ * 見本の実行に、VM の控えを付ける。
  *
  * @param context 見本を書くための道具。VM を持つ実行を、先に足してあること。
  */
@@ -75,7 +75,6 @@ export function seedSandboxes(context: ShowcaseContext): void {
   for (const runKey of Object.values(OWNER_RUN_KEYS)) {
     records.add(context.runId(runKey), { at: context.now, sharedBy: 1 });
     records.markPrepared(context.runId(runKey));
-    context.runs.update(context.runId(runKey), { placeKind: "sandbox" });
   }
 }
 
