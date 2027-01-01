@@ -230,6 +230,32 @@ describe("mockupRevisionPrompt", () => {
     },
   );
 
+  // 前の注文の場所だけが並ぶと、今の注文の番号を、そこに当てはめることがある。
+  test.each([
+    ["cannot be read back", null, true],
+    ["has none", [], false],
+    ["is there", [PLACE], false],
+  ])(
+    "tells that the place of the current note is unknown only when it cannot be read back: it %s",
+    (_name, places, told) => {
+      const prompt = mockupRevisionPrompt(
+        {
+          ...MATERIAL,
+          earlier: [{ note: "Shorten 4.", places: [PLACE] }],
+          current: { note: "Move 4.", places },
+        },
+        nonce,
+        undefined,
+      );
+
+      expect(
+        prompt.includes(
+          "今の注文の中の番号が指した場所は、読み戻せませんでした。",
+        ),
+      ).toBe(told);
+    },
+  );
+
   test("points to the file that tells how to write a mockup", () => {
     expect(mockupRevisionPrompt(MATERIAL, nonce, "/ext/screen.md")).toContain(
       "`/ext/screen.md`",

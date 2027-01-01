@@ -1371,19 +1371,21 @@ export const PROMPT_TARGETS = {
       ],
     };
     return [[], [instruction]].flatMap((earlier) =>
-      ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
-        (method) =>
-          mockupRevisionPrompt(
-            {
-              screen: sample.body,
-              file: MOCKUP,
-              openPoints: [sample.body],
-              earlier,
-              current: instruction,
-            },
-            sampleNonce,
-            method,
-          ),
+      [instruction, { ...instruction, places: null }].flatMap((current) =>
+        ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
+          (method) =>
+            mockupRevisionPrompt(
+              {
+                screen: sample.body,
+                file: MOCKUP,
+                openPoints: [sample.body],
+                earlier,
+                current,
+              },
+              sampleNonce,
+              method,
+            ),
+        ),
       ),
     );
   },
