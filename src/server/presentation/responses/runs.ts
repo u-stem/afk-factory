@@ -290,11 +290,11 @@ export function toRunResponse(run: ListedRun) {
     resolvesConflict: run.conflictHeadSha !== null,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
-    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口の `get_work_item` には、出さない(確認を待つ報告は、任せる間は `get_waiting_result` が返す)。
     report: run.report,
     // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reportUnreadable: run.reportUnreadable,
-    // レビュー報告(概要、指摘、確かめていないこと、確かめたこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    // レビュー報告(概要、指摘、確かめていないこと、確かめたこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口の `get_work_item` には、出さない(確認を待つ報告は、任せる間は `get_waiting_result` が返す)。
     reviewReport: run.reviewReport,
     // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reviewReportUnreadable: run.reviewReportUnreadable,

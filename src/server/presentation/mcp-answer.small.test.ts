@@ -331,30 +331,32 @@ describe("confirm_result", () => {
     expect(calls).toEqual([["confirm", ID, { runId: RUN_ID, entry: "mcp" }]]);
   });
 
-  test("writes nothing for a digest of another version", async () => {
-    const { useCases, calls, args } = await confirmation();
+  test.each([
+    ["the run is another", { runId: STOP_ID }, "run_changed"],
+    ["the digest is of another version", {}, "result_unread"],
+  ])("refuses without writing when %s", async (_case, args, reason) => {
+    const { useCases, calls } = reported("investigation", { report: REPORT });
 
-    await call(useCases, "confirm_result", {
-      ...args,
-      digest: "0".repeat(64),
-    });
-
-    expect(calls).toEqual([]);
+    expect([
+      await reasonOf(useCases, "confirm_result", {
+        runId: RUN_ID,
+        digest: "0".repeat(64),
+        ...args,
+      }),
+      calls,
+    ]).toEqual([reason, []]);
   });
 
-  test("leaves the refusal of another run to the use case", async () => {
-    const { useCases } = reported("investigation", { report: REPORT });
+  test("refuses without writing when nothing waits to be confirmed", async () => {
+    const { useCases, calls } = setUp();
 
-    expect(
-      await reasonOf(
-        {
-          ...useCases,
-          confirmWorkItem: () => ({ ok: false, reason: "run_changed" }),
-        },
-        "confirm_result",
-        { runId: STOP_ID, digest: "0".repeat(64) },
-      ),
-    ).toBe("run_changed");
+    expect([
+      await reasonOf(useCases, "confirm_result", {
+        runId: RUN_ID,
+        digest: "0".repeat(64),
+      }),
+      calls,
+    ]).toEqual(["not_confirmable", []]);
   });
 
   test("tells that nothing is found for an item that is gone", async () => {

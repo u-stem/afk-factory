@@ -158,7 +158,7 @@ export type WorkItemDetail = WorkItem & {
    * 止まりの事実の写しから決める安い判定なので、完了にしてよいかの判定ではない。判定は、サーバーが git の今の状態で行う(`createCompleteNoChange`)。
    * `stopKind` は、止まりの種類(`stopKindOf`)。一覧の行と同じ決めで、答えた後は null。画面が、終えるための操作を先に出すかを決めるのに使う。
    * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
-   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
+   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
    */
   readonly inputRequest:
     | (InputRequest & {
@@ -209,7 +209,7 @@ export type WorkItemDetail = WorkItem & {
   readonly commentIntakeResumesAtMs: number | null;
   /**
    * 「完了にする」を受けられるときの、人が見た実行(最新の実行)の ID。受けられなければ null。
-   * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装のタスクが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
+   * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装のタスクが持つ。画面は、この ID を完了にする操作に添える。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
    */
   readonly confirmRunId: string | null;
   /**

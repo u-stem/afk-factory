@@ -206,7 +206,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     patternReason: item.patternReason ?? null,
     // ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。画面が、設計の確認で止まった理由を伝えるのに使う。MCP の入口には出さない。
     patternHardToUndo: item.patternHardToUndo === true,
-    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:
       item.inputRequest === null
@@ -235,7 +235,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
-    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
     confirmRunId: item.confirmRunId,
     // 設計でサブタスクに分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
     splitParent: item.splitParent,
@@ -291,7 +291,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             repository: item.issue.repository,
             number: item.issue.number,
             url: item.issue.url,
-            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
+            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口の `get_work_item` には出さない(任せる間は `get_waiting_result` が返す)。
             changes:
               item.issue.changes === null
                 ? null
