@@ -1,4 +1,8 @@
-import { parseSync } from "oxc-parser";
+// 文字列か、コメント。コメントだけを、1つ目の組で取る。
+// 文字列を先に取るのは、`"**/*"` のような文字列の中を、コメントの始まりと取り違えないため。
+// 1行に収まらない文字列(テンプレート)は分けない。その中の URL は、`:` の後の `//` として除く。
+const STRING_OR_COMMENT =
+  /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*)/g;
 
 // コメントの中の、バッククォートで囲んだ1行の文字列。
 const QUOTED = /`([^`\n]+)`/g;
@@ -46,38 +50,26 @@ function namesIn(
 /**
  * ソースファイルを、コメントの外の語と、コメントが挙げた名前に分ける。
  *
- * 文字列の中の `/*` などをコメントと取り違えないように、パーサーで分ける。
- *
- * @param file `path` は、拡張子で言語を決める。
  * @returns `words` はコメントの外の語で、`names` はコメントが挙げた名前である。
- * @throws 構文として読めないとき。読めないまま、名前を見落とさないため。
  */
 export function readSource(file: {
   readonly path: string;
   readonly text: string;
 }): { readonly words: string[]; readonly names: CommentName[] } {
   const { path, text } = file;
-  const { comments, errors } = parseSync(path, text);
-  if (errors.length > 0) {
-    throw new Error(`Cannot parse ${path}: ${errors[0]?.message}`);
-  }
+  const names: CommentName[] = [];
   let code = "";
   let end = 0;
-  for (const comment of comments) {
-    code += `${text.slice(end, comment.start)} `;
-    end = comment.end;
+  for (const match of text.matchAll(STRING_OR_COMMENT)) {
+    const comment = match[1];
+    if (comment === undefined) continue;
+    const firstLine = text.slice(0, match.index).split("\n").length;
+    names.push(...namesIn(path, comment, firstLine));
+    code += `${text.slice(end, match.index)} `;
+    end = match.index + comment.length;
   }
   code += text.slice(end);
-  return {
-    words: wordsIn(code),
-    names: comments.flatMap((comment) =>
-      namesIn(
-        path,
-        comment.value,
-        text.slice(0, comment.start).split("\n").length,
-      ),
-    ),
-  };
+  return { words: wordsIn(code), names };
 }
 
 /**

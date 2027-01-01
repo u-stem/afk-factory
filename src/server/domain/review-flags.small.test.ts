@@ -125,6 +125,11 @@ describe("reviewFlags", () => {
     ],
     ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
+    [
+      "knip of the product code",
+      "knip.production.json",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
   ])("flags a changed file (%s)", (_case, path, reason) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       { kind: expect.any(String), reason, paths: [path] },

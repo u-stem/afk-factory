@@ -22,7 +22,7 @@ export const READINESS_LIMITS = {
  * MCP の入口から頼める、登録の前の確かめの数の上限。
  *
  * 確かめは、頼むたびに、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
- * MCP の入口は、接続したモデルが頼むので、人が押す画面と CLI と違い、数を抑える。画面と CLI には掛けない。
+ * MCP の入口は、接続したモデルが頼むので、人が打つ CLI と違い、数を抑える。CLI には掛けない。
  * 設定にはしない。MCP の入口から変えられないようにするため。
  */
 export const READINESS_MCP_LIMIT = {
@@ -52,7 +52,7 @@ export const REPOSITORY_BLOCKERS = [
  * 足りないもの1件。
  *
  * ファクトリーが決めるもの(`product`、`repository`)は、着手できない理由(`blocker`)の名前を持つ。
- * 文は、画面と CLI が、着手できない理由と同じ文(`START_BLOCKER_LABELS`)にする。サーバーは、画面向けの文を持たない。
+ * 文は、CLI が、着手できない理由と同じ文(`START_BLOCKER_LABELS`)にする。サーバーは、画面向けの文を持たない。
  * エージェントが挙げるもの(`description`)は、タイトルと説明の文の足りない点である。文は、エージェントが書いた信頼しない文である。
  */
 export type ReadinessItem =

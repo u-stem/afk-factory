@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { missingNames, readSource, wordsIn } from "./comment-names";
 
 // `text` のコメントが、名前として挙げたもの。
-function namesOf(text: string, path = "src/a.ts"): string[] {
-  return readSource({ path, text }).names.map(({ name }) => name);
+function namesOf(text: string): string[] {
+  return readSource({ path: "src/a.ts", text }).names.map(({ name }) => name);
 }
 
 describe("readSource", () => {
@@ -50,14 +50,19 @@ describe("readSource", () => {
     expect(words).toContain("keptName");
   });
 
-  test("reads the comments of a TSX file", () => {
+  test("reads a comment between JSX tags", () => {
     const text = "const a = <p>{/* `oldName` */}</p>;";
 
-    expect(namesOf(text, "src/a.tsx")).toEqual(["oldName"]);
+    expect(namesOf(text)).toEqual(["oldName"]);
   });
 
-  test("refuses a file that cannot be parsed", () => {
-    expect(() => namesOf("const = ;")).toThrow("src/a.ts");
+  test("does not take an address in a template for a comment", () => {
+    const { words } = readSource({
+      path: "src/a.ts",
+      text: "const url = `https://${keptName}/a`;",
+    });
+
+    expect(words).toContain("keptName");
   });
 });
 

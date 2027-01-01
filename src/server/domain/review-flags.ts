@@ -337,7 +337,7 @@ const RULES: readonly FlagRule[] = [
       "**/jest.config.*",
       "**/tsconfig*.json",
       "**/biome.json",
-      "**/knip.json",
+      "**/knip*.json",
     ],
     statuses: ANY_STATUS,
   },
