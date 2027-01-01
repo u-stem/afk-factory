@@ -13,6 +13,7 @@ import {
 } from "@/client/features/work-items/components/meta-line";
 import { FixReply } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
+import { titleText } from "@/client/features/work-items/lib/investigation-result";
 import { cn } from "@/client/lib/utils";
 import {
   type DesignRefutationView,
@@ -59,7 +60,7 @@ function ObjectionItem({ number, objection }: NumberedObjection) {
       </p>
       <p className="mt-0.5 text-sm/6 font-medium text-pretty wrap-anywhere">
         <span className="text-muted-foreground tabular-nums">{number}. </span>
-        {title}
+        {titleText(title)}
       </p>
       <div className="mt-1">
         <RenderGuard
@@ -127,7 +128,7 @@ function DroppedList({
       <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
         {dropped.map(({ label, title, reason }, index) => (
           <li key={`${index}-${title}`} className="wrap-anywhere">
-            {REVIEW_FINDING_LABEL_TEXT[label]} {title}
+            {REVIEW_FINDING_LABEL_TEXT[label]} {titleText(title)}
             <span className="text-muted-foreground">
               （{dropReasonText(reason)}）
             </span>

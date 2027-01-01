@@ -11,6 +11,7 @@ import {
   resultViewOf,
   sameReport,
   titleParts,
+  titleText,
 } from "@/client/features/work-items/lib/investigation-result";
 import type { ReviewReport } from "@/shared/api-types";
 import type { ReviewPostView as ReviewPost } from "@/shared/review-post-text";
@@ -756,6 +757,20 @@ describe("titleParts", () => {
 
   test("keeps empty backticks as text", () => {
     expect(titleParts("a `` b")).toEqual([{ text: "a `` b", code: false }]);
+  });
+});
+
+describe("titleText", () => {
+  test("drops the backticks around every name", () => {
+    expect(titleText("`a.ts` が `null` を返す")).toBe("a.ts が null を返す");
+  });
+
+  test("keeps a title without code as it is", () => {
+    expect(titleText("送料の計算")).toBe("送料の計算");
+  });
+
+  test("keeps a backtick that encloses nothing", () => {
+    expect(titleText("a ` b")).toBe("a ` b");
   });
 });
 

@@ -168,6 +168,19 @@ describe("ReviewResultView", () => {
     ).toContain("PR 全体");
   });
 
+  test.each([false, true])(
+    "drops the backticks around a name in the title of a finding (compact: %p)",
+    (compact) => {
+      const findings = REPORT.findings.map((finding) => ({
+        ...finding,
+        title: "Call `read` once",
+      }));
+      expect(
+        textOf(render({ ...REPORT, findings }, null, [], { compact })),
+      ).toContain("Call read once");
+    },
+  );
+
   test("shows the body of a finding as Markdown", () => {
     const html = render({
       ...REPORT,

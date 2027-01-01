@@ -63,6 +63,22 @@ describe("DesignRefutationContent", () => {
     );
   });
 
+  test("drops the backticks around a name in the titles of the objections and the refused ones", () => {
+    const title = "Call `read` once";
+    const markup = html(
+      {
+        ...REFUTATION_SAMPLE,
+        objections: [{ ...MUST, title }],
+        dropped: REFUTATION_SAMPLE.dropped.map((one) => ({ ...one, title })),
+      },
+      true,
+    );
+
+    expect(textOf(markup)).toMatch(
+      /1\. Call read once.*受け取らなかった反論.*Call read once（/s,
+    );
+  });
+
   test("opens the objections from the line of the result when no MUST is left", () => {
     const markup = html({ ...EMPTY, objections: [NITS] });
 

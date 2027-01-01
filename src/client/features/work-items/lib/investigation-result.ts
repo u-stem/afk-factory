@@ -372,6 +372,21 @@ export function titleParts(title: string): readonly TextPart[] {
   return parts;
 }
 
+/**
+ * レビューの指摘の題と、設計への反論の題を、囲みの記号を除いた文字にする。
+ *
+ * 題は、Markdown として読まずに出すので、エージェントが名前を囲んだバッククォートが、そのまま見えるため。
+ * コードの字体(`titleParts`)にはしない。どちらの題も、コードの字体で出す場所の近くに並び、何件も続くので、字体が混ざると読みにくいため。
+ *
+ * @param title 指摘か反論の題。
+ * @returns 題の文字。閉じていない記号と、中身のない記号は残る。
+ */
+export function titleText(title: string): string {
+  return titleParts(title)
+    .map(({ text }) => text)
+    .join("");
+}
+
 // 見出しと本文を、空行で区切って並べる。空の欄は並べない。
 function section(heading: string, body: string): string {
   const text = body.trim();
