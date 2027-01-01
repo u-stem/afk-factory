@@ -14,10 +14,12 @@ export type OpenPoint = {
 
 const OPENING = /[(（]/;
 const CLOSING = /[)）]/;
+const ENDS_CLOSED = /[)）]$/;
+const ENDS_WITH_MARK = /[。.?？!！]$/;
 
 // 文の終わりのかっこと対になる、開きかっこの位置。文がかっこで終わらないか、対がなければ -1。
 function openingOfLastPair(text: string): number {
-  if (!CLOSING.test(text.at(-1) ?? "")) return -1;
+  if (!ENDS_CLOSED.test(text)) return -1;
   let depth = 0;
   for (let at = text.length - 1; at >= 0; at -= 1) {
     const character = text.charAt(at);
@@ -44,7 +46,7 @@ export function withoutAnswer(point: string): string {
  * 形が違う点は、分けずに、書かれたとおりに返す。
  *
  * @param point 決まっていない点の文。
- * @returns 分けた点。勧めの終わりには、句点を補う。
+ * @returns 分けた点。勧めの終わりに文末の記号がなければ、句点を補う。
  */
 export function readOpenPoint(point: string): OpenPoint {
   const text = withoutAnswer(point);
@@ -57,5 +59,9 @@ export function readOpenPoint(point: string): OpenPoint {
   if (question === "" || advice === "") {
     return { question: text, advice: null, answer };
   }
-  return { question, advice: advice.replace(/。?$/, "。"), answer };
+  return {
+    question,
+    advice: ENDS_WITH_MARK.test(advice) ? advice : `${advice}。`,
+    answer,
+  };
 }

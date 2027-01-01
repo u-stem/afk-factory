@@ -9,7 +9,7 @@ import type { UntrustedPart } from "@/server/domain/untrusted-text";
 export type ReviewBasis = {
   /** 人が承認した要件の要約。要件がなければ空。 */
   readonly summary: string;
-  /** 人が承認した要件の、対象外。 */
+  /** 人が承認した要件の、やらないこと。 */
   readonly outOfScope: readonly string[];
   /** 人が承認した要件の、決まっていない点。 */
   readonly openQuestions: readonly string[];

@@ -156,8 +156,8 @@ const FIELD_NAMES: Record<RequirementsField, string> = {
   acceptanceCriteria: "受け入れ条件",
   constraint: "守る条件",
   constraints: "守る条件",
-  outOfScopeItem: "対象外",
-  outOfScope: "対象外",
+  outOfScopeItem: "やらないこと",
+  outOfScope: "やらないこと",
   openQuestion: "決まっていない点",
   openQuestions: "決まっていない点",
 };
@@ -191,7 +191,7 @@ export const REQUIREMENTS_FIELD_LABELS = {
  * 要件を、実装の頼みに渡す、信頼しない文の並びにする。
  *
  * 要件は、エージェントが、リポジトリを読んで書いた文である。リポジトリの文を写しうるので、人が書いた文と同じく、区切りに入れて渡す。
- * 空の欄(守る条件、対象外、決まっていない点がないとき)は、並びに入れない。
+ * 空の欄(守る条件、やらないこと、決まっていない点がないとき)は、並びに入れない。
  *
  * @param requirements 実行の要件。人の注文(`notes`)を添えてよい。
  */

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { expectForAll } from "@tools/test-support/property.test-support";
+import { array, constantFrom } from "fast-check";
+
 import { readOpenPoint, withoutAnswer } from "@/shared/open-point";
+
+// 点の文を作る部品。かっこと句点の組み合わせで、分け方が変わる。
+const PIECES = ["(", ")", "（", "）", "。", "?", "勧め", "a", " ", "🙂"];
+// 分けるときに外すか足す文字を除いた、残りの文字。
+const lettersOf = (text: string) => text.replaceAll(/[()（）。\s]/g, "");
 
 describe("readOpenPoint", () => {
   test.each([
@@ -41,6 +49,15 @@ describe("readOpenPoint", () => {
       },
     ],
     [
+      "advice that already ends with a mark",
+      "Which one? (Is it the first one?)",
+      {
+        question: "Which one?",
+        advice: "Is it the first one?",
+        answer: null,
+      },
+    ],
+    [
       "the answer of a person after the point",
       "どちらにするか(30日を勧める)。 → 人の答え: 「上限は?」には「1年」",
       {
@@ -59,12 +76,26 @@ describe("readOpenPoint", () => {
     ["that is all in brackets", "(30日を勧める)"],
     ["whose brackets do not pair", "30日)を勧める)"],
     ["with nothing in the brackets", "どちらにするか()"],
+    ["that is only a full stop", "。"],
   ])("leaves a point %s as it was written", (_what, text) => {
     expect(readOpenPoint(text)).toEqual({
       question: text,
       advice: null,
       answer: null,
     });
+  });
+
+  test("never loses a letter of the point", async () => {
+    await expectForAll(
+      array(constantFrom(...PIECES), { maxLength: 12 }),
+      (pieces) => {
+        const point = pieces.join("");
+        const { question, advice } = readOpenPoint(point);
+        return advice === null
+          ? question === point
+          : lettersOf(question + advice) === lettersOf(point);
+      },
+    );
   });
 });
 
