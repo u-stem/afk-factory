@@ -79,7 +79,7 @@ export function isReviewPostState(value: string): value is ReviewPostState {
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `mention_found`: 書き換えても、宛先を含む語(`@名前`)がコードの外に残るか、書き換えが落ち着かなかった
  * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を、実際に読んだ
- * - `reads_unknown_form`: 読むだけのレビューの出力に、ファクトリーが知らない形の行か道具があった。読んだ場所の確かめを、見落としたかもしれない
+ * - `reads_unknown_form`: 読むだけのレビューの出力に、サーバーが知らない形の行か道具があった。読んだ場所の確かめを、見落としたかもしれない
  * - `reads_unconfirmed`: 読むだけのレビューの、読んだ場所の確かめが、実行まで届いていないか、道具の呼び出しと結果が結べない。一時停止と再開でも起きる
  */
 const HELD_REASONS = [

@@ -4144,7 +4144,7 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain(
-        "  （エージェントが書いたもので、ファクトリーは確認していません。）",
+        "  （エージェントが書いたもので、内容は未確認です。）",
       );
     });
 

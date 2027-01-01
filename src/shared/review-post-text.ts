@@ -105,7 +105,7 @@ const HELD_SENTENCES: Readonly<Record<string, string>> = {
   reads_outside:
     "GitHub への投稿を止めました。エージェントが作業のフォルダの外を読みました。",
   reads_unknown_form:
-    "GitHub への投稿を止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確認できないので投稿しません。",
+    "GitHub への投稿を止めました。エージェントの出力に知らない形がありました。読んだ場所を確認できないので投稿しません。",
   reads_unconfirmed:
     "GitHub への投稿を止めました。エージェントが読んだ場所を確認しきれませんでした。確認できないものは投稿しません。",
 };
@@ -377,7 +377,7 @@ export function reviewReadsText(view: ReviewPostView): string | null {
     case "outside":
       return "作業のフォルダの外を読んだ読み出しがあります。";
     case "unknown_form":
-      return "読んだ場所を確認できませんでした。エージェントの出力にファクトリーが知らない形がありました。";
+      return "読んだ場所を確認できませんでした。エージェントの出力に知らない形がありました。";
     case "unconfirmed":
       return "読んだ場所を確認しきれませんでした。確認の記録が届いていないか、ツールの呼び出しと結果が対応しませんでした。";
     case "confined":

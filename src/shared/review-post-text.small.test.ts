@@ -370,7 +370,7 @@ describe("reviewPostFacts", () => {
     ],
     [
       "reads_unknown_form",
-      "GitHub への投稿を止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確認できないので投稿しません。",
+      "GitHub への投稿を止めました。エージェントの出力に知らない形がありました。読んだ場所を確認できないので投稿しません。",
     ],
     [
       "reads_unconfirmed",
@@ -712,7 +712,7 @@ describe("reviewReadsText", () => {
 
   test("says that the output had a form that is not known", () => {
     expect(reviewReadsText(view(null, { readsCheck: "unknown_form" }))).toBe(
-      "読んだ場所を確認できませんでした。エージェントの出力にファクトリーが知らない形がありました。",
+      "読んだ場所を確認できませんでした。エージェントの出力に知らない形がありました。",
     );
   });
 

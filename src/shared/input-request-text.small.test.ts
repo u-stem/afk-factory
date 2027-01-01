@@ -42,12 +42,10 @@ describe("INPUT_REQUEST_TEXTS", () => {
 
   test("names the notes of the card in the words of the screen and the CLI", () => {
     expect(INPUT_REQUEST_TEXTS).toEqual({
-      factsHeading: "ファクトリーが確認したこと",
+      factsHeading: "確認できたこと",
       messageHeading: "エージェントが最後に書いた文",
-      messageNote:
-        "エージェントが書いたもので、ファクトリーは確認していません。",
-      briefNote:
-        "エージェントの報告をまとめたもので、ファクトリーは確認していません。",
+      messageNote: "エージェントが書いたもので、内容は未確認です。",
+      briefNote: "エージェントの報告をまとめたもので、内容は未確認です。",
       unanswered: expect.any(Function),
       messageTruncated: "長いため前の部分を省いています。",
       messageGone: "エージェントの最後の文は残っていません。",
