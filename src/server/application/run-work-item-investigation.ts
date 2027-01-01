@@ -13,6 +13,7 @@ import {
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
 import { withFailedPreparation } from "@/server/application/run-work-item-prompts";
+import { auditProposalListLines } from "@/server/domain/audit-proposal-list";
 import {
   type InvestigationReport,
   unstructuredInvestigationReport,
@@ -46,7 +47,7 @@ export async function readOptionalConfig(
  *
  * 2つの段階に分ける。
  * - 調査(`implementing`): 実装と同じ道具と許可で、エージェントに調べさせる。コミットも push もさせない
- * - 報告(`reporting`): 調査報告を決まった形(`InvestigationReportFormat`)で書かせる
+ * - 報告(`reporting`): 調査報告を決まった形(`InvestigationReportFormat`)で書かせる。監査では、指摘が番号を選ぶ、いまある提案の一覧も渡す
  *
  * 報告は、続けるセッションのキャッシュを読めるときは、調査と同じ道具で、呼び出しを断り、`json` の囲み1つの文で書かせる。読めないときは、道具を渡さず、形に沿った結果で書かせる(`askInForm`)。
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、調査を頼み直さず、報告だけを頼み直す。
@@ -95,6 +96,16 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
   sandbox_failed: "the sandbox failed during the report call",
 };
 
+// 監査の報告に添える、いまある提案の一覧。頼む時点の全件を読む。監査でない調査では、何も添えない。
+// 頼み直しは、同じセッションで頼むので、一覧は、もうセッションの中にある。
+function proposalLines({ deps, item }: RunContext): readonly string[] {
+  return item.source === "audit"
+    ? auditProposalListLines(deps.auditProposals.known(), () =>
+        deps.ids.generate(),
+      )
+    : [];
+}
+
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
 // 報告の起動が、予算か時間の上限に達するか、エージェントの誤りか VM の失敗で終わったときは、平文があれば、それを結論に入れて終える。
 // 調べた作業を、報告の起動の失敗で捨てないため。
@@ -113,7 +124,8 @@ async function writeReport(
   const sources = () => (inText ? [workText, plain] : [plain, workText]);
   const ask = async (retry: boolean) => {
     const answered = await askInForm(context.session, {
-      prompt: async (form) => reportPrompt(retry, form),
+      prompt: async (form) =>
+        reportPrompt(retry, form, retry ? [] : proposalLines(context)),
       jsonSchema: format.jsonSchema,
       purpose: "build",
     });

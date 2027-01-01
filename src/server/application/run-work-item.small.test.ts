@@ -1241,7 +1241,7 @@ function setUp(options: Options = {}) {
       logged.push([message, loggableError(error)]);
     },
     log: () => {},
-    auditProposals: { numbers: () => new Set<number>() },
+    auditProposals: { known: () => [], numbers: () => new Set<number>() },
     makeDefectItems: () => ({ items: [], left: 0 }),
     onItemsAdded: () => {},
     readProductStage: async (_git, fullName, sha) => {

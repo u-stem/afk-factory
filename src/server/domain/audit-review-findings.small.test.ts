@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { PrePrAuditFinding } from "@/server/domain/audit-pre-pr-review";
 import {
   AUDIT_REVIEW_FINDING_MAX_LENGTH,
-  AUDIT_REVIEW_FINDINGS_FLOOR,
   AUDIT_REVIEW_FINDINGS_MAX,
   AUDIT_REVIEW_FINDINGS_TOTAL_MAX,
   type AuditReviewFinding,
@@ -210,7 +209,7 @@ describe("excerptReviewFindings", () => {
     ).toContain(`  ${"y".repeat(150)}…`);
   });
 
-  test("shows two of the longest findings in the smallest room", () => {
+  test("shows two of the longest findings in a room of 1800 units", () => {
     const longest = [0, 1, 2].map((index) =>
       finding({
         index,
@@ -224,9 +223,7 @@ describe("excerptReviewFindings", () => {
       }),
     );
 
-    expect(
-      excerptReviewFindings(longest, AUDIT_REVIEW_FINDINGS_FLOOR).shown,
-    ).toBe(2);
+    expect(excerptReviewFindings(longest, 1800).shown).toBe(2);
   });
 
   test("keeps one finding within its limit", () => {

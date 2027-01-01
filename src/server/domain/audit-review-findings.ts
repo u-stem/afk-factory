@@ -39,16 +39,6 @@ export const AUDIT_REVIEW_FINDING_MAX_LENGTH = 600;
  */
 export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
 
-/**
- * レビューの指摘の枠の、最低の長さ(UTF-16 の単位の数)。
- *
- * いまある提案は、この枠を残した後の余りに載せ、入らない分は後ろから落とす(`mergedAuditText`)。
- * 案の一覧が、レビューの指摘を押し出して、監査がレビューの指摘の扱いを見直せなくなることを防ぐため。
- * 元のタスクの説明などが、枠より前の文を長くしても、案を載せなければ、この枠を割らない。
- * 値は、いちばん長い指摘(`AUDIT_REVIEW_FINDING_MAX_LENGTH`)が2件入る大きさである。上げると、元のタスクの説明が長い監査で、載る提案が減る。
- */
-export const AUDIT_REVIEW_FINDINGS_FLOOR = 1800;
-
 // 欄ごとの長さの上限(コードポイントの数)。指摘1件の上限に収めるため、本文と返信は短くする。
 const TITLE_MAX = 120;
 const PATH_MAX = 100;

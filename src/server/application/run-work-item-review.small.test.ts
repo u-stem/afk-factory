@@ -1039,7 +1039,7 @@ function setUp(options: Options = {}) {
     log: (message) => {
       notes.push(message);
     },
-    auditProposals: { numbers: () => new Set<number>() },
+    auditProposals: { known: () => [], numbers: () => new Set<number>() },
     makeDefectItems: () => ({ items: [], left: 0 }),
     onItemsAdded: () => {},
     readProductStage: async () => ({

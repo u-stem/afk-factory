@@ -497,11 +497,9 @@ describe("known", () => {
         title: "Show the diff to the review",
         stage: "レビュー",
         aspect: null,
-        treatment: "open",
         count: 2,
         lastSeenAt: T3,
         createdAt: T2,
-        fixed: false,
       },
     ]);
   });
@@ -582,7 +580,7 @@ describe("known", () => {
     report("a1", [sighting()]);
     db.update(auditProposals).set({ treatment: "dismissed" }).run();
 
-    expect(store().known()[0]?.treatment).toBe("dismissed");
+    expect(store().known()).toHaveLength(1);
   });
 
   test("refuses a stored stage that is not a word of the list", () => {
@@ -1021,31 +1019,6 @@ describe("the work item that is linked to a proposal", () => {
       status: "todo",
       finishedAt: null,
     });
-  });
-
-  test("calls a proposal fixed after its item is done, until it is raised again", () => {
-    const fixed = () => store().known()[0]?.fixed;
-    addAudit("a1");
-    report("a1", [sighting()], T1);
-    link("w1", 1, T1);
-    const before = fixed();
-    items().setStatus("w1", "todo", "running", {
-      at: T2,
-      actor: "factory",
-      reason: "start",
-      runId: null,
-    });
-    items().finish("w1", "running", "done", {
-      at: T2,
-      actor: "factory",
-      reason: "pr_merged",
-      runId: null,
-    });
-    const after = fixed();
-    addAudit("a2");
-    report("a2", [sighting()], T3);
-
-    expect([before, after, fixed()]).toEqual([false, true, false]);
   });
 
   test("reads the newest of the linked items", () => {

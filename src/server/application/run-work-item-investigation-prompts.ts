@@ -87,11 +87,13 @@ const REPORT_ANSWER_FORMAT_LINES = [
  *
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
  * @param answer 答えの渡し方(`AnswerForm`)。省くと `structured`。
+ * @param extra 後ろに足す行。監査の報告では、いまある提案の一覧(`auditProposalListLines`)である。省くと、何も足さない。
  * @returns エージェントに渡す文。
  */
 export function reportPrompt(
   retry: boolean,
   answer: AnswerForm = "structured",
+  extra: readonly string[] = [],
 ): string {
   const limits = INVESTIGATION_REPORT_LIMITS;
   return [
@@ -118,5 +120,6 @@ export function reportPrompt(
     `- \`nextSteps\`(次の一手。結論に添えます): 役に立つときだけ、${limits.nextSteps}件まで、1件1行で書いてください(${limits.nextStep}文字まで)。`,
     "- `scope`、`unverified`、`nextSteps` の各項目は、言い切りの形の1行で、文末に「。」を付けずに書いてください(例: `src/cart/` を読んだ)。`findings` の `body` の中の箇条書きも、同じ形で書いてください。",
     `- 全部を合わせて${limits.total}文字までです。超えた分は、後ろから切られます。`,
+    ...extra,
   ].join("\n");
 }

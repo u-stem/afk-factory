@@ -33,14 +33,8 @@ function isAction(word: string): word is Action {
   return Object.hasOwn(ACTIONS, word);
 }
 
-// 扱いを変えたあとの助言。頼みの文にどう効くかを、1行で伝える。未決に戻したときは、助言しない。
-// 「対応する」は、タスクを作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
-const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
-  open: undefined,
-  accepted: "次の監査の指示で、提案の一覧の先頭に載ります。",
-  dismissed:
-    "次の監査の指示には載せません。同じ題が挙がったら、回数だけ増えます。",
-};
+// 見送ったあとの助言。
+const DISMISSED_ADVICE = "また挙がったときは、回数だけが増えます。";
 
 // 「対応する」にしたが、タスクを作らなかったときの助言。作るのは、設定に行き先があり、提案に生きているタスクがないときだけである。
 const NO_ITEM_ADVICE =
@@ -110,8 +104,7 @@ async function setTreatment(
       `提案 #${number} のタスク ${workItemRef(workItem.number)} を作りました。`,
     );
   }
-  const advice = ADVICE[treatment];
-  if (advice !== undefined) advise(context, advice);
+  if (treatment === "dismissed") advise(context, DISMISSED_ADVICE);
   if (treatment === "accepted" && workItem === undefined) {
     advise(context, NO_ITEM_ADVICE);
   }

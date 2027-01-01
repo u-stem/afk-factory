@@ -1039,7 +1039,7 @@ export function fakeContext(
       local: { folders: [], userName: "" },
       logError: unused,
       log: unused,
-      auditProposals: { numbers: unused },
+      auditProposals: { known: unused, numbers: unused },
       makeDefectItems: unused,
       onItemsAdded: unused,
       readProductStage: unused,

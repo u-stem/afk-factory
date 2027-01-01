@@ -34,7 +34,7 @@ const ALLOWLIST: readonly {
   },
   {
     pattern:
-      /^src\/server\/domain\/(?:audit-attribution|audit-review-findings|dependency-update-facts|design-sections|merged-audit)\.ts$/,
+      /^src\/server\/domain\/(?:audit-attribution|audit-proposal-list|audit-review-findings|dependency-update-facts|design-sections|merged-audit)\.ts$/,
     reason:
       "the text is a part of a prompt, kept in the domain because it is built from the values there",
   },
