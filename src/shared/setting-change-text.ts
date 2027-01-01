@@ -21,6 +21,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   reviewFindingFix: "指摘の自動修正",
   prePrReview: "PR 前のレビュー",
   mergedAudit: "マージした PR の監査",
+  mcpDocumentApproval: "MCP の要件と設計の承認",
   autoUpdate: "自動で更新する",
   autoUpdateIntervalHours: "自動の更新の間隔（時間、0は空けない）",
   timeLimitMinutes: "1回の実行の時間の上限（分）",

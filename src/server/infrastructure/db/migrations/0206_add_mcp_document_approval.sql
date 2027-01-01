@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `mcp_document_approval` integer DEFAULT true NOT NULL;

@@ -606,6 +606,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       reviewFindingFix: true,
       prePrReview: false,
       mergedAudit: false,
+      mcpDocumentApproval: true,
       autoUpdate: false,
       autoUpdateIntervalHours: 3,
       timeLimitMinutes: 60,

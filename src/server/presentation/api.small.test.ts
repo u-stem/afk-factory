@@ -6458,6 +6458,7 @@ describe("GET /api/factory", () => {
         settings: {
           autoRun: true,
           keepAwake: true,
+          mcpDocumentApproval: true,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,

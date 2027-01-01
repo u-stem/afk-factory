@@ -553,6 +553,7 @@ const CASES: readonly Case[] = [
     mcp: factoryStatus.shape.settings,
     hidden: {
       keepAwake: SETTING_HIDDEN,
+      mcpDocumentApproval: SETTING_HIDDEN,
       issueIntake:
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       pullRequestReview:

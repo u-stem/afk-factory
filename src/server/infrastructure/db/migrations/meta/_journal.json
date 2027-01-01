@@ -1443,6 +1443,13 @@
       "when": 1798796617084,
       "tag": "0205_add_approved_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "6",
+      "when": 1798798882578,
+      "tag": "0206_add_mcp_document_approval",
+      "breakpoints": true
     }
   ]
 }
