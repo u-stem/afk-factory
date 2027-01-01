@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,24 +22,25 @@ import {
 import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import {
+  migratedTemplate,
+  openTestDatabase,
+} from "@/server/infrastructure/db/test-database.test-support";
 
 const T0 = new Date("2026-12-20T00:00:00.000Z");
 const T1 = new Date("2026-12-20T02:00:00.000Z");
 const CLOCK = { now: () => T0 };
 
-let dir: string;
 let db: AppDatabase;
 let unreadable: string[] = [];
 
 beforeEach(() => {
   unreadable = [];
-  dir = mkdtempSync(join(tmpdir(), "afktory-away-"));
-  db = openDatabase(join(dir, "afk.db"));
+  db = openTestDatabase();
 });
 
 afterEach(() => {
   db.$client.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 function repository(database: AppDatabase = db) {
@@ -504,10 +505,25 @@ describe("end that fails halfway", () => {
 });
 
 describe("after the database is opened again", () => {
+  let dir: string;
+  let path: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "afktory-away-"));
+    path = join(dir, "afk.db");
+    db.$client.close();
+    writeFileSync(path, migratedTemplate());
+    db = openDatabase(path, { backup: false });
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("still has the open away", () => {
     repository().start(startInput({ turnsAtStart: ["item-a"] }));
     db.$client.close();
-    db = openDatabase(join(dir, "afk.db"));
+    db = openDatabase(path, { backup: false });
 
     expect(repository().findOpen()?.turnsAtStart).toEqual(["item-a"]);
   });
@@ -515,7 +531,7 @@ describe("after the database is opened again", () => {
   test("ends the away that was started before", () => {
     repository().start(startInput());
     db.$client.close();
-    db = openDatabase(join(dir, "afk.db"));
+    db = openDatabase(path, { backup: false });
 
     expect(repository().end(endInput())?.turnedOffAutoRun).toBe(true);
   });

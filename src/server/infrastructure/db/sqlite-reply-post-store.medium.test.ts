@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,23 +26,24 @@ import {
 } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import {
+  migratedTemplate,
+  openTestDatabase,
+} from "@/server/infrastructure/db/test-database.test-support";
 
 const NOW = new Date("2026-12-02T01:00:00.000Z");
 const SINCE = new Date("2026-12-01T12:00:00.000Z").getTime();
 
-let dir: string;
 let db: AppDatabase;
 let seq: number;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afktory-reply-posts-"));
-  db = openDatabase(join(dir, "app.db"));
+  db = openTestDatabase();
   seq = 0;
 });
 
 afterEach(() => {
   db.$client.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 function nextId(prefix: string): string {
@@ -514,17 +515,26 @@ describe("beginAll with one target", () => {
 
 describe("a post whose outcome is unknown", () => {
   test("is not given a second right after a server restart", () => {
-    const { request } = seed();
-    const entry = target(request, "entry-a-of-item-1");
-    beginOne(createSqliteReplyPostStore(db), entry, "p1", NOW);
-    // GitHub を呼んだ後、結果を書く前にサーバーが止まった。同じファイルを開き直す。
-    db.$client.close();
-    db = openDatabase(join(dir, "app.db"));
-    const store = createSqliteReplyPostStore(db);
+    const dir = mkdtempSync(join(tmpdir(), "afktory-reply-posts-"));
+    const path = join(dir, "app.db");
+    try {
+      db.$client.close();
+      writeFileSync(path, migratedTemplate());
+      db = openDatabase(path, { backup: false });
+      const { request } = seed();
+      const entry = target(request, "entry-a-of-item-1");
+      beginOne(createSqliteReplyPostStore(db), entry, "p1", NOW);
+      // GitHub を呼んだ後、結果を書く前にサーバーが止まった。同じファイルを開き直す。
+      db.$client.close();
+      db = openDatabase(path, { backup: false });
+      const store = createSqliteReplyPostStore(db);
 
-    expect(
-      beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
-    ).toBe(false);
+      expect(
+        beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
+      ).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("is written as unknown once it is old enough", () => {
