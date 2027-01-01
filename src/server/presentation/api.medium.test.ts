@@ -6110,6 +6110,7 @@ describe("assembled design mockup API", () => {
     const number = insertMockupRevision(db, {
       runId: RUN,
       note: "Move the box.",
+      entry: null,
       places: [],
       requestedAt: AT,
     });
@@ -6241,6 +6242,7 @@ describe("assembled mockup redo API", () => {
             {
               number: 1,
               note: "Move the box.",
+              entry: "screen",
               places: [{ number: 2, label: "Hi", heading: null }],
               result: null,
               costUsd: 0,

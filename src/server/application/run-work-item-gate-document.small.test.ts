@@ -372,6 +372,7 @@ function setUp(document: GateDocument, options: Options = {}) {
                 runId: "run-1",
                 previousRunId: "run-0",
                 note: options.redo.note,
+                entry: null,
                 createdAt: NOW,
               },
             ]
@@ -381,6 +382,7 @@ function setUp(document: GateDocument, options: Options = {}) {
               runId: `run-note-${index}`,
               previousRunId: "run-0",
               note,
+              entry: null,
               createdAt: NOW,
             }))
           : []),
@@ -1473,6 +1475,7 @@ describe("documentsWrittenBy", () => {
     runId: "run-1",
     previousRunId: "run-0",
     note: "n",
+    entry: null,
     createdAt: NOW,
   };
   const contextOf = (

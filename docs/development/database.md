@@ -1334,13 +1334,18 @@
 | ----------------- | ------- | -------------------------------------------------------------------------- |
 | `run_id`          | text    | 主キー。やり直しの要件を書く、新しい実行。`runs.id` への外部キー           |
 | `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
-| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、見える文字を含む文           |
+| `note`            | text    | NOT NULL。添えた注文。前後の空白を除いた、見える文字を含む文               |
+| `entry`           | text    | 注文を送った入口（`screen`、`phone`、`mcp`）。NULL なら、列を足す前の行    |
 | `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
 
 - 要件のやり直しの記録を持つ
   - 人が「要件をやり直す」を押したときに、1行足す
 - 作りと足し方と並びは、`design_redos` と同じである（次の節）
   - 足すのは、タスクの保存先の `redoGate` だけである
+
+- `entry` が `mcp` の注文は、利用者が判断を任せたエージェントの文である
+  - 書き直す実行と実装の頼みで、人の注文と言い分ける
+  - 3つの表（このほかに `design_redos` と `run_mockup_revisions`）で同じである
 
 ### run_designs
 
@@ -1491,7 +1496,8 @@
 | -------------- | ------- | --------------------------------------------------------------------------------- |
 | `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                                          |
 | `number`       | integer | 直しの番号。実行ごとに1から数える                                                 |
-| `note`         | text    | NOT NULL。人が添えた注文                                                          |
+| `note`         | text    | NOT NULL。添えた注文                                                              |
+| `entry`        | text    | 注文を送った入口（`screen`、`phone`、`mcp`）。NULL なら、列を足す前の行           |
 | `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の並び                          |
 | `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか                                 |
 | `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL                             |
@@ -1613,7 +1619,8 @@
 | ----------------- | ------- | -------------------------------------------------------------------------- |
 | `run_id`          | text    | 主キー。やり直しの設計を書く、新しい実行。`runs.id` への外部キー           |
 | `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
-| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、見える文字を含む文           |
+| `note`            | text    | NOT NULL。添えた注文。前後の空白を除いた、見える文字を含む文               |
+| `entry`           | text    | 注文を送った入口（`screen`、`phone`、`mcp`）。NULL なら、列を足す前の行    |
 | `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
 
 - 設計のやり直し（[pipeline.md](../factory/pipeline.md) の「設計のやり直し」）の記録を持つ

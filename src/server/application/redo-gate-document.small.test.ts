@@ -156,6 +156,7 @@ function redosAt(options: {
     runId: `redo-${index}`,
     previousRunId: "run-0",
     note: "keep",
+    entry: null,
     createdAt: AT,
     attempt,
   }));
@@ -281,8 +282,12 @@ function setUpFor(
   const redo = (
     workItemId: string,
     runId: string,
-    input: { readonly digest: string; readonly note: string },
-  ) => use(document, workItemId, runId, input);
+    input: {
+      readonly digest: string;
+      readonly note: string;
+      readonly entry?: "screen" | "phone" | "mcp";
+    },
+  ) => use(document, workItemId, runId, { entry: "screen", ...input });
   return { redo, written, worktrees, started };
 }
 
@@ -310,6 +315,14 @@ describe.each(GATE_DOCUMENT_NAMES)(
     const WAITING = waitingOf(document);
     const setUp = (options: Parameters<typeof setUpFor>[1] = {}) =>
       setUpFor(document, options);
+
+    test("keeps the entry that the note came from", async () => {
+      const { redo, written } = setUp();
+
+      await redo("item-1", "run-1", { ...INPUT, entry: "mcp" });
+
+      expect(written[0]?.entry).toBe("mcp");
+    });
 
     test("redoes the document that the person saw", async () => {
       const { redo, written } = setUp();

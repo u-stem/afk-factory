@@ -61,6 +61,7 @@ export function redoDocument(
     const result = await useCases.redoGateDocument(document, id, gate.run.id, {
       digest: ofRedone,
       note,
+      entry: "mcp",
     });
     if (result.ok) {
       return success(gateSentBack, { ok: true, redone: document });
@@ -97,6 +98,7 @@ export function redoMockup(
     const result = await useCases.redoMockup(id, gate.run.id, {
       digest: ofRedone,
       note,
+      entry: "mcp",
       places: [],
     });
     if (result.ok) {

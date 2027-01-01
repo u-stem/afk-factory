@@ -388,6 +388,41 @@ describe("a registered phone", () => {
     expect(sources).toEqual(["phone"]);
   });
 
+  const NOTE = { digest: "d".repeat(64), note: "Smaller" };
+
+  test.each([
+    ["requirements-redo", NOTE],
+    ["design-redo", NOTE],
+    ["mockup-redo", { ...NOTE, places: [] }],
+  ])("marks what it sends back with %s", async (path, body) => {
+    const entries: string[] = [];
+    const { api } = setUp({
+      redoGateDocument: async (_document, _id, _runId, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+      redoMockup: async (_id, _runId, input) => {
+        entries.push(input.entry);
+        return { ok: true };
+      },
+    });
+
+    await api.request(`/api/work-items/${ID}/runs/${ID}/${path}`, {
+      method: "POST",
+      headers: {
+        Host: "localhost",
+        "X-Forwarded-Host": HOST,
+        "Tailscale-User-Login": LOGIN,
+        Origin: `https://${HOST}`,
+        Authorization: `Bearer ${KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+    expect(entries).toEqual(["phone"]);
+  });
+
   test("marks what it approves", async () => {
     const entries: string[] = [];
     const { api } = setUp({

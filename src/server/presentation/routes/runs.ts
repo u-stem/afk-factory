@@ -202,7 +202,8 @@ export function runRoutes(useCases: ApiUseCases) {
           "requirements",
           id,
           runId,
-          c.req.valid("json"),
+          // この API を呼ぶのは画面である。デバイスの入口は、自分の値に替える(`phone-api.ts`)。
+          { ...c.req.valid("json"), entry: "screen" },
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -246,7 +247,8 @@ export function runRoutes(useCases: ApiUseCases) {
           "design",
           id,
           runId,
-          c.req.valid("json"),
+          // この API を呼ぶのは画面である。デバイスの入口は、自分の値に替える(`phone-api.ts`)。
+          { ...c.req.valid("json"), entry: "screen" },
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -271,11 +273,10 @@ export function runRoutes(useCases: ApiUseCases) {
       jsonBody(mockupRedoBody),
       async (c) => {
         const { id, runId } = c.req.valid("param");
-        const result = await useCases.redoMockup(
-          id,
-          runId,
-          c.req.valid("json"),
-        );
+        const result = await useCases.redoMockup(id, runId, {
+          ...c.req.valid("json"),
+          entry: "screen",
+        });
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         if (result.reason === "invalid") {

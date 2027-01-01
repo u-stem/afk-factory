@@ -28,6 +28,7 @@ import {
   limitsWhileWriting,
   validateRedoNote,
 } from "@/server/domain/gate-document";
+import type { GateEntry } from "@/server/domain/gate-entry";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { stageLimitsOf } from "@/server/domain/stage-limits";
 import type { FieldError } from "@/server/domain/validation";
@@ -40,7 +41,12 @@ export type RedoGateDocument = (
   document: GateDocument,
   workItemId: string,
   runId: string,
-  input: { readonly digest: string; readonly note: string },
+  input: {
+    readonly digest: string;
+    readonly note: string;
+    /** 注文を送った入口。注文と一緒に残す。 */
+    readonly entry: GateEntry;
+  },
 ) => Promise<
   | { readonly ok: true }
   | {
@@ -209,6 +215,7 @@ export function createRedoGateDocument(deps: {
         defaultBranch: run.defaultBranch,
       },
       note: note.value,
+      entry: input.entry,
       change: {
         at: now,
         actor: "human",

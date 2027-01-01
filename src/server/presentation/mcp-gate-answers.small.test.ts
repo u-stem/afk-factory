@@ -592,7 +592,12 @@ describe("redo_document", () => {
     await call(useCases, "redo_document", redo);
 
     expect(calls).toEqual([
-      ["design", ID, "run-0", { digest: DESIGN_DIGEST, note: "Smaller" }],
+      [
+        "design",
+        ID,
+        "run-0",
+        { digest: DESIGN_DIGEST, note: "Smaller", entry: "mcp" },
+      ],
     ]);
   });
 
@@ -605,7 +610,12 @@ describe("redo_document", () => {
     });
 
     expect(calls).toEqual([
-      ["requirements", ID, "run-0", { digest: OLD_DIGEST, note: "Smaller" }],
+      [
+        "requirements",
+        ID,
+        "run-0",
+        { digest: OLD_DIGEST, note: "Smaller", entry: "mcp" },
+      ],
     ]);
   });
 
@@ -697,7 +707,11 @@ describe("redo_mockup", () => {
     await call(useCases, "redo_mockup", redo);
 
     expect(calls).toEqual([
-      [ID, "run-0", { digest: DESIGN_DIGEST, note: "Smaller", places: [] }],
+      [
+        ID,
+        "run-0",
+        { digest: DESIGN_DIGEST, note: "Smaller", entry: "mcp", places: [] },
+      ],
     ]);
   });
 

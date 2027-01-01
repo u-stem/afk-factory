@@ -359,6 +359,7 @@ const revision = (over: Partial<MockupRevision> = {}): MockupRevision => ({
   runId: "run-1",
   number: 1,
   note: "Move the box.",
+  entry: null,
   places: [],
   requestedAt: NOW,
   result: null,

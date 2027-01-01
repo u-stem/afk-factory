@@ -708,6 +708,7 @@ function addRevisedMockup(
   ] of revisions.entries()) {
     const askedAgo = 50 - index * 20;
     const asked = context.items.redoMockup({
+      entry: "screen",
       workItemId: context.itemId(key),
       runId,
       note,

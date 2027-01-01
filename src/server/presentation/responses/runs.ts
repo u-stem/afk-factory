@@ -213,8 +213,9 @@ function toMockupRevisionResponse(
 ) {
   return {
     number: revision.number,
-    // 人が書いた注文。
+    // 注文と、それを送った入口。`mcp` は、利用者が判断を任せたエージェントの注文である。
     note: revision.note,
+    entry: revision.entry,
     // 注文が指す場所。文と見出しは、エージェントが書いた見本から来る。読み戻せなければ null。
     places:
       revision.places?.map(({ number, label, heading }) => ({

@@ -23,6 +23,7 @@ const revision = (
 ): MockupRevisionView => ({
   number: 1,
   note: "Move the box.",
+  entry: null,
   places: [],
   result: null,
   costUsd: 0,

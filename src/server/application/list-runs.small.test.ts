@@ -398,6 +398,7 @@ describe("createListRuns and the requirements", () => {
     runId: "run-2",
     previousRunId: "run-1",
     note: "Include the empty state",
+    entry: null,
     createdAt: AT,
   };
 
@@ -1983,6 +1984,7 @@ describe("createListRuns and the redo of the design", () => {
     runId: "run-2",
     previousRunId: "run-1",
     note: "Keep the API",
+    entry: null,
     createdAt: AT,
   };
 
@@ -2156,6 +2158,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     runId: "run-x",
     previousRunId: "run-1",
     note: "Keep the API",
+    entry: null,
     createdAt: AT,
     attempt,
   });

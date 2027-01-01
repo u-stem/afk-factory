@@ -116,6 +116,7 @@ const PLACE: MockupPlace = {
 const REQUEST = {
   runId: "run-1",
   note: "Move the box.",
+  entry: null,
   places: [PLACE],
   requestedAt: ASKED,
 };
@@ -237,6 +238,7 @@ describe("createSqliteMockupRevisionRepository", () => {
           runId: "run-1",
           number: 2,
           note: "",
+          entry: null,
           places: "[]",
           costUsd: 0,
           activeMs: 0,
@@ -476,6 +478,7 @@ describe("redoMockup", () => {
       workItemId,
       runId,
       note: REQUEST.note,
+      entry: "screen",
       places: REQUEST.places,
       change: { at: ASKED, actor: "human", reason: "mockup_redone" },
     });
@@ -491,6 +494,7 @@ describe("redoMockup", () => {
       [
         {
           ...REQUEST,
+          entry: "screen",
           number: 1,
           result: null,
           costUsd: 0,

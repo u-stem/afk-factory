@@ -7165,6 +7165,7 @@ describe("GET /api/work-items/:id/runs", () => {
               runId: LISTED_RUN.id,
               number: 1,
               note: "Move the box.",
+              entry: null,
               places: null,
               requestedAt: LISTED_RUN.startedAt,
               result: null,
@@ -10640,7 +10641,10 @@ describe("POST /api/work-items/:id/runs/:runId/mockup-redo", () => {
 
       const answer = await send(useCases, PATH, post(JSON.stringify(input)));
 
-      expect([answer.status, calls]).toEqual([200, [[ID, RUN_ID, input]]]);
+      expect([answer.status, calls]).toEqual([
+        200,
+        [[ID, RUN_ID, { ...input, entry: "screen" }]],
+      ]);
     },
   );
 
@@ -10830,7 +10834,12 @@ describe.each(["requirements", "design"] as const)(
       await send(useCases, PATH, post(BODY));
 
       expect(calls).toEqual([
-        [document, ID, RUN_ID, { digest: DIGEST, note: "Keep the API" }],
+        [
+          document,
+          ID,
+          RUN_ID,
+          { digest: DIGEST, note: "Keep the API", entry: "screen" },
+        ],
       ]);
     });
 

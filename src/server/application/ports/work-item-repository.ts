@@ -413,7 +413,7 @@ export interface WorkItemRepository {
    * 履歴の `runId` には、新しい実行の ID を渡す。
    * 前の実行の文書がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
    *
-   * @param input `document` はやり直す文書。`previousRunId` は前の実行の ID。`run` は足す実行。`note` は人の注文。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
+   * @param input `document` はやり直す文書。`previousRunId` は前の実行の ID。`run` は足す実行。`note` は注文で、`entry` はそれを送った入口。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
    * @returns 書いたら true。タスクが一時停止でないか、前の実行が止めた状態でなければ、何も書かずに false。
    */
   redoGate(input: {
@@ -422,6 +422,7 @@ export interface WorkItemRepository {
     readonly pauseReason: PauseReason;
     readonly run: NewGateRedoRun;
     readonly note: string;
+    readonly entry: GateEntry;
     readonly change: StatusChange;
   }): boolean;
 
@@ -435,13 +436,14 @@ export interface WorkItemRepository {
    * タスクが一時停止で、実行が設計の門の理由(`design_review`)の一時停止で、「再開」を求めておらず、設計の承認がなく、終えていない直しがないときだけ書く。
    * 設計の指紋、今の見本があるか、回数の上限、残りの金額と時間は、呼ぶ側が確かめる。
    *
-   * @param input `runId` は設計を書いた実行。`note` は人の注文。`places` は注文が指す場所。`change` は履歴の1行で、実行の ID は `runId` になる。
+   * @param input `runId` は設計を書いた実行。`note` は注文で、`entry` はそれを送った入口。`places` は注文が指す場所。`change` は履歴の1行で、実行の ID は `runId` になる。
    * @returns 書いたら true。止めた状態でないか、承認か、終えていない直しがあれば、何も書かずに false。
    */
   redoMockup(input: {
     readonly workItemId: string;
     readonly runId: string;
     readonly note: string;
+    readonly entry: GateEntry;
     readonly places: readonly MockupPlace[];
     readonly change: Pick<StatusChange, "at" | "actor" | "reason">;
   }): boolean;

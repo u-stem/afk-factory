@@ -55,6 +55,7 @@ function redoOf(attempt: number, createdAt = EARLIER) {
     runId: "run-x",
     previousRunId: "run-1",
     note: "n",
+    entry: null,
     createdAt,
     attempt,
   } satisfies InFlow<GateRedo>;

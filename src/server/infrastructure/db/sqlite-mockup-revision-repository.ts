@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
 import { isMockupSkipReason } from "@/server/domain/design-mockup";
+import { storedGateEntry } from "@/server/domain/gate-entry";
 import {
   isMockupRevisionFailureReason,
   type MockupPlace,
@@ -111,6 +112,7 @@ function toRevision(db: Pick<AppDatabase, "select">, row: Row): MockupRevision {
     runId: row.runId,
     number: row.number,
     note: row.note,
+    entry: storedGateEntry(row.entry),
     places: parseStored(placesSchema, row.places) ?? null,
     result: readResult(row),
     costUsd,
@@ -132,7 +134,7 @@ function toRevision(db: Pick<AppDatabase, "select">, row: Row): MockupRevision {
  */
 export function insertMockupRevision(
   db: Pick<AppDatabase, "select" | "insert">,
-  { runId, note, places, requestedAt }: MockupRevisionRequest,
+  { runId, note, entry, places, requestedAt }: MockupRevisionRequest,
 ): number {
   refuseApprovedDesign(db, runId);
   const ofRun = eq(runMockupRevisions.runId, runId);
@@ -150,6 +152,7 @@ export function insertMockupRevision(
       runId,
       number,
       note,
+      entry,
       places: JSON.stringify(places),
       costUsd: 0,
       activeMs: 0,

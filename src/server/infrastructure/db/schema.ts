@@ -780,8 +780,11 @@ export const requirementsRedos = sqliteTable("requirements_redos", {
     .notNull()
     .unique()
     .references(() => runs.id),
-  // 人が添えた注文。前後の空白を除いた、1文字以上の文。人が書いた文で、エージェントへの頼みにも、人の指示として渡す。
+  // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
+  entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
@@ -875,8 +878,10 @@ export const runMockupRevisions = sqliteTable(
       .references(() => runs.id),
     // 実行の中の、直しの番号。1から始める。最初の見本は0と数え、行を持たない。
     number: integer("number").notNull(),
-    // 人が添えた注文。
+    // 添えた注文。
     note: text("note").notNull(),
+    // 注文を送った入口。`design_redos.entry` と同じである。
+    entry: text("entry"),
     // 注文が指す場所の JSON 文字列。番号、文、見出し、要素の名前、同じ名前の中の順、断片を持つ値の並び。読み戻すときに infrastructure で確かめる。
     places: text("places").notNull(),
     // 結果。`drawn`、`declined`、`failed`、`skipped` のどれか。終えていない行は NULL。値は domain が決め、CHECK を付けない(同上)。
@@ -956,8 +961,11 @@ export const designRedos = sqliteTable("design_redos", {
     .notNull()
     .unique()
     .references(() => runs.id),
-  // 人が添えた注文。前後の空白を除いた、1文字以上の文。人が書いた文で、エージェントへの頼みにも、人の指示として渡す。
+  // 添えた注文。前後の空白を除いた、1文字以上の文。エージェントへの頼みに、指示として渡す。
   note: text("note").notNull(),
+  // 注文を送った入口。NULL なら、列を足す前のやり直し。値は domain の `GATE_ENTRIES` で、CHECK を付けない(同上)。
+  // `mcp` の注文は、利用者が判断を任せたエージェントが書いた文である。
+  entry: text("entry"),
   // 頼んだ時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });

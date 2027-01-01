@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c874d2de-3919-474b-a7be-13f37da57d49",
+  "id": "a4b35837-90a7-4d2f-b512-f061ef8827b3",
   "prevId": "e7f608b8-eb96-4e89-a5f5-527fb2370748",
   "tables": {
     "audit_proposal_sightings": {
@@ -973,6 +973,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "entry": {
+          "name": "entry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "created_at": {
@@ -3940,6 +3947,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "entry": {
+          "name": "entry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -4951,6 +4965,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "entry": {
+          "name": "entry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "places": {

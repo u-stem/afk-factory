@@ -7931,6 +7931,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING_SETUP = {
@@ -8833,6 +8834,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Keep the API as it is.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING: Run = { ...DESIGNING, continuesRunId: "run-0" };
@@ -8940,6 +8942,7 @@ describe("createRunWorkItem", () => {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
+          entry: null,
           createdAt: new Date(NOW.getTime() - 60_000),
         };
         const middle: RunDesign = { ...PREVIOUS, runId: "run-mid" };
@@ -8972,6 +8975,7 @@ describe("createRunWorkItem", () => {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
+          entry: null,
           createdAt: new Date(NOW.getTime() - 60_000),
         };
         const world = setUp({
@@ -9134,6 +9138,7 @@ describe("createRunWorkItem", () => {
               runId: "run-redo",
               previousRunId: "run-0",
               note: "Keep the API as it is.",
+              entry: null,
               createdAt: NOW,
             },
           ],
@@ -9441,6 +9446,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDONE = {
@@ -9604,6 +9610,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Include the empty state.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {
@@ -9691,6 +9698,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-2",
         note: "Name the file docs/how-to-use.md.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {
@@ -9804,6 +9812,7 @@ describe("createRunWorkItem", () => {
         runId,
         previousRunId: "run-x",
         note: "Name the file docs/usage.md.",
+        entry: null,
         createdAt: NOW,
       });
       const IMPLEMENTING = (notes?: readonly string[]) =>
@@ -9874,6 +9883,7 @@ describe("createRunWorkItem", () => {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Keep the API as it is.",
+        entry: null,
         createdAt: NOW,
       };
       const REDOING = {

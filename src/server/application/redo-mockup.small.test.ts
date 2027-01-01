@@ -68,6 +68,7 @@ const revision = (result: MockupRevision["result"]): MockupRevision => ({
   runId: "run-1",
   number: 1,
   note: "Move the box.",
+  entry: null,
   places: [],
   requestedAt: AT,
   result,
@@ -150,7 +151,12 @@ const PLACE = {
   html: "<button>\u202eSearch</button>",
 };
 
-const INPUT = { digest: DIGEST, note: "  Move the box.\n", places: [PLACE] };
+const INPUT = {
+  digest: DIGEST,
+  note: "  Move the box.\n",
+  entry: "mcp",
+  places: [PLACE],
+} as const;
 
 const LIMITS = { budgetUsd: 10, timeLimitMinutes: 60 };
 const NEEDED_USD = MOCKUP_LIMITS.capUsd + MOCKUP_LIMITS.reserveUsd;
@@ -171,6 +177,7 @@ describe("createRedoMockup", () => {
           workItemId: "item-1",
           runId: "run-1",
           note: "Move the box.",
+          entry: "mcp",
           places: [
             {
               ...PLACE,

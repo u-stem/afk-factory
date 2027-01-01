@@ -112,6 +112,7 @@ function redo(
     pauseReason,
     run: REDO_RUN,
     note,
+    entry: "screen",
     change: CHANGE,
   });
 }
@@ -189,6 +190,7 @@ describe("redoGate", () => {
       runId: "run-2",
       previousRunId: "run-1",
       note: "keep the API",
+      entry: "screen",
       createdAt: REDONE_AT,
     });
   });
@@ -295,6 +297,7 @@ describe("redoGate", () => {
         pauseReason: "requirements_review",
         run: { ...REDO_RUN, workItemId: "item-2" },
         note: "x",
+        entry: "screen",
         change: CHANGE,
       }),
     ).toBe(false);
@@ -362,6 +365,7 @@ describe("createSqliteRequirementsRedoRepository", () => {
         runId: "run-3",
         previousRunId: "run-2",
         note: "second",
+        entry: null,
         createdAt: new Date(REDONE_AT.getTime() + 1000),
       })
       .run();
@@ -394,6 +398,7 @@ describe("createSqliteRequirementsRedoRepository", () => {
         runId: "run-3",
         previousRunId: "run-2",
         note: "second",
+        entry: null,
         createdAt: new Date(REDONE_AT.getTime() - 60_000),
       })
       .run();

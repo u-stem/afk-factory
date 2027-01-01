@@ -1443,6 +1443,7 @@ describe("number", () => {
       insertMockupRevision(db, {
         runId: `run-of-${id}`,
         note: "Move the box.",
+        entry: null,
         places: [],
         requestedAt: CREATED_AT,
       });
@@ -1774,6 +1775,7 @@ describe("number", () => {
           runId: `run-redo-of-${id}`,
           previousRunId: `run-first-of-${id}`,
           note: "Note",
+          entry: null,
           createdAt: CREATED_AT,
         })
         .run();
@@ -1806,6 +1808,7 @@ describe("number", () => {
           runId: `run-redo-of-${id}`,
           previousRunId: `run-first-of-${id}`,
           note: "Note",
+          entry: null,
           createdAt: CREATED_AT,
         })
         .run();

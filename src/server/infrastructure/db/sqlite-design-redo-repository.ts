@@ -1,8 +1,15 @@
 import { asc, count, eq } from "drizzle-orm";
 
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
+import { storedGateEntry } from "@/server/domain/gate-entry";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { designRedos, runs } from "@/server/infrastructure/db/schema";
+
+// 保存した入口の値を、確かめて読む。
+const toRedo = (row: typeof designRedos.$inferSelect) => ({
+  ...row,
+  entry: storedGateEntry(row.entry),
+});
 
 /**
  * SQLite に保存する `GateRedoRepository` を作る。
@@ -15,11 +22,12 @@ export function createSqliteDesignRedoRepository(
 ): GateRedoRepository {
   return {
     findByRun(runId) {
-      return db
+      const row = db
         .select()
         .from(designRedos)
         .where(eq(designRedos.runId, runId))
         .get();
+      return row === undefined ? undefined : toRedo(row);
     },
 
     listByWorkItem(workItemId) {
@@ -29,7 +37,9 @@ export function createSqliteDesignRedoRepository(
         .innerJoin(runs, eq(runs.id, designRedos.runId))
         .where(eq(runs.workItemId, workItemId))
         .all();
-      return new Map(rows.map(({ redo }) => [redo.runId, redo] as const));
+      return new Map(
+        rows.map(({ redo }) => [redo.runId, toRedo(redo)] as const),
+      );
     },
 
     listInFlow(ownerRunId) {
@@ -42,7 +52,7 @@ export function createSqliteDesignRedoRepository(
         .where(eq(runs.continuesRunId, ownerRunId))
         .orderBy(asc(runs.attempt), asc(designRedos.runId))
         .all()
-        .map(({ redo, attempt }) => ({ ...redo, attempt }));
+        .map(({ redo, attempt }) => ({ ...toRedo(redo), attempt }));
     },
 
     countInFlow(ownerRunId) {

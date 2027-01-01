@@ -185,6 +185,7 @@ const FULL_RUN: Run = run({
     {
       number: 1,
       note: "Move the box.",
+      entry: null,
       places: [
         { number: 4, label: "MARK-mockup-place", heading: "MARK-mockup-head" },
       ],
@@ -313,6 +314,7 @@ describe("withoutReviewText", () => {
     const revision = {
       number: 1,
       note: "Move the box.",
+      entry: null,
       places: [{ number: 4, label: "MARK-place", heading: "MARK-heading" }],
       result: { outcome: "declined", reason: "MARK-declined" },
       costUsd: 0.2,

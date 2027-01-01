@@ -780,6 +780,7 @@ describe("renderDetail", () => {
       const REVISION = {
         number: 1,
         note: "Move the box.",
+        entry: null,
         places: [{ number: 4, label: "MARK-place", heading: null }],
         result: { outcome: "declined", reason: "MARK-declined" },
         costUsd: 0.82,

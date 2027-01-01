@@ -100,13 +100,17 @@ afterEach(() => {
   db.$client.close();
 });
 
-function redo(note = "keep the API") {
+function redo(
+  note = "keep the API",
+  entry: "screen" | "phone" | "mcp" = "screen",
+) {
   return createSqliteWorkItemRepository(db).redoGate({
     document: "design",
     previousRunId: "run-1",
     pauseReason: "design_review",
     run: REDO_RUN,
     note,
+    entry,
     change: CHANGE,
   });
 }
@@ -182,6 +186,7 @@ describe("redoGate", () => {
       runId: "run-2",
       previousRunId: "run-1",
       note: "keep the API",
+      entry: "screen",
       createdAt: REDONE_AT,
     });
   });
@@ -254,6 +259,7 @@ describe("redoGate", () => {
         pauseReason: "design_review",
         run: { ...REDO_RUN, workItemId: "item-2" },
         note: "x",
+        entry: "screen",
         change: CHANGE,
       }),
     ).toBe(false);
@@ -267,6 +273,15 @@ describe("redoGate", () => {
 });
 
 describe("createSqliteDesignRedoRepository", () => {
+  test("keeps the entry that the note came from", () => {
+    redo("keep the API", "mcp");
+
+    const repository = createSqliteDesignRedoRepository(db);
+    expect([...repository.listByWorkItem("item-1").values()]).toEqual([
+      expect.objectContaining({ entry: "mcp" }),
+    ]);
+  });
+
   test("finds nothing for a run that does not redo a design", () => {
     expect(createSqliteDesignRedoRepository(db).findByRun("run-1")).toBe(
       undefined,
@@ -319,6 +334,7 @@ describe("createSqliteDesignRedoRepository", () => {
         runId: "run-3",
         previousRunId: "run-2",
         note: "second",
+        entry: null,
         createdAt: new Date(REDONE_AT.getTime() + 1000),
       })
       .run();
@@ -351,6 +367,7 @@ describe("createSqliteDesignRedoRepository", () => {
         runId: "run-3",
         previousRunId: "run-2",
         note: "second",
+        entry: null,
         createdAt: new Date(REDONE_AT.getTime() - 60_000),
       })
       .run();

@@ -566,6 +566,7 @@ function world(setup: Setup = {}) {
     const number = insertMockupRevision(db, {
       runId,
       note: "Move the box.",
+      entry: null,
       places: [],
       requestedAt: AT,
     });
@@ -889,6 +890,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Move the box.",
+      entry: "screen",
     });
     prompts.length = 0;
 
@@ -1002,6 +1004,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Move the box.",
+      entry: "screen",
     });
     files.length = 0;
 
@@ -1059,6 +1062,7 @@ describe("a large item from an Issue that the factory routes", () => {
     const redone = await redo("requirements", "item-1", "run-1", {
       digest: shown().requirementsDigest,
       note: "Include the empty state.",
+      entry: "screen",
     });
     await resume();
 
@@ -1087,6 +1091,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await redo("design", "item-1", "run-1", {
       digest: shown().digest,
       note: "Keep it small.",
+      entry: "screen",
     });
     await resume();
     const redone = state();
@@ -1177,6 +1182,7 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     const answer = await given.redoMockup("item-1", "run-1", {
       digest,
       note: "Move the box.",
+      entry: "screen",
       places: [PLACE],
     });
     return { ...given, before, answer };
@@ -1253,7 +1259,12 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     const given = await asked();
     await given.resume();
     const old = given.before.digest;
-    const input = { digest: old, note: "Again.", places: [] };
+    const input = {
+      digest: old,
+      note: "Again.",
+      entry: "screen",
+      places: [],
+    } as const;
     const conflict = { ok: false, reason: "conflict" } as const;
 
     expect([
@@ -1450,6 +1461,7 @@ describe("a revision of the mockup that a person asks for at the gate of the des
       redoMockup("item-1", "run-1", {
         digest: shown().digest,
         note: "Make it wide.",
+        entry: "screen",
         places: [{ ...PLACE, label: "Save" }],
       });
     const second = await again();
