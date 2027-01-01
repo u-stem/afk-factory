@@ -11,10 +11,13 @@ import {
   stopRegistration,
 } from "@/client/features/phones/api/phones-api";
 import { QrCode } from "@/client/features/phones/components/qr-code";
+import type { RunPhoneAction } from "@/client/features/phones/hooks/use-phones";
 import { closesInText } from "@/client/features/phones/lib/phone-text";
 
 type Registration = NonNullable<PhonesView["registration"]>;
-type Run = (send: () => Promise<boolean>) => Promise<void>;
+
+// 受け付けそのものを始めるか終える操作の対象。
+const REGISTRATION = "registration";
 
 /** デバイスが読む QR。 */
 function Invitation({
@@ -49,7 +52,7 @@ function Requests({
   run,
 }: {
   requests: Registration["requests"];
-  run: Run;
+  run: RunPhoneAction;
 }) {
   return (
     <ul className="space-y-6">
@@ -69,7 +72,7 @@ function Requests({
               type="button"
               size="sm"
               aria-label={`${number} を許可`}
-              onClick={() => void run(() => allowPhone(id))}
+              onClick={() => void run(id, () => allowPhone(id))}
             >
               許可
             </Button>
@@ -78,7 +81,7 @@ function Requests({
               size="sm"
               variant="outline"
               aria-label={`${number} を拒否`}
-              onClick={() => void run(() => refusePhone(id))}
+              onClick={() => void run(id, () => refusePhone(id))}
             >
               拒否
             </Button>
@@ -108,7 +111,7 @@ export function RegistrationPanel({
   url: string;
   registration: Registration | null;
   hasPhones: boolean;
-  run: Run;
+  run: RunPhoneAction;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const waiting = registration?.requests ?? [];
@@ -136,7 +139,7 @@ export function RegistrationPanel({
             type="button"
             size="sm"
             variant={hasPhones ? "outline" : "default"}
-            onClick={() => void run(startRegistration)}
+            onClick={() => void run(REGISTRATION, startRegistration)}
           >
             登録を始める
           </Button>
@@ -152,7 +155,7 @@ export function RegistrationPanel({
               size="sm"
               variant="ghost"
               className="mt-3 -ml-2.5 text-muted-foreground"
-              onClick={() => void run(stopRegistration)}
+              onClick={() => void run(REGISTRATION, stopRegistration)}
             >
               受け付けを終了
             </Button>

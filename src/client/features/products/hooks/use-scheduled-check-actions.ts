@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   notifyDone,
@@ -13,7 +13,6 @@ import {
   saveScheduledCheck,
 } from "@/client/features/products/api/products-api";
 import {
-  canRetryScheduledCheckSave,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
 } from "@/client/features/products/lib/scheduled-check-form";
@@ -89,12 +88,9 @@ export function useScheduledCheckActions(input: {
     });
     await reload();
     if (result.ok) return;
-    const message = saveScheduledCheckFailureMessage(result);
-    if (canRetryScheduledCheckSave(result.reason)) {
-      notifyRetryableError(message, () => void latestStart.current(action));
-    } else {
-      notifyError(message);
-    }
+    // やり直しは、トーストには置かない。設定を丸ごと送るので、その間に変わった設定や、見ていないコマンドの承認を送ってしまうため。
+    // 同じ操作のボタンが画面に残り、そこから押せば、今見えている設定で送る。
+    notifyError(saveScheduledCheckFailureMessage(result));
   };
 
   const run = async () => {
@@ -104,7 +100,7 @@ export function useScheduledCheckActions(input: {
     if (result.ok) return;
     const message = runScheduledCheckFailureMessage(result.reason);
     if (result.reason === "network" || result.reason === "server") {
-      notifyRetryableError(message, () => void latestStart.current("run"));
+      notifyRetryableError(message, () => void start("run"));
     } else {
       notifyError(message);
     }
@@ -157,12 +153,6 @@ export function useScheduledCheckActions(input: {
       });
     }
   };
-
-  // 「もう一度」は、最後に読んだ点検で送る。失敗した回の値で送ると、その後に変えた設定を、古い値に戻してしまうため。
-  const latestStart = useRef(start);
-  useLayoutEffect(() => {
-    latestStart.current = start;
-  });
 
   return { running, pending, start };
 }

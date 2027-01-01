@@ -157,7 +157,9 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
         <RemovePhoneDialog
           name={removing.name}
           dialog={dialog}
-          onConfirm={() => void run(() => removePhone(removing.id))}
+          onConfirm={() =>
+            void run(removing.id, () => removePhone(removing.id))
+          }
         />
       )}
     </>

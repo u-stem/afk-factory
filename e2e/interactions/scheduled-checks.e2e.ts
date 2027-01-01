@@ -343,7 +343,7 @@ test("a disabled check keeps its settings and can be enabled again", async ({
   });
 });
 
-test("trying a failed save again keeps the schedule that was changed meanwhile", async ({
+test("a failed save is tried again from the page, with the schedule that was changed meanwhile", async ({
   factory,
   page,
 }) => {
@@ -369,8 +369,14 @@ test("trying a failed save again keeps the schedule that was changed meanwhile",
   );
 
   await action(page, "無効にする").press("Enter");
-  await expect(fact(page, "頻度")).toHaveText("毎日 7:30");
-  await page.getByRole("button", { name: "もう一度試す" }).click();
+  await expect(fact(page, "頻度")).toHaveText("毎日 7:30", {
+    timeout: CONFIG_READ_MS,
+  });
+  // トーストからやり直すと、画面を移った後に、古い設定を送ってしまう。
+  await expect(page.getByRole("button", { name: "もう一度試す" })).toHaveCount(
+    0,
+  );
+  await action(page, "無効にする").press("Enter");
 
   await expect(page.getByText("無効", { exact: true })).toBeVisible();
   await expect(fact(page, "頻度")).toHaveText("毎日 7:30");
