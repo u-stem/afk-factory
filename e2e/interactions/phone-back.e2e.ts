@@ -144,7 +144,7 @@ test("a period chosen in a select stays, and leaves nothing to go back over", as
   page,
 }) => {
   await openScreen(page, "/menu", "メニュー");
-  await page.getByRole("main").getByRole("link", { name: "統計" }).click();
+  await bar(page).getByRole("link", { name: "統計" }).click();
   await expect(heading(page, "統計")).toBeVisible();
   const period = page.getByRole("combobox", { name: "期間" });
   await period.click();

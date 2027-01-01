@@ -1,7 +1,7 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { BackTarget } from "@/client/lib/back-target";
 
-type ListPath = "/proposals" | "/scheduled-checks";
+type ListPath = "/scheduled-checks";
 
 /** ルーターのうち、戻るのに使う部分。 */
 type Router = {

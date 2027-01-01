@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { BackTarget } from "@/client/lib/back-target";
 import { returnToList } from "@/client/lib/return-to-list";
 
-const DETAIL = "/proposals/7";
-const LIST = "/proposals";
+const DETAIL = "/scheduled-checks/7";
+const LIST = "/scheduled-checks";
 
 // したことを順に残すルーター。履歴を戻ると、着いた画面の読み込みが終わったことを知らせる。
 function fakeRouter(pathname: string, fails = false) {
@@ -35,7 +35,7 @@ function fakeRouter(pathname: string, fails = false) {
 }
 
 const FROM_LIST: BackTarget = {
-  title: "提案",
+  title: "点検",
   href: LIST,
   historySteps: 2,
 };
@@ -46,14 +46,14 @@ describe("returnToList", () => {
     [
       "the detail was opened directly",
       DETAIL,
-      { title: "提案", href: LIST, historySteps: undefined },
-      ["navigate /proposals true"],
+      { title: "点検", href: LIST, historySteps: undefined },
+      ["navigate /scheduled-checks true"],
     ],
     [
       "another screen came before",
       DETAIL,
       { title: "統計", href: "/stats", historySteps: 1 },
-      ["navigate /proposals true"],
+      ["navigate /scheduled-checks true"],
     ],
     ["the user has left the detail", "/items/a", FROM_LIST, ["invalidate"]],
   ])("does what fits when %s", async (_case, pathname, back, calls) => {
@@ -75,7 +75,7 @@ describe("returnToList", () => {
   test.each([DETAIL, "/items/a"])(
     "does not fail at %s when nothing can be read",
     async (pathname) => {
-      const back = { title: "提案", href: LIST, historySteps: undefined };
+      const back = { title: "点検", href: LIST, historySteps: undefined };
 
       expect(
         await returnToList(

@@ -48,7 +48,7 @@ test("a row opens its page, and going back returns to the row in the section tha
   await expect(
     page
       .getByRole("navigation")
-      .getByRole("link", { name: "提案", exact: true }),
+      .getByRole("link", { name: "統計", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "提案に戻る" }).press("Enter");
 

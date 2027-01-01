@@ -1,5 +1,5 @@
 /**
- * デバイスで、下の帯の「タスク」と「提案」が、前に読めた内容ですぐ開くことを確かめる。
+ * デバイスで、下の帯の「タスク」と「統計」が、前に読めた内容ですぐ開くことを確かめる。
  *
  * サーバーの答えを止めたまま移るので、答えを待つ作りに戻ると、画面が替わらずに落ちる。
  * 決まりの SSOT は docs/ui/principles.md の「前に読めた内容で開く画面」にある。
@@ -32,32 +32,45 @@ async function holdAnswers(phone: Page): Promise<() => void> {
   return gate.resolve;
 }
 
-// 「提案」を、開く前に読み始めて、案の答えが届くまで待つ。
-// 不具合の答えは、まだ届いていないことがある。そのときも、届いた答えで開く。
-const proposalsRead = (phone: Page) =>
-  phone.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith("/api/audit-proposals"),
+// 「統計」を、開く前に読み始めて、数字の答えが2つとも届くまで待つ。
+const statsRead = (phone: Page) =>
+  Promise.all(
+    ["/api/metrics", "/api/metrics/series"].map((path) =>
+      phone.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith(path),
+      ),
+    ),
   );
 
-test("the two lists open at once on a phone, before the server answers", async ({
+// 「タスク」を開き直し、まだ開いていない「統計」の数字が届くまで待つ。
+// 登録の直後の画面も、「統計」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
+// 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
+async function openWithStatsRead(phone: Page): Promise<void> {
+  const url = phone.url();
+  await phone.goto("about:blank");
+  const read = statsRead(phone);
+  await phone.goto(url);
+  for (const response of await read) await response.finished();
+  await expect(titleOf(phone, "タスク")).toBeVisible();
+}
+
+// 統計の、数字と一緒に出るリンク。見出しは、数字を待つ間も出るので、読めているかの目印にならない。
+const numbersOf = (phone: Page) =>
+  phone.getByRole("link", { name: "品質を詳しく見る" });
+
+test("the two screens of the bar open at once on a phone, before the server answers", async ({
   factory,
   page,
   browser,
 }) => {
   const { phone, close } = await openRegisteredPhone(factory, page, browser);
   try {
-    // 登録の直後の画面も、「提案」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
-    // 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
-    const url = phone.url();
-    await phone.goto("about:blank");
-    const read = proposalsRead(phone);
-    await phone.goto(url);
-    await (await read).finished();
-    await expect(titleOf(phone, "タスク")).toBeVisible();
+    await openWithStatsRead(phone);
     const release = await holdAnswers(phone);
     try {
-      await tabOf(phone, "提案").click();
-      await expect(titleOf(phone, "提案")).toBeVisible();
+      await tabOf(phone, "統計").click();
+      await expect(titleOf(phone, "統計")).toBeVisible();
+      await expect(numbersOf(phone)).toBeVisible();
       await tabOf(phone, "タスク").click();
       await expect(titleOf(phone, "タスク")).toBeVisible();
       await expect(
@@ -65,6 +78,32 @@ test("the two lists open at once on a phone, before the server answers", async (
       ).toHaveCount(0);
     } finally {
       // 止めた答えを返してから閉じる。返さないと、閉じるのを待ち続ける。
+      release();
+      await phone.unrouteAll({ behavior: "wait" });
+    }
+  } finally {
+    await close();
+  }
+});
+
+// 触れた時点で読み始めると、その答えが届くまで、移れなくなる。前もって読んだだけで、まだ開いていない画面を、数字を使い回す1分が過ぎた後に押すと起きる。
+test("a finger that touches the statistics does not make them wait for the server", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, close } = await openRegisteredPhone(factory, page, browser);
+  try {
+    // 画面は、読み込んだときの時計を持ち続けるので、開き直す前に差し替える。
+    await phone.clock.install();
+    await openWithStatsRead(phone);
+    await phone.clock.setSystemTime(Date.now() + 2 * 60 * 1000);
+    const release = await holdAnswers(phone);
+    try {
+      await tabOf(phone, "統計").dispatchEvent("touchstart");
+      await tabOf(phone, "統計").click();
+      await expect(numbersOf(phone)).toBeVisible();
+    } finally {
       release();
       await phone.unrouteAll({ behavior: "wait" });
     }
@@ -98,8 +137,8 @@ test("what changed meanwhile comes in without lighting up", async ({
         }
       }).observe(document.body, { childList: true, subtree: true });
     });
-    await tabOf(phone, "提案").click();
-    await expect(titleOf(phone, "提案")).toBeVisible();
+    await tabOf(phone, "統計").click();
+    await expect(titleOf(phone, "統計")).toBeVisible();
     const added = await apiOf(factory.url)["work-items"].$post({
       json: {
         title: "デバイスの外で足したタスク",

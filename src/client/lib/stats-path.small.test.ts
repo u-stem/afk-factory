@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  belongsToStats,
   isStatsPath,
+  STATS_QUALITY_SCREEN,
   STATS_TAB_PATHS,
   staysOnStats,
 } from "@/client/lib/stats-path";
@@ -15,6 +17,31 @@ describe("STATS_TAB_PATHS", () => {
       failures: "/stats/failures",
     });
   });
+});
+
+describe("STATS_QUALITY_SCREEN", () => {
+  test("names the statistics and leads to the tab with the proposals", () => {
+    expect(STATS_QUALITY_SCREEN).toEqual({
+      title: "統計",
+      href: "/stats/quality",
+    });
+  });
+});
+
+describe("belongsToStats", () => {
+  test.each(["/stats", "/stats/quality", "/proposals", "/proposals/3"])(
+    "counts %s as a screen of the stats",
+    (pathname) => {
+      expect(belongsToStats(pathname)).toBe(true);
+    },
+  );
+
+  test.each(["/", "/menu", "/scheduled-checks", "/statsx", ""])(
+    "leaves %p out of the stats",
+    (pathname) => {
+      expect(belongsToStats(pathname)).toBe(false);
+    },
+  );
 });
 
 describe("isStatsPath", () => {

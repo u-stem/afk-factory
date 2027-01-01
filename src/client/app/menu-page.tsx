@@ -53,23 +53,13 @@ function SearchButton() {
 function ScreenRow({
   screen,
 }: {
-  screen: "stats" | "scheduledChecks" | "docs" | "settings";
+  screen: "scheduledChecks" | "docs" | "settings";
 }) {
-  const {
-    to,
-    icon: Icon,
-    label,
-    readsAhead = false,
-  }: NavScreen = NAV_SCREENS[screen];
+  const { to, icon: Icon, label }: NavScreen = NAV_SCREENS[screen];
   return (
     <li>
       {/* 先の画面から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
-      <Link
-        to={to}
-        preload={readsAhead ? "intent" : false}
-        data-arrival-focus={to}
-        className={MENU_ROW}
-      >
+      <Link to={to} data-arrival-focus={to} className={MENU_ROW}>
         <MenuRowBody mark={<Icon aria-hidden="true" />} end={MENU_ROW_GOES}>
           {label}
         </MenuRowBody>
@@ -208,7 +198,6 @@ export function MenuPage({
           {autoRun !== undefined && <AutoRunRow autoRun={autoRun} />}
         </MenuGroup>
         <MenuGroup>
-          <ScreenRow screen="stats" />
           <ScreenRow screen="scheduledChecks" />
         </MenuGroup>
         <ProductsGroup

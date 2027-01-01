@@ -11,6 +11,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { BrandLabel } from "@/client/components/brand-label";
 import { LogoMark } from "@/client/components/logo-mark";
 import { NAV_SCREENS, type NavScreen } from "@/client/components/nav-screens";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { ProductMark } from "@/client/components/product-mark";
 import { Shortcut } from "@/client/components/shortcut";
 import {
@@ -38,6 +39,7 @@ import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { isReadingDocs } from "@/client/lib/docs-path";
+import { intentPreload } from "@/client/lib/intent-preload";
 import { isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
@@ -48,7 +50,7 @@ import {
 } from "@/client/lib/motion";
 import { drawnLocation } from "@/client/lib/navigation-state";
 import { decideBrandFocus } from "@/client/lib/sidebar-focus";
-import { staysOnStats } from "@/client/lib/stats-path";
+import { belongsToStats, staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
 import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
@@ -244,7 +246,7 @@ function SelectionBackdrop({ active }: { active: boolean }) {
 
 /**
  * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
- * `readsAhead` の行き先は、指すか、フォーカスが着いたときに、読み始める。開いている画面へのリンクでは、読まない。
+ * `readsAhead` の行き先は、指すか、フォーカスが着いたときに、読み始める(`intentPreload`)。
  */
 function SidebarNavLink({
   to,
@@ -262,6 +264,7 @@ function SidebarNavLink({
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const onPhone = useOnPhone();
 
   return (
     <SidebarMenu>
@@ -274,7 +277,7 @@ function SidebarNavLink({
           >
             <MotionLink
               to={to}
-              preload={readsAhead && !isActive ? "intent" : false}
+              preload={intentPreload({ readsAhead, isActive, onPhone })}
               aria-current={isActive ? "page" : undefined}
               onClick={onClick}
               {...tapMotion(reduceMotion)}
@@ -309,10 +312,10 @@ function WorkItemsLink() {
 }
 
 function StatsLink() {
-  // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
-  const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/stats" }, { fuzzy: true }) !== false,
-  );
+  // 統計のどのタブでも、そこから開く提案の一覧と詳細でも、選ばれた状態にする。
+  const isActive = useRouterState({
+    select: (state) => belongsToStats(drawnLocation(state).pathname),
+  });
   // 統計のどのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
   const stayOnStats = useStayOn(staysOnStats);
 
@@ -323,15 +326,6 @@ function StatsLink() {
       onClick={stayOnStats}
     />
   );
-}
-
-function ProposalsLink() {
-  // 提案の詳細でも、選ばれた状態にする。
-  const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
-  );
-
-  return <SidebarNavLink {...NAV_SCREENS.proposals} isActive={isActive} />;
 }
 
 function ScheduledChecksLink() {
@@ -671,16 +665,13 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「タスク」「統計」「提案」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「タスク」「統計」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />
             </Reveal>
             <Reveal>
               <StatsLink />
-            </Reveal>
-            <Reveal>
-              <ProposalsLink />
             </Reveal>
             <Reveal>
               <ScheduledChecksLink />

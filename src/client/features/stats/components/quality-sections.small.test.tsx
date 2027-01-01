@@ -19,6 +19,7 @@ function render(
       metrics={source}
       audits={{ total: auditTotal, clean: 0, found: auditTotal, unreadable: 0 }}
       auditsEnabled={auditsEnabled}
+      proposalsLink={<a href="/proposals">監査の提案を見る</a>}
     />,
   );
 }
@@ -33,6 +34,10 @@ describe("QualitySections", () => {
       "指摘のその後",
       "見逃し",
     ]);
+  });
+
+  test("leads from what was missed to the proposals of the audits", () => {
+    expect(render()).toMatch(/見逃し<\/h2><a href="\/proposals">/);
   });
 
   test("splits the changes by their size at first", () => {

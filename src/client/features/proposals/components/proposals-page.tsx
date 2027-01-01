@@ -6,6 +6,8 @@ import { ProposalSection } from "@/client/features/proposals/components/proposal
 import { useToggledSections } from "@/client/features/proposals/hooks/use-toggled-sections";
 import { PROPOSALS_SCREEN } from "@/client/features/proposals/lib/proposal-path";
 import { proposalListModel } from "@/client/features/proposals/lib/proposal-sections";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
+import { STATS_QUALITY_SCREEN } from "@/client/lib/stats-path";
 import type { AuditProposal } from "@/shared/api-types";
 
 // 行き先がないので、候補がタスクにならないことの知らせ。
@@ -45,7 +47,11 @@ export function ProposalsPage({
   const { emptyText, sections } = proposalListModel({ proposals, enabled });
   const { isOpen, toggle } = useToggledSections();
   return (
-    <Page title={PROPOSALS_SCREEN.title}>
+    <Page
+      back={STATS_QUALITY_SCREEN}
+      title={PROPOSALS_SCREEN.title}
+      pinsHeader={usePhoneWidth()}
+    >
       {emptyText !== undefined && (
         <p className="pt-16 pb-4 text-center text-sm text-pretty text-muted-foreground">
           <Phrases text={emptyText} />
