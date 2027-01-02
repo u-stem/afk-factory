@@ -441,8 +441,17 @@ describe("validateFactorySettingsChanges", () => {
     ["base model", { agentModel: "sonnet" }],
     ["base model cleared", { agentModel: null }],
     [
-      "codex model of the review",
-      { agentModel: "opus", reviewModel: "gpt-6-luna" },
+      "codex models beside a base of claude",
+      {
+        agentModel: "opus",
+        planModel: "gpt-6.2-sol",
+        reviewModel: "gpt-6-luna",
+        readinessModel: "gpt-6-luna",
+      },
+    ],
+    [
+      "codex models of the base and the text",
+      { agentModel: "gpt-6.2-sol", textModel: "gpt-6-luna" },
     ],
     ["base effort", { agentEffort: "xhigh" }],
     ["lowest effort", { agentEffort: "low" }],
@@ -462,10 +471,9 @@ describe("validateFactorySettingsChanges", () => {
     ["agentModel", "an unknown name", { agentModel: "gpt" }],
     ["agentModel", "a full name", { agentModel: "claude-sonnet-5-5" }],
     ["agentModel", "a number", { agentModel: 1 }],
-    ["agentModel", "a codex model", { agentModel: "gpt-6-luna" }],
     [
       "textModel",
-      "a codex model",
+      "a codex model beside a base of claude",
       { agentModel: "opus", textModel: "gpt-6-luna" },
     ],
     ["planModel", "an empty string", { agentModel: "opus", planModel: "" }],
@@ -494,6 +502,23 @@ describe("validateFactorySettingsChanges", () => {
     expect(
       validateFactorySettingsChanges(
         { agentModel: null },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          textModel: "haiku",
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "agentModel", code: "invalid_value" }],
+    });
+  });
+
+  // PR の本文と回答は、実装のセッションを続ける。別の CLI では続けられない。
+  test("rejects a base of codex while the text keeps a model of claude", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: "gpt-6.2-sol" },
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",

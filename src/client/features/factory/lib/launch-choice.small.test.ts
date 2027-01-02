@@ -3,10 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   adoptsLoaded,
   applyChanges,
-  BASE_NOTE,
+  baseNoteOf,
   choiceChanges,
-  CODEX_LOGIN_NOTE,
-  CODEX_NOTE,
   EFFORT_CHOICES,
   EFFORT_ROWS,
   effortOptions,
@@ -106,71 +104,107 @@ describe("MODEL_ROWS", () => {
 });
 
 describe("modelOptions", () => {
+  const TEXT = MODEL_ROWS[3];
+  const valuesOf = (
+    row: Parameters<typeof modelOptions>[0],
+    base: LaunchChoices["agentModel"],
+  ) =>
+    modelOptions(row, base)
+      .slice(1)
+      .map(({ value }) => value);
+
   test("starts the base with 指定しない", () => {
-    expect(modelOptions(BASE)[0]).toEqual({
+    expect(modelOptions(BASE, null)[0]).toEqual({
       value: UNSET_VALUE,
       label: "指定しない",
     });
   });
 
   test("starts an override with 基本と同じ", () => {
-    expect(modelOptions(REVIEW)[0]).toEqual({
+    expect(modelOptions(REVIEW, "opus")[0]).toEqual({
       value: UNSET_VALUE,
       label: "基本と同じ",
     });
   });
 
-  test.each(MODEL_ROWS.filter((row) => row.key !== "reviewModel"))(
-    "offers only the models of claude for $label",
+  test.each(MODEL_ROWS.filter((row) => row.key !== "textModel"))(
+    "offers every model that the server accepts for $label",
     (row) => {
-      expect(
-        modelOptions(row)
-          .slice(1)
-          .map((option) => option.value),
-      ).toEqual([...AGENT_MODEL_ALIASES]);
+      expect(valuesOf(row, "opus")).toEqual([
+        ...AGENT_MODEL_ALIASES,
+        ...CODEX_MODELS,
+      ]);
     },
   );
 
-  test("adds the models of codex for the review", () => {
-    expect(modelOptions(REVIEW).slice(1 + AGENT_MODEL_ALIASES.length)).toEqual([
-      { value: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
-      { value: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
-      { value: "gpt-6-luna", label: "GPT-6 Luna" },
-    ]);
-  });
+  // 実装のセッションを続ける起動で、セッションは、始めた CLI でしか続けられない。
+  test.each([
+    ["claude", "opus", AGENT_MODEL_ALIASES],
+    ["codex", "gpt-6.2-sol", CODEX_MODELS],
+  ] as const)(
+    "offers only the models of %s for the text when it runs the base",
+    (_cli, base, models) => {
+      expect(valuesOf(TEXT, base)).toEqual([...models]);
+    },
+  );
 
-  test("offers every model that the server accepts for the review", () => {
+  test("names the models of codex with their version", () => {
     expect(
-      modelOptions(REVIEW)
-        .slice(1)
-        .map(({ value }) => value),
-    ).toEqual([...AGENT_MODEL_ALIASES, ...CODEX_MODELS]);
+      modelOptions(REVIEW, "opus")
+        .slice(1 + AGENT_MODEL_ALIASES.length)
+        .map(({ label }) => label),
+    ).toEqual(["GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6 Luna"]);
   });
 });
 
 describe("modelNoteOf", () => {
   const CHOICES = { ...NOTHING, agentModel: "opus" } as const;
+  const RUNS = "Codex で動かします。";
+  const READS = "PR のレビューは、コードを動かさずに読むだけになります。";
+  const LOGIN =
+    "Codex のログインを確認できるまで、新しい作業は始まりません。状態は、このページの「アカウント」に出ます。";
 
   test.each([
-    [false, CODEX_NOTE],
-    [true, `${CODEX_NOTE}${CODEX_LOGIN_NOTE}`],
-  ])(
-    "explains the review with a codex model (logged out: %p)",
-    (codexLoggedOut, note) => {
-      expect(
-        modelNoteOf(
-          { ...CHOICES, reviewModel: "gpt-6-luna" },
-          "reviewModel",
-          codexLoggedOut,
-        ),
-      ).toBe(note);
-    },
-  );
+    ["the review", "reviewModel", `${RUNS}${READS}`],
+    ["the plan", "planModel", RUNS],
+    ["the judgement", "readinessModel", RUNS],
+  ] as const)("explains codex for %s", (_work, key, note) => {
+    expect(modelNoteOf({ ...CHOICES, [key]: "gpt-6-luna" }, key, false)).toBe(
+      note,
+    );
+  });
 
   test("adds nothing to a model of claude", () => {
     expect(
       modelNoteOf({ ...CHOICES, reviewModel: "haiku" }, "reviewModel", false),
     ).toBeUndefined();
+  });
+
+  test("tells that the review only reads when it follows a base of codex", () => {
+    expect(
+      modelNoteOf(
+        { ...NOTHING, agentModel: "gpt-6.2-sol" },
+        "reviewModel",
+        false,
+      ),
+    ).toBe(READS);
+  });
+
+  test.each([
+    ["the first row with codex", "planModel", `${RUNS}${LOGIN}`],
+    ["no later row", "reviewModel", `${RUNS}${READS}`],
+  ] as const)("asks for the login at %s", (_row, key, note) => {
+    expect(
+      modelNoteOf(
+        {
+          ...CHOICES,
+          planModel: "gpt-6.2-sol",
+          reviewModel: "gpt-6-luna",
+        },
+        key,
+        true,
+      ),
+    ).toBe(note);
   });
 });
 
@@ -255,64 +289,89 @@ describe("shownRows", () => {
   });
 });
 
-describe("BASE_NOTE", () => {
-  test("says what the base covers", () => {
-    expect(BASE_NOTE).toBe(
-      "基本は、実装、直し、調査と、ここで選んでいない作業に使います。",
-    );
+describe("baseNoteOf", () => {
+  const BASE_USE =
+    "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
+
+  test("says nothing when no base model is chosen", () => {
+    expect(baseNoteOf(NOTHING, false)).toBeUndefined();
+  });
+
+  test.each([
+    ["opus", BASE_USE],
+    [
+      "gpt-6.2-sol",
+      `${BASE_USE}Codex で動かします。Docker を使う作業と、skill などの拡張があるリポジトリの作業は、まだできません。`,
+    ],
+  ] as const)("tells what the base is for (%s)", (agentModel, note) => {
+    expect(baseNoteOf({ ...NOTHING, agentModel }, false)).toBe(note);
   });
 });
 
 describe("choiceChanges", () => {
+  const CHOSEN = { ...NOTHING, agentModel: "opus" } as const;
+
   test("takes a codex model for the review", () => {
-    expect(choiceChanges("reviewModel", "gpt-6-luna")).toEqual({
+    expect(choiceChanges(CHOSEN, "reviewModel", "gpt-6-luna")).toEqual({
       reviewModel: "gpt-6-luna",
     });
   });
 
-  test("takes no codex model for another work", () => {
-    expect(choiceChanges("textModel", "gpt-6-luna")).toBeUndefined();
+  test("takes no model of codex for the text beside a base of claude", () => {
+    expect(choiceChanges(CHOSEN, "textModel", "gpt-6-luna")).toBeUndefined();
   });
 
+  test.each([
+    ["gives up", "gpt-6.2-sol", { agentModel: "gpt-6.2-sol", textModel: null }],
+    ["keeps", "haiku", { agentModel: "haiku" }],
+  ] as const)(
+    "%s the model of the text when the base moves to %s",
+    (_case, base, changes) => {
+      expect(
+        choiceChanges({ ...CHOSEN, textModel: "sonnet" }, "agentModel", base),
+      ).toEqual(changes);
+    },
+  );
+
   test("changes only the chosen setting", () => {
-    expect(choiceChanges("agentModel", "opus")).toEqual({
+    expect(choiceChanges(CHOSEN, "agentModel", "opus")).toEqual({
       agentModel: "opus",
     });
   });
 
   test("sends null for the unset word", () => {
-    expect(choiceChanges("agentEffort", "unset")).toEqual({
+    expect(choiceChanges(CHOSEN, "agentEffort", "unset")).toEqual({
       agentEffort: null,
     });
   });
 
   test("changes the effort alone", () => {
-    expect(choiceChanges("agentEffort", "max")).toEqual({
+    expect(choiceChanges(CHOSEN, "agentEffort", "max")).toEqual({
       agentEffort: "max",
     });
   });
 
   // 基本のモデルと違い、基本の effort を空にしても、レビューの値は残せる。
   test("keeps the effort of the review when the base is unset", () => {
-    expect(choiceChanges("agentEffort", "unset")).not.toHaveProperty(
+    expect(choiceChanges(CHOSEN, "agentEffort", "unset")).not.toHaveProperty(
       "reviewEffort",
     );
   });
 
   test("changes the effort of the review alone", () => {
-    expect(choiceChanges("reviewEffort", "xhigh")).toEqual({
+    expect(choiceChanges(CHOSEN, "reviewEffort", "xhigh")).toEqual({
       reviewEffort: "xhigh",
     });
   });
 
   test("changes an override alone", () => {
-    expect(choiceChanges("textModel", "haiku")).toEqual({
+    expect(choiceChanges(CHOSEN, "textModel", "haiku")).toEqual({
       textModel: "haiku",
     });
   });
 
   test("sends null for every override together with the unset base model", () => {
-    expect(choiceChanges("agentModel", "unset")).toEqual({
+    expect(choiceChanges(CHOSEN, "agentModel", "unset")).toEqual({
       agentModel: null,
       planModel: null,
       reviewModel: null,
@@ -322,23 +381,23 @@ describe("choiceChanges", () => {
   });
 
   test("leaves the effort out when the base model is unset", () => {
-    expect(choiceChanges("agentModel", "unset")).not.toHaveProperty(
+    expect(choiceChanges(CHOSEN, "agentModel", "unset")).not.toHaveProperty(
       "agentEffort",
     );
   });
 
   test("changes the base alone when it is moved to another model", () => {
-    expect(choiceChanges("agentModel", "haiku")).toEqual({
+    expect(choiceChanges(CHOSEN, "agentModel", "haiku")).toEqual({
       agentModel: "haiku",
     });
   });
 
   test("is undefined for a word that is not a model", () => {
-    expect(choiceChanges("agentModel", "high")).toBeUndefined();
+    expect(choiceChanges(CHOSEN, "agentModel", "high")).toBeUndefined();
   });
 
   test("is undefined for a word that is not an effort", () => {
-    expect(choiceChanges("agentEffort", "opus")).toBeUndefined();
+    expect(choiceChanges(CHOSEN, "agentEffort", "opus")).toBeUndefined();
   });
 });
 

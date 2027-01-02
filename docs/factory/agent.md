@@ -32,14 +32,13 @@
 ## Codex の起動
 
 - Codex のモデルを渡した起動は、`claude` の代わりに `codex exec` を動かす
-  - 選べるのは、設定の「レビューのモデル」だけである
+  - どの起動の目的（`LaunchPurpose`）にも選べる
   - 起動の引数と設定の SSOT は、次の2つである
     - `src/server/infrastructure/agent/codex-runner.ts`
     - `src/server/infrastructure/agent/codex-config.ts`
 - 動かせるのは、この Mac で動く起動だけである
   - 書き込む起動は、コマンドを囲う実行でだけ動かす
     - 囲わない実行と、VM の実行では、起動を断る
-    - 選べるモデルがレビューのものだけなので、今は、書き込む起動を Codex に渡さない
   - 主のセッションを Codex で動かす実行は、次のどれかを使うなら、始めずに失敗にする
     - VM
     - 囲いを求めない設定

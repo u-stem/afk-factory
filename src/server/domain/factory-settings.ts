@@ -15,7 +15,7 @@ import {
   checkIssueLabelPrefix,
   DEFAULT_ISSUE_LABEL_PREFIX,
 } from "@/server/domain/issue-label";
-import type { LaunchModel } from "@/server/domain/launch-model";
+import { type LaunchModel, sameCli } from "@/server/domain/launch-model";
 import {
   DEFAULT_LIMIT_SETTINGS,
   type LimitSettings,
@@ -222,7 +222,7 @@ export type FactorySettings = LimitSettings & {
   readonly planModel: LaunchModel | null;
   /** レビューの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly reviewModel: LaunchModel | null;
-  /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。`agentModel` と同じ CLI のものに限る(`sameCli`)。 */
   readonly textModel: LaunchModel | null;
   /** 進め方の判断の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly readinessModel: LaunchModel | null;
@@ -557,11 +557,44 @@ function checkModelFields(
   for (const field of MODEL_FIELDS) {
     const sent = input[field];
     if (sent === undefined) continue;
-    if (sent === null || isAgentModelAlias(sent)) changes[field] = sent;
-    // ほかの目的は、codex で動かす用意ができてから、選べるようにする。
-    else if (field === "reviewModel" && isCodexModel(sent)) {
+    if (sent === null || isAgentModelAlias(sent) || isCodexModel(sent)) {
       changes[field] = sent;
     } else errors.push({ field, code: "invalid_value" });
+  }
+}
+
+// PR の本文と回答のモデルで、基本のモデルが始めたセッションを続けられるか。
+function textContinuesBase({
+  agentModel,
+  textModel,
+}: Pick<FactorySettings, "agentModel" | "textModel">): boolean {
+  return (
+    agentModel === null || textModel === null || sameCli(agentModel, textModel)
+  );
+}
+
+// 変えた後の設定(`next`)で、基本のモデルと上書きの組が、決まりに合うかを確かめる。
+function checkModelsTogether(
+  next: FactorySettings,
+  value: MutableChanges,
+  errors: FactorySettingsFieldError[],
+): void {
+  for (const { base, overrides } of OVERRIDES) {
+    if (next[base] !== null) continue;
+    const kept = overrides.filter((field) => next[field] !== null);
+    // 変えた後の状態で、誤りの項目をすべて挙げる。1つ直したら、次の誤りを告げられる、という順にしない。
+    // 今回の変更で足した上書きは、その項目の誤りにする。
+    const added = kept.filter((field) => value[field] !== undefined);
+    for (const field of added) errors.push({ field, code: "invalid_value" });
+    // 保存してある上書きが残るなら、基本のモデルの項目も誤りにする。今回の変更が上書きを足していても、同じである。
+    if (kept.length > added.length) {
+      errors.push({ field: base, code: "invalid_value" });
+    }
+  }
+  if (!textContinuesBase(next)) {
+    // 今回の変更で選んだ方を、誤りにする。
+    const field = value.textModel === undefined ? "agentModel" : "textModel";
+    errors.push({ field, code: "invalid_value" });
   }
 }
 
@@ -574,6 +607,7 @@ function checkModelFields(
  * 上書きが残っているのに基本のモデルを空にする変更は、基本のモデルの項目の誤りにする。
  * 上書きを足す変更で、基本のモデルが空なら、上書きの項目の誤りにする。
  * 両方が当てはまるときは、誤りの項目をすべて返す。
+ * PR の本文と回答のモデルは、基本のモデルと同じ CLI のものに限る。実装のセッションを続ける起動で、セッションは、始めた CLI でしか続けられないためである。
  *
  * @param input 確かめる変更。値の型は問わない。
  * @param current 今の設定。項目をまたぐ決まりを確かめるために使う。
@@ -644,18 +678,7 @@ export function validateFactorySettingsChanges(
   }
 
   const next = { ...current, ...value };
-  for (const { base, overrides } of OVERRIDES) {
-    if (next[base] !== null) continue;
-    const kept = overrides.filter((field) => next[field] !== null);
-    // 変えた後の状態で、誤りの項目をすべて挙げる。1つ直したら、次の誤りを告げられる、という順にしない。
-    // 今回の変更で足した上書きは、その項目の誤りにする。
-    const added = kept.filter((field) => value[field] !== undefined);
-    for (const field of added) errors.push({ field, code: "invalid_value" });
-    // 保存してある上書きが残るなら、基本のモデルの項目も誤りにする。今回の変更が上書きを足していても、同じである。
-    if (kept.length > added.length) {
-      errors.push({ field: base, code: "invalid_value" });
-    }
-  }
+  checkModelsTogether(next, value, errors);
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
 }

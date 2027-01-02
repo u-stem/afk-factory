@@ -69,25 +69,36 @@ type Choice<Value extends string> = {
   readonly label: string;
 };
 
-/** どの行でも選べるモデルの選択肢。サーバーの一覧(`AGENT_MODEL_ALIASES`)と同じ並びである。層の向きで import できないので、テストが突き合わせる。 */
+/** claude のモデルの選択肢。サーバーの一覧(`AGENT_MODEL_ALIASES`)と同じ並びである。層の向きで import できないので、テストが突き合わせる。 */
 export const MODEL_CHOICES: readonly Choice<LaunchModel>[] = MODEL_ORDER.map(
   (value) => ({ value, label: MODEL_LABELS[value] }),
 );
 
-// レビューの行だけに足す、codex のモデルの選択肢。設定の検証が、ほかの行では断るため。
+// codex のモデルの選択肢。claude のモデルの後ろに並べる。
 const CODEX_MODEL_CHOICES: readonly Choice<LaunchModel>[] =
   CODEX_MODEL_ORDER.map((value) => ({ value, label: MODEL_LABELS[value] }));
 
-/** レビューに codex のモデルを選んでいる間、その行に添える説明。 */
-export const CODEX_NOTE =
-  "Codex で動かします。PR のレビューは、コードを動かさずに読むだけになります。";
+function isCodexModel(model: LaunchModel | null): boolean {
+  return CODEX_MODEL_CHOICES.some(({ value }) => value === model);
+}
 
-/** codex にログインしていない間、`CODEX_NOTE` の後ろに続ける案内。ログインの行は、同じページの終わりにあり、選択欄からは見えないため。 */
-export const CODEX_LOGIN_NOTE =
+// codex のモデルを選んでいる行に添える説明。
+const CODEX_NOTE = "Codex で動かします。";
+
+// 基本に codex のモデルを選んでいる間、`CODEX_NOTE` の後ろに続ける説明。何を断るかの SSOT は、サーバーの `codexGapsOf` である。
+const CODEX_BASE_NOTE =
+  "Docker を使う作業と、skill などの拡張があるリポジトリの作業は、まだできません。";
+
+// レビューを codex で動かす間、レビューの行に添える説明。基本と同じにしていて、基本が codex のモデルのときも添える。
+const CODEX_REVIEW_NOTE =
+  "PR のレビューは、コードを動かさずに読むだけになります。";
+
+// codex にログインしていない間、codex のモデルを選んでいる最初の行に添える案内。ログインの行は、同じページの終わりにあり、選択欄からは見えないため。
+const CODEX_LOGIN_NOTE =
   "Codex のログインを確認できるまで、新しい作業は始まりません。状態は、このページの「アカウント」に出ます。";
 
 /**
- * 選択欄の下に添える説明を決める。
+ * 選択欄の下に添える、codex の説明を決める。
  *
  * @param choices 今の7つの設定。
  * @param key 選択欄が保存する設定。
@@ -99,10 +110,18 @@ export function modelNoteOf(
   key: ModelKey,
   codexLoggedOut: boolean,
 ): string | undefined {
-  if (!CODEX_MODEL_CHOICES.some(({ value }) => value === choices[key])) {
-    return undefined;
-  }
-  return codexLoggedOut ? `${CODEX_NOTE}${CODEX_LOGIN_NOTE}` : CODEX_NOTE;
+  const chosen = isCodexModel(choices[key]);
+  const reviews =
+    key === "reviewModel" &&
+    isCodexModel(choices.reviewModel ?? choices.agentModel);
+  const first = MODEL_KEYS.find((other) => isCodexModel(choices[other]));
+  const notes = [
+    chosen ? CODEX_NOTE : "",
+    chosen && key === "agentModel" ? CODEX_BASE_NOTE : "",
+    reviews ? CODEX_REVIEW_NOTE : "",
+    codexLoggedOut && key === first ? CODEX_LOGIN_NOTE : "",
+  ].join("");
+  return notes === "" ? undefined : notes;
 }
 
 /** effort の選択肢。弱い方から並べる。サーバーの一覧(`AGENT_EFFORTS`)と同じ並びである。 */
@@ -195,19 +214,23 @@ export function selectName(line: {
 /**
  * モデルの選択欄の選択肢を、先頭の「選んでいない」と一緒に作る。
  *
- * @param row 選択欄の行き先。上書きの先頭は「基本と同じ」、基本の先頭は「指定しない」。レビューだけが、codex のモデルも持つ。
+ * @param row 選択欄の行き先。上書きの先頭は「基本と同じ」、基本の先頭は「指定しない」。
+ * @param base 今の基本のモデル。PR の本文と回答には、同じ CLI で動くモデルだけを並べる。実装のセッションを続けるためである。
  * @returns 選択肢。値は、`UNSET_VALUE` か、モデルである。
  */
 export function modelOptions(
   row: Pick<ModelRow, "key" | "override">,
+  base: LaunchModel | null,
 ): readonly Choice<string>[] {
-  return [unsetChoice(row.override), ...modelChoicesOf(row.key)];
+  return [unsetChoice(row.override), ...modelChoicesOf(row.key, base)];
 }
 
-function modelChoicesOf(key: ModelKey): readonly Choice<LaunchModel>[] {
-  return key === "reviewModel"
-    ? [...MODEL_CHOICES, ...CODEX_MODEL_CHOICES]
-    : MODEL_CHOICES;
+function modelChoicesOf(
+  key: ModelKey,
+  base: LaunchModel | null,
+): readonly Choice<LaunchModel>[] {
+  if (key !== "textModel") return [...MODEL_CHOICES, ...CODEX_MODEL_CHOICES];
+  return isCodexModel(base) ? CODEX_MODEL_CHOICES : MODEL_CHOICES;
 }
 
 /**
@@ -258,20 +281,38 @@ export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
  *
  * 上書きの名前は、作業の名前そのものなので、説明しない。基本は、上書きの名前にない作業にも使うので、1文で伝える。
  */
-export const BASE_NOTE =
+const BASE_NOTE =
   "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
+
+/**
+ * 基本のモデルの選択欄の下に添える説明を決める。
+ *
+ * @param choices 今の7つの設定。
+ * @param codexLoggedOut codex のログインが要るのに、していないか。
+ * @returns 説明。基本を選んでいなければ undefined。
+ */
+export function baseNoteOf(
+  choices: LaunchChoices,
+  codexLoggedOut: boolean,
+): string | undefined {
+  if (choices.agentModel === null) return undefined;
+  return `${BASE_NOTE}${modelNoteOf(choices, "agentModel", codexLoggedOut) ?? ""}`;
+}
 
 /**
  * 選んだ値を、設定への変更にする。
  *
  * 基本のモデルを「指定しない」に戻すときは、上書きも、同じ変更で空にする。上書きだけが残る設定を、サーバーが断るため。
  * 画面が今どう見せているかによらず、4つとも空にする。
+ * 基本のモデルを、別の CLI のものに替えるときは、PR の本文と回答のモデルも空にする。残すと、サーバーが断るためである。
  *
+ * @param choices 今の7つの設定。
  * @param key 選択欄が保存する設定。
  * @param raw 選択欄が返した文字。
  * @returns 変える設定だけ。モデルや effort の選択肢にない文字なら undefined。
  */
 export function choiceChanges(
+  choices: LaunchChoices,
   key: LaunchChoiceKey,
   raw: string,
 ): Partial<LaunchChoices> | undefined {
@@ -279,11 +320,17 @@ export function choiceChanges(
     const effort = parseEffort(raw);
     return effort === undefined ? undefined : { [key]: effort };
   }
-  const model = parseModel(key, raw);
+  const model = parseModel(key, choices.agentModel, raw);
   if (model === undefined) return undefined;
   const changes: Partial<LaunchChoices> = { [key]: model };
-  if (key === MODEL_KEYS[0] && model === null) {
+  if (key !== MODEL_KEYS[0]) return changes;
+  if (model === null) {
     for (const override of MODEL_KEYS.slice(1)) changes[override] = null;
+  } else if (
+    choices.textModel !== null &&
+    isCodexModel(model) !== isCodexModel(choices.textModel)
+  ) {
+    changes.textModel = null;
   }
   return changes;
 }
@@ -341,10 +388,12 @@ export function applyChanges(
 
 function parseModel(
   key: ModelKey,
+  base: LaunchModel | null,
   raw: string,
 ): LaunchModel | null | undefined {
   if (raw === UNSET_VALUE) return null;
-  return modelChoicesOf(key).find((choice) => choice.value === raw)?.value;
+  return modelChoicesOf(key, base).find((choice) => choice.value === raw)
+    ?.value;
 }
 
 function parseEffort(raw: string): LaunchEffort | null | undefined {

@@ -114,7 +114,7 @@ afktory open --no-browser
 - Claude は、設定の「作業」の「ログイン」に出るコマンドを、端末で実行します
   - ふだんの Claude Code とは別の、ファクトリー専用のログインです
 - Codex は、同じまとまりの「Codex のログイン」に出るコマンドを、端末で実行します
-  - 使うのは、レビューに GPT のモデルを選んでいるときだけです
+  - 使うのは、GPT のモデルを選んでいるときだけです
   - `codex` が見つからなければ、Codex CLI を入れるか、サーバーの PATH を直します
   - ログインを確認できなければ、`afktory service logs` で原因を見ます
 - GitHub は、端末で `gh auth login` を実行します

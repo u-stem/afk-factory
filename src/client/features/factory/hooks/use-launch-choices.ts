@@ -29,7 +29,7 @@ export type LaunchChoicesState = {
  * 成功したら、ルートの loader の読み直しを待つ。失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
  * 続けて選んで保存が重なったときは、最後に選んだ分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。
  * 保存が飛んでいる間は、loader の新しい値を取り込まない。取り込むと、選んだ値が、保存の前の値へ一度戻って見える(`adoptsLoaded`)。
- * 7つを1つの状態として持つ。基本を「指定しない」に戻すと、上書きも同じ変更で空になり(`choiceChanges`)、見た目も一度に替わる。
+ * 7つを1つの状態として持つ。基本を「指定しない」に戻すか、別の CLI のモデルに替えると、合わない上書きも同じ変更で空になり(`choiceChanges`)、見た目も一度に替わる。
  *
  * @param current ルートの loader が読んだ、今の7つの設定。
  * @returns 見た目の7つの設定と、選ぶ関数。
@@ -52,7 +52,7 @@ export function useLaunchChoices(current: LaunchChoices): LaunchChoicesState {
   }, [current]);
 
   const choose = async (key: keyof LaunchChoices, raw: string) => {
-    const changes = choiceChanges(key, raw);
+    const changes = choiceChanges(choices, key, raw);
     if (changes === undefined) return;
     lastRequest.current += 1;
     const request = lastRequest.current;

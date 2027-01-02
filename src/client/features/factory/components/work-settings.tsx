@@ -240,7 +240,7 @@ function WorkSettingGroups({
 }
 
 /**
- * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。レビューに codex のモデルを選んでいる間は、codex のログインも置く。
+ * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。codex のモデルを選んでいる間は、codex のログインも置く。
  *
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。選択欄とスイッチは、選ぶか押したらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`、`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
