@@ -8,6 +8,7 @@ import filter from "@guide/filter.md" with { type: "text" };
 import firstWorkItem from "@guide/first-work-item.md" with { type: "text" };
 import issues from "@guide/issues.md" with { type: "text" };
 import mcp from "@guide/mcp.md" with { type: "text" };
+import models from "@guide/models.md" with { type: "text" };
 import notifications from "@guide/notifications.md" with { type: "text" };
 import overview from "@guide/overview.md" with { type: "text" };
 import pullRequests from "@guide/pull-requests.md" with { type: "text" };
@@ -64,6 +65,7 @@ const SOURCES: readonly {
       ["work-items", workItems],
       ["filter", filter],
       ["auto-run", autoRun],
+      ["models", models],
       ["pull-requests", pullRequests],
       ["issues", issues],
       ["scheduled-checks", scheduledChecks],

@@ -165,9 +165,6 @@ function LaunchChoices({ factory }: { factory: Factory }) {
   return (
     <LaunchChoiceGroup
       choices={choices}
-      codexLoggedOut={
-        factory.codexLogin !== null && factory.codexLogin.state !== "logged_in"
-      }
       onChoose={(key, raw) => void choose(key, raw)}
     />
   );

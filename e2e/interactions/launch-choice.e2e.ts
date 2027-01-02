@@ -74,25 +74,36 @@ test("a base model of codex gives up the claude model of the text", async ({
 });
 
 // 偽の codex は、いつも、ログインしていないと答える。
-test("a codex model of the review tells how to log in to codex", async ({
+test("a codex model of the review shows how to log in to codex", async ({
   factory,
   page,
 }) => {
   await openScreen(page, `${factory.url}/settings/work`, "設定");
-  const note = page.getByText("PR のレビューは、コードを動かさずに");
   const login = page.getByRole("heading", { name: "Codex のログイン" });
   await choose(page, BASE_MODEL, "Opus");
-  await expect(note).toHaveCount(0);
+  await expect(login).toHaveCount(0);
 
   await choose(page, REVIEW_MODEL, "GPT-6 Luna");
 
-  await expect(note).toBeVisible();
-  await expect(note).toContainText("Codex のログインを確認できるまで");
   await expect(login).toBeVisible();
   await expect(page.getByText(/^CODEX_HOME=.* codex login$/)).toBeVisible();
 
   await choose(page, REVIEW_MODEL, "Sonnet");
 
-  await expect(note).toHaveCount(0);
   await expect(login).toHaveCount(0);
+});
+
+test("the link under the base model opens the guide on the models of codex", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
+
+  await page
+    .getByRole("link", { name: "GPT のモデルの準備と制限を見る" })
+    .click();
+
+  await expect(
+    page.getByRole("heading", { name: "GPT のモデルを使う" }),
+  ).toBeInViewport();
 });
