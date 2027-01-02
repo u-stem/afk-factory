@@ -58,6 +58,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCloseIssues } from "@/server/application/close-issues";
+import { createCodexUsageStatus } from "@/server/application/codex-usage-status";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
@@ -304,6 +305,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
+import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createRunnerByModel } from "@/server/infrastructure/agent/runner-by-model";
 import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
@@ -1226,16 +1228,21 @@ const sleepGuard = createCaffeinateSleepGuard({
   env: process.env,
   registry,
 });
+const codexUsage = createRateLimitRecord(systemClock);
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
 // ログインの答えは、着手の確かめと画面の状態の読み出しで分け合う(実行が終わるたびに捨てる。`runSettled` を参照)。
 const factoryStatus = createCachedLoginStatus(
-  createClaudeLogin({
-    command: "claude",
-    loginDir: dirs.login,
-    env: process.env,
-    clock: systemClock,
-    registry,
-  }),
+  createCodexUsageStatus(
+    createClaudeLogin({
+      command: "claude",
+      loginDir: dirs.login,
+      env: process.env,
+      clock: systemClock,
+      registry,
+    }),
+    codexUsage,
+    settingsRepository,
+  ),
   systemClock,
 );
 const git = countReturnedFailures(
@@ -1563,6 +1570,7 @@ const agentRunner = createRunnerByModel({
     port: () => server.port ?? PRODUCTION_PORT,
     registry,
     clock: systemClock,
+    usage: codexUsage,
     log: logLine,
   }),
 });

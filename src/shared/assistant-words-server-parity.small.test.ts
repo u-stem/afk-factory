@@ -113,6 +113,9 @@ describe("the words that tell the assistant the state", () => {
     "seven_day",
     "seven_day_opus",
     "seven_day_",
+    "codex_five_hour",
+    "codex_seven_day",
+    "codex_15_minutes",
     "other",
   ])("name the usage windows as the screen does (%s)", (key) => {
     expect(usageWindowWords(key)).toBe(usageWindowLabel(key));

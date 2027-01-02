@@ -9,12 +9,28 @@ const requestSchema = z.object({
 /** 道具の呼び出しを、codex がモデルに渡す JavaScript の文で表したもの。 */
 export type Call = string;
 
+const RESET_SECONDS = 60 * 60;
+
+// 契約の利用の枠を知らせるヘッダー。名前は、codex 0.180.0 が読むもの。`primary` は5時間の枠の使用率(%)。
+function windowHeaders(primary: number): Record<string, string> {
+  const resetAt = String(Math.floor(Date.now() / 1000) + RESET_SECONDS);
+  return {
+    "x-codex-primary-used-percent": String(primary),
+    "x-codex-primary-window-minutes": "300",
+    "x-codex-primary-reset-at": resetAt,
+    "x-codex-secondary-used-percent": "7",
+    "x-codex-secondary-window-minutes": "10080",
+    "x-codex-secondary-reset-at": resetAt,
+  };
+}
+
 /**
  * モデルの API のまねをするサーバーを、この Mac だけに向けて起こす。
  *
  * 頼まれた呼び出しを1つずつ `exec` の道具で呼ばせ、終わったら、文で答えて終わらせる。
  *
  * @returns `ask` は、呼ばせるものと、最後の文を決める。`answers` は、codex が送ってきた結果を順に返す。`sent` は、最初に送ってきた本文の全文を返す。
+ *   `useUp` は、それから後の頼みを、利用の枠を使い切ったと断らせる。
  */
 export function startFakeApi() {
   let calls: readonly Call[] = [];
@@ -23,6 +39,7 @@ export function startFakeApi() {
   let before: number | undefined;
   let sent = "";
   let count = 0;
+  let usedUp = false;
 
   const server = Bun.serve({
     port: 0,
@@ -30,6 +47,19 @@ export function startFakeApi() {
     async fetch(request) {
       if (!new URL(request.url).pathname.endsWith("/responses")) {
         return new Response("", { status: 404 });
+      }
+      if (usedUp) {
+        return Response.json(
+          {
+            error: {
+              type: "usage_limit_reached",
+              message: "The usage limit has been reached",
+              plan_type: "plus",
+              resets_in_seconds: RESET_SECONDS,
+            },
+          },
+          { status: 429, headers: windowHeaders(100) },
+        );
       }
       const text = await request.text();
       if (sent === "") sent = text;
@@ -82,7 +112,12 @@ export function startFakeApi() {
               `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
           )
           .join(""),
-        { headers: { "content-type": "text/event-stream" } },
+        {
+          headers: {
+            "content-type": "text/event-stream",
+            ...windowHeaders(42),
+          },
+        },
       );
     },
   });
@@ -97,6 +132,9 @@ export function startFakeApi() {
       before = undefined;
       sent = "";
       count = 0;
+    },
+    useUp() {
+      usedUp = true;
     },
     answers: () => answers,
     sent: () => sent,

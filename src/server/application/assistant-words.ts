@@ -246,12 +246,20 @@ export function attentionWords(entry: Attention): string {
 // 週の枠の名前の頭。モデルごとの枠は、この後ろに名前が続く。
 const WEEKLY_PREFIX = "seven_day";
 
+// codex の枠の名前の頭。後ろは、claude の枠と同じ名前である。
+const CODEX_PREFIX = "codex_";
+
 /**
  * 利用の枠の名前を、画面と同じ呼び名にする。
  *
- * @param key claude が付けた枠の名前。知らない名前は、そのまま返す。
+ * @param key 枠の名前。知らない名前は、そのまま返す。
  */
 export function usageWindowWords(key: string): string {
+  if (key.startsWith(CODEX_PREFIX)) {
+    const name = key.slice(CODEX_PREFIX.length);
+    const words = usageWindowWords(name);
+    return `Codex の${words === name ? "別の枠" : words}`;
+  }
   if (key === "five_hour") return "5時間の枠";
   if (key === WEEKLY_PREFIX) return "週の枠";
   const model = key.startsWith(`${WEEKLY_PREFIX}_`)

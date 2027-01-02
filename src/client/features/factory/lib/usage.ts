@@ -1,6 +1,10 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { formatReleaseTime } from "@/shared/date-format";
-import { usageWindowLabel } from "@/shared/usage-window-label";
+import {
+  isCodexWindow,
+  isFiveHourWindow,
+  usageWindowLabel,
+} from "@/shared/usage-window-label";
 
 // 使用率(0 から 1)を、切り捨てた百分率にする。
 // 四捨五入すると、しきい値に届く前に、しきい値と同じ値を出してしまうため。
@@ -10,8 +14,9 @@ function toPercent(utilization: number): number {
 }
 
 /**
- * 利用の枠のどれかが、新しく着手しない使用率に届いているかを決める。
+ * claude の利用の枠のどれかが、新しく着手しない使用率に届いているかを決める。
  *
+ * アシスタントが、作業と分け合う枠の残りを知らせるために使う。アシスタントは claude で動くので、codex の枠は見ない。
  * サーバーの `blockingUsageWindow` と同じ決め方である(食い違いは `usage-server-parity.small.test.ts` が見つける)。
  * サーバーが答える `usageBlockingWindow` は、自動進行がそのために待っている間だけ持つので、ここで決める。
  *
@@ -25,11 +30,11 @@ export function isOverUsageThreshold(
   if (factory === null) return false;
   const { usage, settings } = factory;
   return (usage?.windows ?? []).some((window) => {
+    if (isCodexWindow(window.key)) return false;
     if (new Date(window.resetsAt).getTime() <= now.getTime()) return false;
-    const percent =
-      window.key === "five_hour"
-        ? settings.usageThresholdPercent
-        : settings.weeklyUsageThresholdPercent;
+    const percent = isFiveHourWindow(window.key)
+      ? settings.usageThresholdPercent
+      : settings.weeklyUsageThresholdPercent;
     // 割合どうしで比べる。百分率に直すと、丸めで食い違うため。
     return window.utilization >= percent / 100;
   });
@@ -56,7 +61,7 @@ export function usageLines(
   limit: "five_hour" | "weekly",
 ): readonly string[] {
   const lines = (usage?.windows ?? []).flatMap((window) => {
-    if ((window.key === "five_hour") !== (limit === "five_hour")) return [];
+    if (isFiveHourWindow(window.key) !== (limit === "five_hour")) return [];
     const resetsAt = new Date(window.resetsAt);
     if (resetsAt.getTime() <= now.getTime()) return [];
     return [
