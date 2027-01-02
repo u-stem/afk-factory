@@ -1,23 +1,21 @@
+import { Link } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useId } from "react";
 
-import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { SettingGroup } from "@/client/components/setting-group";
-import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
-import { WrappedText } from "@/client/components/wrapped-text";
+import { SettingRow } from "@/client/components/setting-row";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
-  baseNoteOf,
   EFFORT_ROWS,
   effortOptions,
   type LaunchChoices,
-  modelNoteOf,
   modelOptions,
   selectName,
   selectValue,
   shownRows,
 } from "@/client/features/factory/lib/launch-choice";
+import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 
 type Props = {
   choices: LaunchChoices;
@@ -29,7 +27,7 @@ function ChoiceRow({
   row,
   options,
   description,
-  below,
+  note,
   choices,
   onChoose,
 }: Props & {
@@ -40,7 +38,7 @@ function ChoiceRow({
   };
   options: readonly { readonly value: string; readonly label: string }[];
   description?: string;
-  below?: ReactNode;
+  note?: ReactNode;
 }) {
   const titleId = useId();
   const selectId = useId();
@@ -49,6 +47,7 @@ function ChoiceRow({
       labelId={titleId}
       title={selectName(row)}
       description={description}
+      note={note}
       control={{ id: selectId, disabled: false }}
     >
       <LaunchSelect
@@ -57,19 +56,21 @@ function ChoiceRow({
         options={options}
         onChoose={(raw) => onChoose(row.key, raw)}
       />
-      {below !== undefined && <div className={SETTING_ROW_BELOW}>{below}</div>}
     </SettingRow>
   );
 }
 
-/** 選択欄の下に、高さごと出入りする添え書き。 */
-function BelowNote({ text }: { text: string | undefined }) {
+/** GPT のモデルを使う準備と、できないことの説明(ドキュメントの「モデル」)へのリンク。 */
+function GptGuideLink() {
   return (
-    <BelowFieldReveal show={text !== undefined}>
-      <p className="pt-2 text-note text-pretty text-muted-foreground">
-        {text !== undefined && <WrappedText text={text} />}
-      </p>
-    </BelowFieldReveal>
+    <Link
+      to="/docs/$page"
+      params={{ page: "models" }}
+      hash="gpt-のモデルを使う"
+      className={TEXT_LINK_CLASS_NAME}
+    >
+      GPT のモデルの準備と制限を見る
+    </Link>
   );
 }
 
@@ -78,14 +79,9 @@ function BelowNote({ text }: { text: string | undefined }) {
  *
  * 作業ごと(要件と設計、レビュー、PR の本文と回答、進め方の判断)のモデルの行は、基本を選んでいる間だけ、基本の下に足す。押せない見た目では並べない。
  * 基本は、多くの人が選ぶ1つの選択で、作業ごとの選び方は、その次の段である。
- * `codexLoggedOut` は、codex のログインが要るのに、していないか。選択欄の下の案内に使う。
  * 足すときは、高さごと現れ(`HeightReveal`)、下の行を飛ばさない。ページを開いたときは動かさない(`initial={false}`)。
  */
-export function LaunchChoiceGroup({
-  choices,
-  codexLoggedOut,
-  onChoose,
-}: Props & { codexLoggedOut: boolean }) {
+export function LaunchChoiceGroup({ choices, onChoose }: Props) {
   const [base, ...overrides] = shownRows(choices);
   const [baseEffort, reviewEffort] = EFFORT_ROWS;
 
@@ -95,8 +91,8 @@ export function LaunchChoiceGroup({
         <ChoiceRow
           row={base}
           options={modelOptions(base, choices.agentModel)}
-          description="指定しないときは、アカウントの既定のモデルを使います。選ぶと、作業ごとにも変えられます。"
-          below={<BelowNote text={baseNoteOf(choices, codexLoggedOut)} />}
+          description="指定しないとアカウントの既定です。選ぶと作業ごとにも変えられます。"
+          note={<GptGuideLink />}
           choices={choices}
           onChoose={onChoose}
         />
@@ -111,11 +107,6 @@ export function LaunchChoiceGroup({
                   key={row.key}
                   row={row}
                   options={modelOptions(row, choices.agentModel)}
-                  below={
-                    <BelowNote
-                      text={modelNoteOf(choices, row.key, codexLoggedOut)}
-                    />
-                  }
                   choices={choices}
                   onChoose={onChoose}
                 />

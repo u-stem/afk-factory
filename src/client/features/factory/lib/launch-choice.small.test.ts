@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   adoptsLoaded,
   applyChanges,
-  baseNoteOf,
   choiceChanges,
   EFFORT_CHOICES,
   EFFORT_ROWS,
@@ -12,7 +11,6 @@ import {
   launchChoicesOf,
   MODEL_CHOICES,
   MODEL_ROWS,
-  modelNoteOf,
   modelOptions,
   selectName,
   selectValue,
@@ -157,57 +155,6 @@ describe("modelOptions", () => {
   });
 });
 
-describe("modelNoteOf", () => {
-  const CHOICES = { ...NOTHING, agentModel: "opus" } as const;
-  const RUNS = "Codex で動かします。";
-  const READS = "PR のレビューは、コードを動かさずに読むだけになります。";
-  const LOGIN =
-    "Codex のログインを確認できるまで、新しい作業は始まりません。状態は、このページの「アカウント」に出ます。";
-
-  test.each([
-    ["the review", "reviewModel", `${RUNS}${READS}`],
-    ["the plan", "planModel", RUNS],
-    ["the judgement", "readinessModel", RUNS],
-  ] as const)("explains codex for %s", (_work, key, note) => {
-    expect(modelNoteOf({ ...CHOICES, [key]: "gpt-6-luna" }, key, false)).toBe(
-      note,
-    );
-  });
-
-  test("adds nothing to a model of claude", () => {
-    expect(
-      modelNoteOf({ ...CHOICES, reviewModel: "haiku" }, "reviewModel", false),
-    ).toBeUndefined();
-  });
-
-  test("tells that the review only reads when it follows a base of codex", () => {
-    expect(
-      modelNoteOf(
-        { ...NOTHING, agentModel: "gpt-6.2-sol" },
-        "reviewModel",
-        false,
-      ),
-    ).toBe(READS);
-  });
-
-  test.each([
-    ["the first row with codex", "planModel", `${RUNS}${LOGIN}`],
-    ["no later row", "reviewModel", `${RUNS}${READS}`],
-  ] as const)("asks for the login at %s", (_row, key, note) => {
-    expect(
-      modelNoteOf(
-        {
-          ...CHOICES,
-          planModel: "gpt-6.2-sol",
-          reviewModel: "gpt-6-luna",
-        },
-        key,
-        true,
-      ),
-    ).toBe(note);
-  });
-});
-
 describe("effortOptions", () => {
   test.each([
     [false, "指定しない"],
@@ -286,25 +233,6 @@ describe("shownRows", () => {
 
   test("does not look at the effort", () => {
     expect(shownRows({ ...NOTHING, agentEffort: "high" })).toHaveLength(1);
-  });
-});
-
-describe("baseNoteOf", () => {
-  const BASE_USE =
-    "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
-
-  test("says nothing when no base model is chosen", () => {
-    expect(baseNoteOf(NOTHING, false)).toBeUndefined();
-  });
-
-  test.each([
-    ["opus", BASE_USE],
-    [
-      "gpt-6.2-sol",
-      `${BASE_USE}Codex で動かします。初期設定と、Docker を使う作業は、まだできません。コマンドの囲いを求めない設定か、skill などの拡張があるリポジトリの作業も、同じです。`,
-    ],
-  ] as const)("tells what the base is for (%s)", (agentModel, note) => {
-    expect(baseNoteOf({ ...NOTHING, agentModel }, false)).toBe(note);
   });
 });
 

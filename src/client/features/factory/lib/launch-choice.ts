@@ -82,48 +82,6 @@ function isCodexModel(model: LaunchModel | null): boolean {
   return CODEX_MODEL_CHOICES.some(({ value }) => value === model);
 }
 
-// codex のモデルを選んでいる行に添える説明。
-const CODEX_NOTE = "Codex で動かします。";
-
-// 基本に codex のモデルを選んでいる間、`CODEX_NOTE` の後ろに続ける説明。何を断るかの SSOT は、サーバーの `codexGapsOf` である。
-const CODEX_BASE_NOTE =
-  "初期設定と、Docker を使う作業は、まだできません。コマンドの囲いを求めない設定か、skill などの拡張があるリポジトリの作業も、同じです。";
-
-// レビューを codex で動かす間、レビューの行に添える説明。基本と同じにしていて、基本が codex のモデルのときも添える。
-const CODEX_REVIEW_NOTE =
-  "PR のレビューは、コードを動かさずに読むだけになります。";
-
-// codex にログインしていない間、codex のモデルを選んでいる最初の行に添える案内。ログインの行は、同じページの終わりにあり、選択欄からは見えないため。
-const CODEX_LOGIN_NOTE =
-  "Codex のログインを確認できるまで、新しい作業は始まりません。状態は、このページの「アカウント」に出ます。";
-
-/**
- * 選択欄の下に添える、codex の説明を決める。
- *
- * @param choices 今の7つの設定。
- * @param key 選択欄が保存する設定。
- * @param codexLoggedOut codex のログインが要るのに、していないか。
- * @returns 説明。添えないなら undefined。
- */
-export function modelNoteOf(
-  choices: LaunchChoices,
-  key: ModelKey,
-  codexLoggedOut: boolean,
-): string | undefined {
-  const chosen = isCodexModel(choices[key]);
-  const reviews =
-    key === "reviewModel" &&
-    isCodexModel(choices.reviewModel ?? choices.agentModel);
-  const first = MODEL_KEYS.find((other) => isCodexModel(choices[other]));
-  const notes = [
-    chosen ? CODEX_NOTE : "",
-    chosen && key === "agentModel" ? CODEX_BASE_NOTE : "",
-    reviews ? CODEX_REVIEW_NOTE : "",
-    codexLoggedOut && key === first ? CODEX_LOGIN_NOTE : "",
-  ].join("");
-  return notes === "" ? undefined : notes;
-}
-
 /** effort の選択肢。弱い方から並べる。サーバーの一覧(`AGENT_EFFORTS`)と同じ並びである。 */
 export const EFFORT_CHOICES: readonly Choice<LaunchEffort>[] = EFFORT_ORDER.map(
   (value) => ({ value, label: value }),
@@ -274,29 +232,6 @@ export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
   return MODEL_ROWS.filter(
     (row) => !row.override || choices[MODEL_ROWS[0].key] !== null,
   );
-}
-
-/**
- * 基本が何に使われるかの説明。作業ごとの行が出ている間だけ、基本のモデルの行に添える。
- *
- * 上書きの名前は、作業の名前そのものなので、説明しない。基本は、上書きの名前にない作業にも使うので、1文で伝える。
- */
-const BASE_NOTE =
-  "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
-
-/**
- * 基本のモデルの選択欄の下に添える説明を決める。
- *
- * @param choices 今の7つの設定。
- * @param codexLoggedOut codex のログインが要るのに、していないか。
- * @returns 説明。基本を選んでいなければ undefined。
- */
-export function baseNoteOf(
-  choices: LaunchChoices,
-  codexLoggedOut: boolean,
-): string | undefined {
-  if (choices.agentModel === null) return undefined;
-  return `${BASE_NOTE}${modelNoteOf(choices, "agentModel", codexLoggedOut) ?? ""}`;
 }
 
 /**
