@@ -1,13 +1,20 @@
-import { createLink, useRouterState } from "@tanstack/react-router";
+import { createLink, useRouter, useRouterState } from "@tanstack/react-router";
 import { type LucideIcon, MenuIcon, MessageCircleIcon } from "lucide-react";
 import { m } from "motion/react";
-import type { CSSProperties, MouseEvent, ReactNode, Ref } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useState,
+} from "react";
 
 import { NAV_SCREENS } from "@/client/components/nav-screens";
 import { useOnPhone } from "@/client/components/phone-mode";
 import { useBarShrink } from "@/client/hooks/use-bar-shrink";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
+import { isPlainClick } from "@/client/lib/click";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
 import { intentPreload } from "@/client/lib/intent-preload";
 import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
@@ -94,6 +101,7 @@ function BarItem({
 
 /**
  * 画面へ移る項目。帯が縮んでいる間は、押すと帯を開き、画面は移らない(`opens`)。
+ * `isActive` は、描いている画面の項目か。`isLit` は、選ばれた色にするかで、移り先を待つ間は、移り先の項目になる。
  * `readsAhead` の行き先は、触れたときに読み始める(`intentPreload`)。
  */
 function BarLink({
@@ -102,6 +110,7 @@ function BarLink({
   label,
   readsAhead = false,
   isActive,
+  isLit,
   opens,
   onClick,
 }: {
@@ -110,6 +119,7 @@ function BarLink({
   label: string;
   readsAhead?: boolean;
   isActive: boolean;
+  isLit: boolean;
   opens: boolean;
   onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
@@ -122,7 +132,7 @@ function BarLink({
       aria-current={isActive ? "page" : undefined}
       aria-expanded={opens ? false : undefined}
       onClick={onClick}
-      className={cn(ITEM_CLASS, isActive && "font-semibold text-primary-text")}
+      className={cn(ITEM_CLASS, isLit && "font-semibold text-primary-text")}
       {...tapMotion(reduceMotion)}
     >
       <Icon
@@ -145,6 +155,10 @@ function shownScreen(path: string) {
   if (belongsToStats(path)) return "stats";
   return isMenuPath(path) ? "menu" : undefined;
 }
+
+// 今の変更が画面に描かれた後に呼ぶ。`requestAnimationFrame` は描く前に呼ばれるので、その次まで待つ。
+const afterPaint = (run: () => void) =>
+  requestAnimationFrame(() => setTimeout(run));
 
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。
@@ -171,6 +185,14 @@ export function BottomBar({
     select: (state) => drawnLocation(state).pathname,
   });
   const shown = shownScreen(path);
+  // 印だけは、移り先を読み終える前に移す。読み終えて描くまで待つと、押してから遅れて動いて見えるため。
+  const heading = useRouterState({
+    select: (state) => shownScreen(state.location.pathname),
+  });
+  // 押した項目。印を先に描いてから、画面を移る。移り先を組み立てる間は、コマが描かれず、印も止まるため。
+  const [pressed, setPressed] = useState<typeof heading>();
+  const lit = pressed ?? heading;
+  const router = useRouter();
   const { small, widen, onFocus } = useBarShrink(path);
   const toTop = () => scrollToTop(reduceMotion);
   const stayOnList = useStayOnList("", toTop);
@@ -193,12 +215,29 @@ export function BottomBar({
       onClick: stayOnMenu,
     },
   ] as const;
-  const index = items.findIndex(({ screen }) => screen === shown);
-  const kept = index >= 0 ? index : items.length - 1;
+  const placeOf = (screen: typeof lit) =>
+    items.findIndex((item) => item.screen === screen);
+  const index = placeOf(lit);
+  // 縮んだ丸に残す項目は、描いている画面で決める。本文のリンクで移るときに、画面より先に替えないため。
+  const kept = shown === undefined ? items.length - 1 : placeOf(shown);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     widen();
   };
+  const press =
+    ({ screen, to, onClick }: (typeof items)[number]) =>
+    (event: MouseEvent<HTMLAnchorElement>) => {
+      onClick(event);
+      if (event.defaultPrevented || !isPlainClick(event)) return;
+      event.preventDefault();
+      setPressed(screen);
+      afterPaint(() => {
+        void router.navigate({ to });
+        // 移り始めたら、移り先の位置に任せる。待つ間に戻ったときに、印を取り残さないため。
+        // 描くのを待つ間に別の項目を押していたら、その項目の印は消さない。
+        setPressed((now) => (now === screen ? undefined : now));
+      });
+    };
 
   return (
     <nav
@@ -230,13 +269,14 @@ export function BottomBar({
           {index >= 0 && (
             <SelectedGround index={index} reduceMotion={reduceMotion} />
           )}
-          {items.map(({ screen, onClick, ...item }, place) => (
-            <BarItem key={screen} place={place} stays={place === kept}>
+          {items.map((item, place) => (
+            <BarItem key={item.screen} place={place} stays={place === kept}>
               <BarLink
                 {...item}
-                isActive={shown === screen}
+                isActive={shown === item.screen}
+                isLit={lit === item.screen}
                 opens={small}
-                onClick={small ? open : onClick}
+                onClick={small ? open : press(item)}
               />
             </BarItem>
           ))}
