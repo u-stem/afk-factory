@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { type Call, startFakeApi } from "@tools/codex-contract/fake-api";
 import { z } from "zod";
@@ -26,6 +27,7 @@ import {
   type CodexRequest,
   createCodexRunner,
 } from "@/server/infrastructure/agent/codex-runner";
+import { createCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { readSystemTempFolders } from "@/server/infrastructure/confinement/system-temp-folders";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -148,6 +150,7 @@ const openImage = (path: string): Call =>
 const escalate = (cmd: string): Call =>
   `text(await tools.exec_command(${JSON.stringify({ cmd, yield_time_ms: 20_000, sandbox_permissions: "require_escalated", justification: "check" })}))`;
 
+const usage = createCodexUsage(systemClock);
 const runner = createCodexRunner({
   command: at("codex"),
   loginDir,
@@ -163,6 +166,7 @@ const runner = createCodexRunner({
   runsDir: at("home/data/runs"),
   env: { ...process.env, HOME: at("home") },
   clock: systemClock,
+  usage,
   log: console.error,
 });
 
@@ -396,6 +400,26 @@ try {
     after,
   );
   check("keeps rg beside codex", existsSync(join(codexPath, "rg")), codexPath);
+
+  const used = () =>
+    Object.fromEntries(
+      (usage.last()?.windows ?? []).map(({ key, utilization }) => [
+        key,
+        utilization,
+      ]),
+    );
+  check(
+    "tells how much of the windows is used",
+    isDeepStrictEqual(used(), { codex_five_hour: 0.42, codex_seven_day: 0.07 }),
+    used(),
+  );
+  api.useUp();
+  const refused = await run();
+  check(
+    "tells a used up window when the launch is refused",
+    refused.kind === "error" && used()["codex_five_hour"] === 1,
+    { refused, used: used() },
+  );
 } finally {
   api.stop();
   void mcp.stop(true);

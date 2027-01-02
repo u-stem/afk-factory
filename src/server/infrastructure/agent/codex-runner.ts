@@ -19,6 +19,7 @@ import type {
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
+import type { CodexUsage } from "@/server/application/ports/codex-usage";
 import { codexCostUsd, type CodexModel } from "@/server/domain/codex-model";
 import {
   INSTRUCTION_FILES,
@@ -37,6 +38,7 @@ import {
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
+import { readCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
@@ -55,6 +57,7 @@ type RunnerOptions = {
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
+  readonly usage: Pick<CodexUsage, "record">;
   readonly log: (message: string) => void;
 };
 
@@ -458,11 +461,24 @@ function createReader(
  *   `emptyGhConfig`、`runsDir`、`env` は、子の環境を作る値(`codexEnv`)。
  *   `clock` は、行に足す時刻。`registry` があれば、動いている間の止め方を登録する。
  *   `resultGraceMs` は、結果を受けてから終わりを待つミリ秒。省くと10秒。
+ *   `usage` は、起動が終わるたびに、セッションの記録から読んだ利用の枠を覚える先。
  *   `log` は、知らない種類の出力の、種類の名前を残す受け口。
  * @returns Codex を動かすもの。
  */
 export function createCodexRunner(options: RunnerOptions): CodexRunner {
   return { run: (request) => runCodex(options, request) };
+}
+
+// 起動が知らせた利用の枠を覚える。読めなくても、起動の結果は変えない。
+async function recordUsage(
+  options: RunnerOptions,
+  sessionId: string,
+): Promise<void> {
+  try {
+    options.usage.record(await readCodexUsage(options.loginDir, sessionId));
+  } catch (error) {
+    options.log(`Could not read the usage of codex: ${String(error)}`);
+  }
 }
 
 async function runCodex(
@@ -532,8 +548,10 @@ async function runCodex(
       signal: request.signal,
       registry: options.registry,
     });
+    const sessionId = reader.sessionId();
+    if (sessionId !== null) await recordUsage(options, sessionId);
     const outcome = endedOutcome("codex", ending, {
-      sessionId: reader.sessionId(),
+      sessionId,
       rateLimit: null,
       durationMs: elapsed(),
       timeoutMs: request.timeoutMs,

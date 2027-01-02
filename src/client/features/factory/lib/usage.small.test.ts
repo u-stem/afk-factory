@@ -37,6 +37,19 @@ describe("usageLines", () => {
       ["週の枠: 66%（12月5日 9:00 に戻ります）"],
     ],
     [
+      "the windows of codex too",
+      "five_hour",
+      usage([
+        window("five_hour", 0.34, LATER_TODAY),
+        window("codex_five_hour", 0.01, LATER_TODAY),
+        window("codex_seven_day", 0.5, LATER_TODAY),
+      ]),
+      [
+        "5時間の枠: 34%（9:00 に戻ります）",
+        "Codex の5時間の枠: 1%（9:00 に戻ります）",
+      ],
+    ],
+    [
       "every window already reset",
       "weekly",
       usage([

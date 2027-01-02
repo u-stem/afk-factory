@@ -25,16 +25,22 @@ function window(
 }
 
 describe("usageWindowKind", () => {
-  test("treats five_hour as the five hour kind", () => {
-    expect(usageWindowKind("five_hour")).toBe("five_hour");
-  });
-
-  test.each(["seven_day", "seven_day_opus", "something_new"])(
-    "treats every other window as the weekly kind (%s)",
+  test.each(["five_hour", "codex_five_hour"])(
+    "treats the window of five hours as its own kind (%s)",
     (key) => {
-      expect(usageWindowKind(key)).toBe("weekly");
+      expect(usageWindowKind(key)).toBe("five_hour");
     },
   );
+
+  test.each([
+    "seven_day",
+    "seven_day_opus",
+    "codex_seven_day",
+    "codex_15_minutes",
+    "something_new",
+  ])("treats every other window as the weekly kind (%s)", (key) => {
+    expect(usageWindowKind(key)).toBe("weekly");
+  });
 });
 
 describe("blockingUsageWindow", () => {

@@ -2,7 +2,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
 
 /** 利用の枠1つの、使った割合と解ける時刻。 */
 export type UsageWindow = {
-  /** 枠の名前。claude が付けた名前のままで、`five_hour` と `seven_day` で始まる名前のほかは決め打ちしない。 */
+  /** 枠の名前。claude の枠は、claude が付けた名前のままで、`five_hour` と `seven_day` で始まる名前のほかは決め打ちしない。codex の枠は、`codex_` で始まる。 */
   readonly key: string;
   /** 使用率。0 から 1 の割合。 */
   readonly utilization: number;
@@ -10,19 +10,27 @@ export type UsageWindow = {
   readonly resetsAt: Date;
 };
 
+/** codex の5時間の枠の名前。codex は枠に名前を付けず、長さだけを知らせるので、ファクトリーが決める。 */
+export const CODEX_FIVE_HOUR_KEY = "codex_five_hour";
+
+/** codex の週の枠の名前。 */
+export const CODEX_WEEKLY_KEY = "codex_seven_day";
+
 /** 枠の種類。種類ごとに、新しく着手しない使用率を持つ。 */
 export type UsageWindowKind = "five_hour" | "weekly";
 
 /**
  * 枠の種類を決める。
  *
- * `five_hour` だけが5時間の枠で、ほかの名前は週の枠とみなす。
+ * 5時間の枠は、claude の `five_hour` と codex の `codex_five_hour` だけで、ほかの名前は週の枠とみなす。
  * 週の枠の名前は、モデルごとの枠などで増えるうえ、名前を確かめられていないため、決め打ちしない。
  *
  * @param key 枠の名前。
  */
 export function usageWindowKind(key: string): UsageWindowKind {
-  return key === "five_hour" ? "five_hour" : "weekly";
+  return key === "five_hour" || key === CODEX_FIVE_HOUR_KEY
+    ? "five_hour"
+    : "weekly";
 }
 
 /**

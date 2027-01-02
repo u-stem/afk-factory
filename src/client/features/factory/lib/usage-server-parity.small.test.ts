@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { isOverUsageThreshold } from "@/client/features/factory/lib/usage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import { blockingUsageWindow } from "@/server/domain/usage-window";
+import {
+  blockingUsageWindow,
+  usageWindowKind,
+} from "@/server/domain/usage-window";
+import { isFiveHourWindow } from "@/shared/usage-window-label";
 
 const NOW = new Date(2026, 11, 23, 9, 0);
 const LATER = new Date(2026, 11, 23, 12, 0);
@@ -32,6 +36,18 @@ function clientSays(key: string, utilization: number, resetsAt: Date) {
   );
 }
 
+describe("isFiveHourWindow", () => {
+  test.each([
+    "five_hour",
+    "seven_day",
+    "codex_five_hour",
+    "codex_seven_day",
+    "codex_15_minutes",
+  ])("agrees with the server (%s)", (key) => {
+    expect(isFiveHourWindow(key)).toBe(usageWindowKind(key) === "five_hour");
+  });
+});
+
 describe("isOverUsageThreshold", () => {
   test.each([
     ["five_hour", 0.57, LATER],
@@ -52,6 +68,11 @@ describe("isOverUsageThreshold", () => {
       expect(clientSays(key, utilization, resetsAt)).toBe(server !== undefined);
     },
   );
+
+  // アシスタントは claude で動くので、codex の枠を使わない。
+  test("does not look at the windows of codex", () => {
+    expect(clientSays("codex_five_hour", 1, LATER)).toBe(false);
+  });
 
   test("is false before the factory is read", () => {
     expect(isOverUsageThreshold(null, NOW)).toBe(false);

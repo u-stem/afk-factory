@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { ON_MAC } from "@/server/domain/run-place";
+import type { UsageWindow } from "@/server/domain/usage-window";
 import {
   type CodexRequest,
   createCodexRunner,
@@ -49,10 +50,12 @@ const failed = (message: string) => ({
 
 let folder: string;
 let logged: string[];
+let recorded: (readonly UsageWindow[])[];
 const at = (path: string) => join(folder, path);
 
 beforeEach(() => {
   logged = [];
+  recorded = [];
   folder = realpathSync(mkdtempSync(join(tmpdir(), "codex-runner-")));
   for (const name of ["login", "worktree", "ext", "bin"]) mkdirSync(at(name));
   writeFileSync(at("ext/instructions.read.md"), "Read with care.\n");
@@ -150,6 +153,11 @@ const run = (
     runsDir: at("runs"),
     env: { ...env, HOME: at("home") },
     clock: { now: () => NOW },
+    usage: {
+      record: (windows) => {
+        recorded.push(windows);
+      },
+    },
     log: (message) => {
       logged.push(message);
     },
@@ -294,6 +302,60 @@ describe("a finished launch", () => {
         written_at: NOW.toISOString(),
         launch_id: expect.stringMatching(/^afk-/),
       },
+    ]);
+  });
+});
+
+describe("the usage windows", () => {
+  const RECORD = `sessions/2027/01/02/rollout-2027-01-02T13-48-47-${SESSION}.jsonl`;
+  const LINE = JSON.stringify({
+    payload: {
+      type: "token_count",
+      rate_limits: {
+        primary: {
+          used_percent: 42,
+          window_minutes: 300,
+          resets_at: 1_798_882_832,
+        },
+        secondary: null,
+      },
+    },
+  });
+  const WINDOWS = [
+    {
+      key: "codex_five_hour",
+      utilization: 0.42,
+      resetsAt: new Date(1_798_882_832_000),
+    },
+  ];
+
+  test.each([
+    ["finished", [STARTED, TURN, MESSAGE, COMPLETED]],
+    [
+      "failed",
+      [STARTED, TURN, { type: "turn.failed", error: { message: "limit" } }],
+    ],
+  ])("are kept from the session of a launch that %s", async (_case, events) => {
+    fakeCodex(events);
+    mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
+    writeFileSync(at(`login/${RECORD}`), LINE);
+
+    await run();
+
+    expect(recorded).toEqual([WINDOWS]);
+  });
+
+  test("do not change the outcome when they cannot be read", async () => {
+    fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]);
+    mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
+    writeFileSync(at(`login/${RECORD}`), LINE, { mode: 0o000 });
+
+    const { kind } = await run();
+
+    expect([kind, recorded, logged]).toEqual([
+      "completed",
+      [],
+      [expect.stringContaining("Could not read the usage of codex: ")],
     ]);
   });
 });

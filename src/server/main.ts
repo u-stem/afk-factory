@@ -57,6 +57,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCloseIssues } from "@/server/application/close-issues";
+import { createCodexUsageStatus } from "@/server/application/codex-usage-status";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
@@ -287,6 +288,7 @@ import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner"
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
 import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
 import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
+import { createCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
@@ -1227,14 +1229,19 @@ const sleepGuard = createCaffeinateSleepGuard({
 });
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
 // ログインの答えは、着手の確かめと画面の状態の読み出しで分け合う(実行が終わるたびに捨てる。`runSettled` を参照)。
+const codexUsage = createCodexUsage(systemClock);
 const factoryStatus = createCachedLoginStatus(
-  createClaudeLogin({
-    command: "claude",
-    loginDir: dirs.login,
-    env: process.env,
-    clock: systemClock,
-    registry,
-  }),
+  createCodexUsageStatus(
+    createClaudeLogin({
+      command: "claude",
+      loginDir: dirs.login,
+      env: process.env,
+      clock: systemClock,
+      registry,
+    }),
+    codexUsage,
+    settingsRepository,
+  ),
   systemClock,
 );
 const git = countReturnedFailures(
@@ -1557,6 +1564,7 @@ const agentRunner = createRunnerByModel({
     port: () => server.port ?? PRODUCTION_PORT,
     registry,
     clock: systemClock,
+    usage: codexUsage,
     log: logLine,
   }),
 });
