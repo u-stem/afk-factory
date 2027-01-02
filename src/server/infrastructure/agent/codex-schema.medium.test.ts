@@ -70,34 +70,56 @@ function schemasIn(value: unknown, path: string): [string, string][] {
   );
 }
 
-// 頼む形を作るファイルと、そのファイルが書き出す形を返す。形を足した人が、ここに書き足さなくても、確かめる対象に入る。
-async function askedForms(): Promise<Map<string, [string, string][]>> {
-  const forms = new Map<string, [string, string][]>();
+// 渡す形のうち、厳格な形で受けられない所。いちばん外側は、object で、和ではないことも要る。
+function problemsOf([path, jsonSchema]: [string, string]): string[] {
+  const schema: unknown = JSON.parse(strictJsonSchema(jsonSchema));
+  const root = new Map<string, unknown>(Object.entries(schema ?? {}));
+  const closed = root.get("type") === "object" && !root.has("anyOf");
+  return [
+    ...(closed ? [] : [`${path} is no object at the root`]),
+    ...looseParts(schema, path),
+  ];
+}
+
+// 頼む形を作る1つのファイル。`calls` は、形を作る呼び出しの数、`forms` は、書き出した形。
+type FormFile = {
+  readonly file: string;
+  readonly calls: number;
+  readonly forms: readonly [string, string][];
+};
+
+// 形を足した人が、ここに書き足さなくても、確かめる対象に入る。
+async function formFiles(): Promise<readonly FormFile[]> {
+  const files: FormFile[] = [];
   for await (const file of new Bun.Glob("**/*.ts").scan(INFRASTRUCTURE)) {
     if (file.includes(".test.")) continue;
     const path = join(INFRASTRUCTURE, file);
     const source = await Bun.file(path).text();
-    if (!/(?<!function )toAgentJsonSchema\(/u.test(source)) continue;
-    forms.set(file, schemasIn(await import(path), file));
+    const calls = Array.from(
+      source.matchAll(/(?<!function )toAgentJsonSchema\(/gu),
+    ).length;
+    if (calls === 0) continue;
+    files.push({ file, calls, forms: schemasIn(await import(path), file) });
   }
-  return forms;
+  return files;
 }
 
 describe("the forms that an agent is asked for", () => {
   test("all keep to the strict form", async () => {
-    const forms = Array.from((await askedForms()).values()).flat();
-    expect(
-      forms.flatMap(([path, schema]) =>
-        looseParts(JSON.parse(strictJsonSchema(schema)), path),
-      ),
-    ).toEqual([]);
+    const forms = (await formFiles()).flatMap((file) => file.forms);
+    expect(forms.flatMap(problemsOf)).toEqual([]);
   });
 
   // 書き出していない形は、上のテストから見えない。
   test("are all exported by the file that makes them", async () => {
-    const forms = Array.from(await askedForms());
-    expect(
-      forms.flatMap(([file, found]) => (found.length === 0 ? [file] : [])),
-    ).toEqual([]);
+    const files = await formFiles();
+    expect(files.map(({ file, forms }) => [file, forms.length])).toEqual(
+      files.map(({ file, calls }) => [file, calls]),
+    );
+  });
+
+  // 探す名前が変わると、上の2つは、空の一覧を比べて通ってしまう。
+  test("are found at all", async () => {
+    expect(await formFiles()).not.toEqual([]);
   });
 });
