@@ -192,7 +192,7 @@ export type HandoffRecordFacts = {
   readonly origin: OriginFacts | null;
   /** レビューの連なりに、ほかの人の文が混ざらないと言えるか(`PreviousReview.trusted` と同じ決まり)。 */
   readonly trusted: boolean;
-  /** レビューした PR が許す方式。読むことしかできないモデルで読んだだけなら、報告の方式と違う。 */
+  /** レビューした PR が許す方式。選んだモデルで、リポジトリのコードを動かせなかっただけなら、報告の方式と違う。 */
   readonly allowedMode: ReviewMode;
   /** 投稿の状態(`postStandingForHandoff`)。 */
   readonly post: ReturnType<typeof postStandingForHandoff>;

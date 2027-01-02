@@ -62,25 +62,29 @@ export function agentCommandRuns(
  *
  * 起動は、ファクトリーが書いた印で区切る。一時停止と再開で起動が分かれても、同じ名前の起動をすべて見る。
  * 結果の行がない呼び出しは、動かしたと言えないので、数えない。
- * ログの先頭を読まなかったとき(`headCut`)、最初の印より前は、どの起動か分からない。そこでは、エラーのなかった呼び出しだけを数える。
- * 読むだけの起動は `Bash` を断られてエラーになるので、読む起動の呼び出しを数えないためである。レビューの実行の作業ログだけに使う。
+ * ログの先頭を読まなかったとき(`headCut`)、最初の印より前は、どの起動か分からない。読む起動の呼び出しを数えないよう、次のようにする。
+ * - claude の読む起動は、`Bash` を断られてエラーになる。エラーのなかった呼び出しだけを数える
+ * - codex の読む起動は、シェルでファイルを読むので、`Bash` が成功する(`readsByCommand`)。見分けられないので、1つも数えない
+ * レビューの実行の作業ログだけに使う。
  *
- * @param source 実行の作業ログの素材と、先頭を読まなかったか。
+ * @param source 実行の作業ログの素材と、先頭を読まなかったかと、読む起動もコマンドを動かすか。
  * @param label 見る起動の名前。
  */
 export function ranCommandDuring(
   source: {
     readonly lines: readonly WorkLogLine[];
     readonly headCut: boolean;
+    readonly readsByCommand: boolean;
   },
   label: LaunchLabel,
 ): boolean {
-  const { lines, headCut } = source;
+  const { lines, headCut, readsByCommand } = source;
   const isMarker = (line: WorkLogLine) => line.kind === "launch" && line.marked;
   const first = lines.findIndex(isMarker);
   const head = first === -1 ? lines : lines.slice(0, first);
   if (
     headCut &&
+    !readsByCommand &&
     agentCommandRuns(head).some(({ outcome }) => outcome === "passed")
   ) {
     return true;

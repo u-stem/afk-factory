@@ -3000,6 +3000,32 @@ describe("a review that may run the code", () => {
       },
     );
 
+    // codex は、読む段階でも、ファイルをシェルで読む。切れた所の成功したコマンドが、どちらの段階のものか分からない。
+    test.each<[string, Options, boolean]>([
+      ["a model of claude", {}, true],
+      ["a model of codex", CODEX_RUNS, false],
+    ])(
+      "judges a command of a log that was cut by the model (%s)",
+      async (_case, options, expected) => {
+        const world = setUp({
+          ...options,
+          outcomes: [
+            READ,
+            completed(SAFE),
+            inText(completed({ ...ANSWER, ranPrCode: true })),
+          ],
+          readWorkLog: async () => ({
+            headCut: true,
+            lines: commandLogOf("verifying").lines.slice(1),
+          }),
+        });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.ranPrCode).toBe(expected);
+      },
+    );
+
     test("keeps the record that the run of the code began when nothing was run", async () => {
       const world = await reviewed(false, undefined);
 
@@ -4465,6 +4491,22 @@ describe("a review that resumes", () => {
 
       expect([opensOf(world), placesOf(world)]).toEqual([[], new Set(["mac"])]);
       expect(placeKindsOf(world)).toEqual(["mac"]);
+    });
+
+    // codex は、まだ VM の中で動かせない。
+    test("opens no sandbox for a model of codex", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        startConfig: DOCKER,
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        opensOf(world),
+        world.latest().reviewReport?.readOnlyReason,
+      ]).toEqual([[], "model_only_reads"]);
     });
 
     test("does not run the code when a service does not start", async () => {

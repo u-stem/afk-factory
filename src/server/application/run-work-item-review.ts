@@ -907,8 +907,15 @@ async function ranCommandOf(
 ): Promise<boolean> {
   if (!execution.executed || execution.stopReason !== null) return false;
   const { deps, run, stop } = context;
+  // 会話は、始めた CLI のまま続くので、最後の起動のモデルで、読む起動も決まる。
+  const last = deps.runLaunches.findLastOfSession(
+    run.id,
+    context.usage.sessionId() ?? "",
+  );
+  const readsByCommand = isCodexModel(last?.requestedModel ?? null);
   try {
-    return ranCommandDuring(await deps.workLog.read(run.id), "verifying");
+    const log = await deps.workLog.read(run.id);
+    return ranCommandDuring({ ...log, readsByCommand }, "verifying");
   } catch (error) {
     deps.logError(
       `Failed to read the work log of review run ${run.id} to see whether a command was run:`,
