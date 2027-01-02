@@ -20,7 +20,7 @@ const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
  * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
  *
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
- * @param fakesBin 偽の claude、gh、git の包み、CLI、ブラウザを開く `open`、`sbx` を置いたフォルダ。PATH の先頭に足す。
+ * @param fakesBin 偽の claude、codex、gh、git の包み、CLI、ブラウザを開く `open`、`sbx` を置いたフォルダ。PATH の先頭に足す。
  *   偽の CLI、`open`、`sbx` は、ここから見つけて、サーバーに渡す。
  * @param parent 呼び出し側の環境(`process.env`)。許した変数だけを写す。
  * @param network 偽のレジストリの URL と、外への通信の見張りの URL(`fake-registry.ts`)。

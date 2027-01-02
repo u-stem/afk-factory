@@ -138,6 +138,7 @@ CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afktory/claude claude auth lo
 - 設定の画面の「作業」のページ（`/settings/work`）の「ログイン」の行に、claude のログインの状態が出ます
 - ログインが要るときは、その行にログインのコマンドが出て、コピーのボタンで写せます
 - ファクトリーが `gh` のログインをどう使うかは、[docs/factory/agent.md](../factory/agent.md) の「push と gh」にあります
+- レビューに GPT のモデルを使うときは、Codex のログインも要ります（[auto-run.md](./auto-run.md) の「レビューを Codex で動かす」）
 
 ## 画面へのサインイン
 

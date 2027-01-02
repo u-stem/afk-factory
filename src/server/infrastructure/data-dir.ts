@@ -116,7 +116,8 @@ export function resolveFactoryDirs(
  *
  * 複製と実行の中身を、ほかの利用者に読ませないため。
  * すでにあるフォルダも、権限を本人だけ(0700)に直す。前の版や手で作ったフォルダが、ゆるい権限のまま残らないようにするため。
- * ログインのフォルダは作らない。利用者が `claude auth login` で作る。
+ * claude のログインのフォルダは作らない。利用者が `claude auth login` で作る。
+ * codex のものは作る。`codex login` は、ないフォルダを指すと失敗する(0.180.0 で確かめた)。
  *
  * @param dirs `resolveFactoryDirs` が決めたフォルダ。
  */
@@ -132,6 +133,7 @@ export function ensureFactoryDirs(
     dirs.cache,
     dirs.emptyGhConfig,
     dirs.lentGhLogin,
+    dirs.codexLogin,
   ]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import {
   factoryStatusLine,
+  loginRowToFocus,
   type StatusLine,
   withoutInternalErrorSurge,
 } from "@/client/features/factory/lib/factory-status-line";
@@ -65,6 +66,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     limitDefaults: LIMIT_DEFAULTS,
     countLimitDefaults: COUNT_LIMIT_DEFAULTS,
+    codexLogin: null,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,
@@ -133,6 +135,17 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
 }
 
 const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
+  [
+    "codex is chosen but not logged in",
+    idleFactory({
+      codexLogin: { state: "logged_out", command: "codex login" },
+    }),
+    {
+      text: "codex のログインを確認してください",
+      link: TO_WORK_SETTINGS,
+      tone: "action",
+    },
+  ],
   [
     "not logged in",
     idleFactory({
@@ -510,7 +523,6 @@ describe("factoryStatusLine", () => {
     });
 
     test.each([
-      "codex_not_logged_in",
       "gh_not_logged_in",
       "leak_scanner_missing",
       "gh_missing",
@@ -541,6 +553,17 @@ describe("factoryStatusLine", () => {
       expect(
         factoryStatusLine(autoRunning({ idleReason, attention: [SURGE] }), NOW),
       ).toEqual(LINE);
+    });
+
+    test("comes after a missing login of codex", () => {
+      const factory = idleFactory({
+        codexLogin: { state: "logged_out", command: "codex login" },
+        attention: [SURGE],
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "codex のログインを確認してください",
+      );
     });
 
     test("comes after the hold of new work", () => {
@@ -859,4 +882,32 @@ describe("factoryStatusLine", () => {
       );
     });
   });
+});
+
+describe("loginRowToFocus", () => {
+  const CODEX_OUT = { state: "logged_out", command: "codex login" } as const;
+  const OUT = { loggedIn: false, expiresAt: null, command: "claude" };
+  const EXPIRING = {
+    loggedIn: true,
+    expiresAt: IN_THREE_DAYS,
+    command: "claude",
+  };
+
+  test.each([
+    ["nothing is wrong", {}, null],
+    ["claude is logged out", { login: OUT }, "claude"],
+    ["claude expires soon", { login: EXPIRING }, "claude"],
+    ["codex is logged out", { codexLogin: CODEX_OUT }, "codex"],
+    ["both are logged out", { login: OUT, codexLogin: CODEX_OUT }, "claude"],
+    [
+      "codex is logged out and claude only expires soon",
+      { login: EXPIRING, codexLogin: CODEX_OUT },
+      "codex",
+    ],
+  ] as const)(
+    "picks the row that the line means when %s",
+    (_case, overrides, row) => {
+      expect(loginRowToFocus(idleFactory(overrides), NOW)).toBe(row);
+    },
+  );
 });

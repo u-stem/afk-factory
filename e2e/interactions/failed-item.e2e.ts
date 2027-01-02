@@ -13,7 +13,7 @@ test("a failed item tells what to do under the reason", async ({ page }) => {
   await openScreen(page, showcasePath("/items/:failed/runs"), /./);
 
   await expect(page.getByRole("note", { name: "進まない理由" })).toHaveText(
-    "エージェントが異常終了しました下の出力と Claude のログインを確認してから、やり直してください。",
+    "エージェントが異常終了しました下の出力と、エージェントのログインを確認してから、やり直してください。",
   );
 });
 

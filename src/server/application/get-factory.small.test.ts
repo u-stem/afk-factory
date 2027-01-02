@@ -35,7 +35,11 @@ import type {
   ChangeRequest,
   ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { InternalErrorSurge } from "@/server/domain/internal-error-surge";
@@ -177,6 +181,8 @@ const LOGGED_IN: LoginAnswer = { loggedIn: true, expiresAt: EXPIRES_AT };
 const LOGGED_OUT: LoginAnswer = { loggedIn: false, expiresAt: null };
 
 type Options = {
+  /** codex のログインの状態。省くと、していない。 */
+  codexState?: CodexLoginState;
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
@@ -277,14 +283,13 @@ type Options = {
   /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
   rereviewError?: Error;
   /** 「PR のレビュー」と「指摘の自動修正」の設定。省けば、既定の設定のままにする。 */
-  reviewSettings?: {
-    readonly pullRequestReview: boolean;
-    readonly reviewFindingFix: boolean;
-  };
+  reviewSettings?: Partial<FactorySettings>;
 };
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  // codex のログインを読んだ回数。
+  const codexReads = { count: 0 };
   const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、タスクの ID。
   const waitOfReads: string[] = [];
@@ -449,6 +454,13 @@ function setUp(options: Options = {}) {
     onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
+    codexLogin: {
+      check: async () => {
+        codexReads.count += 1;
+        return options.codexState ?? "logged_out";
+      },
+      loginCommand: () => "codex login",
+    },
     onFailure: () => {},
     ciRepair: (runId) => options.ciRepairs?.[runId],
     version: VERSION,
@@ -579,6 +591,7 @@ function setUp(options: Options = {}) {
   return {
     getFactory,
     loginTimeouts,
+    codexReads,
     clock,
     login,
     reads,
@@ -625,6 +638,7 @@ describe("createGetFactory", () => {
         expiresAt: EXPIRES_AT,
         command: LOGIN_COMMAND,
       },
+      codexLogin: null,
       usage: USAGE,
       running: true,
       inFlight: true,
@@ -2431,6 +2445,80 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ idleReason: null });
 
     expect((await getFactory()).idleReason).toBeNull();
+  });
+
+  describe("of codex", () => {
+    const WITH_CODEX = {
+      reviewSettings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+    } as const;
+
+    test.each(["logged_in", "logged_out", "missing", "unread"] as const)(
+      "tells the login while one of its models is chosen (%s)",
+      async (codexState) => {
+        const { getFactory } = setUp({ ...WITH_CODEX, codexState });
+
+        expect((await getFactory()).codexLogin).toEqual({
+          state: codexState,
+          command: "codex login",
+        });
+      },
+    );
+
+    // 続けて待つと、サーバーが10秒で応答を切る。
+    test("does not wait for claude before it reads the login", async () => {
+      const { getFactory, login, codexReads } = setUp(WITH_CODEX);
+      login.hold = true;
+
+      void getFactory();
+      await settle();
+
+      expect(codexReads.count).toBe(1);
+    });
+
+    test("does not read the login while only models of claude are chosen", async () => {
+      const { getFactory, codexReads } = setUp();
+
+      await getFactory();
+
+      expect(codexReads.count).toBe(0);
+    });
+
+    test("tells that the user logged in on the first read after the cache time", async () => {
+      const world: { codexState: CodexLoginState } & typeof WITH_CODEX = {
+        ...WITH_CODEX,
+        codexState: "logged_out",
+      };
+      const { getFactory, clock } = setUp(world);
+      await getFactory();
+      world.codexState = "logged_in";
+      clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+      const factory = await getFactory();
+
+      expect(factory.codexLogin?.state).toBe("logged_in");
+    });
+
+    // 着手は、読めない間も止まる。「ログインしています」のままだと、止まった理由がどこにも出ない。
+    test.each(["logged_out", "missing", "unread"] as const)(
+      "tells %s on the second read after the cache time, even after a login",
+      async (codexState) => {
+        const world: { codexState: CodexLoginState } & typeof WITH_CODEX = {
+          ...WITH_CODEX,
+          codexState: "logged_in",
+        };
+        const { getFactory, clock } = setUp(world);
+        await getFactory();
+        world.codexState = codexState;
+        clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+        // 1回目は、待たずに前の答えを返し、読み直しを始める。
+        await getFactory();
+        await settle();
+
+        const factory = await getFactory();
+
+        expect(factory.codexLogin?.state).toBe(codexState);
+      },
+    );
   });
 
   test("reads the login within the time limit for the answer", async () => {

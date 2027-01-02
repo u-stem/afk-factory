@@ -5,6 +5,8 @@ import {
   applyChanges,
   BASE_NOTE,
   choiceChanges,
+  CODEX_LOGIN_NOTE,
+  CODEX_NOTE,
   EFFORT_CHOICES,
   EFFORT_ROWS,
   effortOptions,
@@ -12,6 +14,7 @@ import {
   launchChoicesOf,
   MODEL_CHOICES,
   MODEL_ROWS,
+  modelNoteOf,
   modelOptions,
   selectName,
   selectValue,
@@ -22,6 +25,7 @@ import {
   AGENT_EFFORTS,
   AGENT_MODEL_ALIASES,
 } from "@/server/domain/agent-model";
+import { CODEX_MODELS } from "@/server/domain/codex-model";
 
 const NOTHING: LaunchChoices = {
   agentModel: null,
@@ -103,25 +107,70 @@ describe("MODEL_ROWS", () => {
 
 describe("modelOptions", () => {
   test("starts the base with 指定しない", () => {
-    expect(modelOptions(false)[0]).toEqual({
+    expect(modelOptions(BASE)[0]).toEqual({
       value: UNSET_VALUE,
       label: "指定しない",
     });
   });
 
   test("starts an override with 基本と同じ", () => {
-    expect(modelOptions(true)[0]).toEqual({
+    expect(modelOptions(REVIEW)[0]).toEqual({
       value: UNSET_VALUE,
       label: "基本と同じ",
     });
   });
 
-  test("follows the unset option with the models", () => {
+  test.each(MODEL_ROWS.filter((row) => row.key !== "reviewModel"))(
+    "offers only the models of claude for $label",
+    (row) => {
+      expect(
+        modelOptions(row)
+          .slice(1)
+          .map((option) => option.value),
+      ).toEqual([...AGENT_MODEL_ALIASES]);
+    },
+  );
+
+  test("adds the models of codex for the review", () => {
+    expect(modelOptions(REVIEW).slice(1 + AGENT_MODEL_ALIASES.length)).toEqual([
+      { value: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+      { value: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+      { value: "gpt-6-luna", label: "GPT-6 Luna" },
+    ]);
+  });
+
+  test("offers every model that the server accepts for the review", () => {
     expect(
-      modelOptions(true)
+      modelOptions(REVIEW)
         .slice(1)
-        .map((option) => option.value),
-    ).toEqual([...AGENT_MODEL_ALIASES]);
+        .map(({ value }) => value),
+    ).toEqual([...AGENT_MODEL_ALIASES, ...CODEX_MODELS]);
+  });
+});
+
+describe("modelNoteOf", () => {
+  const CHOICES = { ...NOTHING, agentModel: "opus" } as const;
+
+  test.each([
+    [false, CODEX_NOTE],
+    [true, `${CODEX_NOTE}${CODEX_LOGIN_NOTE}`],
+  ])(
+    "explains the review with a codex model (logged out: %p)",
+    (codexLoggedOut, note) => {
+      expect(
+        modelNoteOf(
+          { ...CHOICES, reviewModel: "gpt-6-luna" },
+          "reviewModel",
+          codexLoggedOut,
+        ),
+      ).toBe(note);
+    },
+  );
+
+  test("adds nothing to a model of claude", () => {
+    expect(
+      modelNoteOf({ ...CHOICES, reviewModel: "haiku" }, "reviewModel", false),
+    ).toBeUndefined();
   });
 });
 
@@ -215,6 +264,16 @@ describe("BASE_NOTE", () => {
 });
 
 describe("choiceChanges", () => {
+  test("takes a codex model for the review", () => {
+    expect(choiceChanges("reviewModel", "gpt-6-luna")).toEqual({
+      reviewModel: "gpt-6-luna",
+    });
+  });
+
+  test("takes no codex model for another work", () => {
+    expect(choiceChanges("textModel", "gpt-6-luna")).toBeUndefined();
+  });
+
   test("changes only the chosen setting", () => {
     expect(choiceChanges("agentModel", "opus")).toEqual({
       agentModel: "opus",

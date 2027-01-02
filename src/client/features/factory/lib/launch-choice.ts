@@ -1,7 +1,10 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
 
-/** モデルの別名。 */
-type LaunchModel = NonNullable<FactorySettings["agentModel"]>;
+/** claude のモデルの別名。どの行でも選べる。 */
+type ClaudeModel = NonNullable<FactorySettings["agentModel"]>;
+
+/** レビューに選べるモデル。claude の別名と、codex のモデルの名前。 */
+type LaunchModel = NonNullable<FactorySettings["reviewModel"]>;
 
 /** effort の値。 */
 type LaunchEffort = NonNullable<FactorySettings["agentEffort"]>;
@@ -31,20 +34,29 @@ type LaunchChoiceKey = keyof LaunchChoices;
  */
 export const UNSET_VALUE = "unset";
 
-// 別名の名前。別名を足したら、型検査が、ここに名前のない別名を見つける。並びは下の一覧が決め、テストがサーバーの一覧と突き合わせる。
+// モデルの名前。モデルを足したら、型検査が、ここに名前のないモデルを見つける。並びは下の一覧が決め、テストがサーバーの一覧と突き合わせる。
 const MODEL_LABELS: Readonly<Record<LaunchModel, string>> = {
   fable: "Fable",
   opus: "Opus",
   sonnet: "Sonnet",
   haiku: "Haiku",
+  "gpt-6.3-astra": "GPT-6.3 Astra",
+  "gpt-6.2-sol": "GPT-6.2 Sol",
+  "gpt-6-luna": "GPT-6 Luna",
 };
+
+const CODEX_MODEL_ORDER = [
+  "gpt-6.3-astra",
+  "gpt-6.2-sol",
+  "gpt-6-luna",
+] as const satisfies readonly Exclude<LaunchModel, ClaudeModel>[];
 
 const MODEL_ORDER = [
   "fable",
   "opus",
   "sonnet",
   "haiku",
-] as const satisfies readonly LaunchModel[];
+] as const satisfies readonly ClaudeModel[];
 
 // effort は、Claude Code が呼ぶ名前のまま出す。
 const EFFORT_ORDER = [
@@ -60,10 +72,41 @@ type Choice<Value extends string> = {
   readonly label: string;
 };
 
-/** モデルの選択肢。サーバーの一覧(`AGENT_MODEL_ALIASES`)と同じ並びである。層の向きで import できないので、テストが突き合わせる。 */
-export const MODEL_CHOICES: readonly Choice<LaunchModel>[] = MODEL_ORDER.map(
+/** どの行でも選べるモデルの選択肢。サーバーの一覧(`AGENT_MODEL_ALIASES`)と同じ並びである。層の向きで import できないので、テストが突き合わせる。 */
+export const MODEL_CHOICES: readonly Choice<ClaudeModel>[] = MODEL_ORDER.map(
   (value) => ({ value, label: MODEL_LABELS[value] }),
 );
+
+// レビューの行だけに足す、codex のモデルの選択肢。codex が動かせるのは、読むだけの起動だけであるため。
+const CODEX_MODEL_CHOICES: readonly Choice<LaunchModel>[] =
+  CODEX_MODEL_ORDER.map((value) => ({ value, label: MODEL_LABELS[value] }));
+
+/** レビューに codex のモデルを選んでいる間、その行に添える説明。 */
+export const CODEX_NOTE =
+  "Codex で動かします。PR のレビューは、コードを動かさずに読むだけになります。";
+
+/** codex にログインしていない間、`CODEX_NOTE` の後ろに続ける案内。ログインの行は、同じページの終わりにあり、選択欄からは見えないため。 */
+export const CODEX_LOGIN_NOTE =
+  "Codex のログインを確認できるまで、新しい作業は始まりません。状態は、このページの「アカウント」に出ます。";
+
+/**
+ * 選択欄の下に添える説明を決める。
+ *
+ * @param choices 今の7つの設定。
+ * @param key 選択欄が保存する設定。
+ * @param codexLoggedOut codex のログインが要るのに、していないか。
+ * @returns 説明。添えないなら undefined。
+ */
+export function modelNoteOf(
+  choices: LaunchChoices,
+  key: ModelKey,
+  codexLoggedOut: boolean,
+): string | undefined {
+  if (!CODEX_MODEL_CHOICES.some(({ value }) => value === choices[key])) {
+    return undefined;
+  }
+  return codexLoggedOut ? `${CODEX_NOTE}${CODEX_LOGIN_NOTE}` : CODEX_NOTE;
+}
 
 /** effort の選択肢。弱い方から並べる。サーバーの一覧(`AGENT_EFFORTS`)と同じ並びである。 */
 export const EFFORT_CHOICES: readonly Choice<LaunchEffort>[] = EFFORT_ORDER.map(
@@ -155,11 +198,19 @@ export function selectName(line: {
 /**
  * モデルの選択欄の選択肢を、先頭の「選んでいない」と一緒に作る。
  *
- * @param override 上書きの欄か。上書きの先頭は「基本と同じ」、基本の先頭は「指定しない」。
- * @returns 選択肢。値は、`UNSET_VALUE` か、別名である。
+ * @param row 選択欄の行き先。上書きの先頭は「基本と同じ」、基本の先頭は「指定しない」。レビューだけが、codex のモデルも持つ。
+ * @returns 選択肢。値は、`UNSET_VALUE` か、モデルである。
  */
-export function modelOptions(override: boolean): readonly Choice<string>[] {
-  return [unsetChoice(override), ...MODEL_CHOICES];
+export function modelOptions(
+  row: Pick<ModelRow, "key" | "override">,
+): readonly Choice<string>[] {
+  return [unsetChoice(row.override), ...modelChoicesOf(row.key)];
+}
+
+function modelChoicesOf(key: ModelKey): readonly Choice<LaunchModel>[] {
+  return key === "reviewModel"
+    ? [...MODEL_CHOICES, ...CODEX_MODEL_CHOICES]
+    : MODEL_CHOICES;
 }
 
 /**
@@ -231,7 +282,7 @@ export function choiceChanges(
     const effort = parseEffort(raw);
     return effort === undefined ? undefined : { [key]: effort };
   }
-  const model = parseModel(raw);
+  const model = parseModel(key, raw);
   if (model === undefined) return undefined;
   const changes: Partial<LaunchChoices> = { [key]: model };
   if (key === MODEL_KEYS[0] && model === null) {
@@ -291,9 +342,12 @@ export function applyChanges(
   return { ...choices, ...changes };
 }
 
-function parseModel(raw: string): LaunchModel | null | undefined {
+function parseModel(
+  key: ModelKey,
+  raw: string,
+): LaunchModel | null | undefined {
   if (raw === UNSET_VALUE) return null;
-  return MODEL_CHOICES.find((choice) => choice.value === raw)?.value;
+  return modelChoicesOf(key).find((choice) => choice.value === raw)?.value;
 }
 
 function parseEffort(raw: string): LaunchEffort | null | undefined {

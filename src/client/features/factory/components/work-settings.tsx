@@ -26,11 +26,13 @@ import { ParallelWritesRow } from "@/client/features/factory/components/parallel
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useLaunchChoices } from "@/client/features/factory/hooks/use-launch-choices";
 import type { NumberSettingField } from "@/client/features/factory/hooks/use-setting-form";
+import { loginRowToFocus } from "@/client/features/factory/lib/factory-status-line";
 import { launchChoicesOf } from "@/client/features/factory/lib/launch-choice";
 import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import type { SwitchState } from "@/client/lib/switch-state";
+import { codexLoginSentence } from "@/shared/codex-login-text";
 import { loginSentence, type LoginState, loginState } from "@/shared/login";
 
 const USAGE_THRESHOLD_FIELDS = [
@@ -68,17 +70,31 @@ const LOGIN_ICONS: Readonly<Record<LoginState, LucideIcon>> = {
   logged_out: CircleAlertIcon,
 };
 
-/** 「ログイン」の行。状態の文と、ログインが要るときのコマンドの箱を置く。 */
-function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
+/** CLI のログインの行。状態の文と、ログインが要るときのコマンドの箱を置く。`takesFocus` は、ログインの問題を指してこのページへ移ったときに、この行がフォーカスを受けるか。 */
+function LoginRow({
+  title,
+  description,
+  icon: Icon,
+  sentence,
+  command,
+  showsCommand,
+  takesFocus,
+}: {
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  sentence: string;
+  command: string;
+  showsCommand: boolean;
+  takesFocus: boolean;
+}) {
   const rowTitleId = useId();
-  const state = loginState(login, now.getTime());
-  const Icon = LOGIN_ICONS[state];
 
   return (
     <SettingRow
       labelId={rowTitleId}
-      title="ログイン"
-      description="ファクトリーは専用のフォルダのログインで claude を動かします。"
+      title={title}
+      description={description}
       layout="stack"
     >
       {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
@@ -87,7 +103,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
       {/* tabIndex は、いつも付ける。フォーカスを受けた後にログインできたとき、外すとフォーカスが body に落ちるため。Tab の順には入らない。 */}
       <p
         tabIndex={-1}
-        data-arrival-focus={state === "logged_in" ? undefined : ANY_ARRIVAL}
+        data-arrival-focus={takesFocus ? ANY_ARRIVAL : undefined}
         className="flex items-start gap-2 text-sm focus:outline-none"
       >
         <Icon
@@ -95,23 +111,63 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
         <span className="min-w-0 text-pretty">
-          <WrappedText text={loginSentence(login, now)} />
+          <WrappedText text={sentence} />
         </span>
       </p>
       {/* ログインしたら、高さごと畳む。行の高さが一度に縮まないため。 */}
-      <BelowFieldReveal show={state !== "logged_in"}>
-        <CopyableCode code={login.command} className="pt-3" />
+      <BelowFieldReveal show={showsCommand}>
+        <CopyableCode code={command} className="pt-3" />
       </BelowFieldReveal>
     </SettingRow>
   );
 }
 
+// claude と、選んでいる codex の、ログインの行。
+function LoginRows({ factory, now }: { factory: Factory; now: Date }) {
+  const { login, codexLogin } = factory;
+  const state = loginState(login, now.getTime());
+  const focused = loginRowToFocus(factory, now);
+  return (
+    <>
+      <LoginRow
+        title="ログイン"
+        description="ファクトリーは専用のフォルダのログインで claude を動かします。"
+        icon={LOGIN_ICONS[state]}
+        sentence={loginSentence(login, now)}
+        command={login.command}
+        showsCommand={state !== "logged_in"}
+        takesFocus={focused === "claude"}
+      />
+      {codexLogin !== null && (
+        <LoginRow
+          title="Codex のログイン"
+          description="ファクトリーは専用のフォルダのログインで codex を動かします。"
+          icon={
+            codexLogin.state === "logged_in"
+              ? LOGIN_ICONS.logged_in
+              : LOGIN_ICONS.logged_out
+          }
+          sentence={codexLoginSentence(codexLogin.state)}
+          command={codexLogin.command}
+          showsCommand={codexLogin.state === "logged_out"}
+          takesFocus={focused === "codex"}
+        />
+      )}
+    </>
+  );
+}
+
 // 起動のモデルと effort のまとまり。選んだらすぐ保存する(`useLaunchChoices`)。
-function LaunchChoices({ settings }: { settings: Factory["settings"] }) {
-  const { choices, choose } = useLaunchChoices(launchChoicesOf(settings));
+function LaunchChoices({ factory }: { factory: Factory }) {
+  const { choices, choose } = useLaunchChoices(
+    launchChoicesOf(factory.settings),
+  );
   return (
     <LaunchChoiceGroup
       choices={choices}
+      codexLoggedOut={
+        factory.codexLogin !== null && factory.codexLogin.state !== "logged_in"
+      }
       onChoose={(key, raw) => void choose(key, raw)}
     />
   );
@@ -130,7 +186,7 @@ function WorkSettingGroups({
 
   return (
     <>
-      <LaunchChoices settings={settings} />
+      <LaunchChoices factory={factory} />
       <SettingGroup title="進め方">
         <ParallelRunsRow current={settings.parallelRuns} />
         <ParallelWritesRow current={settings.parallelWrites} />
@@ -177,14 +233,14 @@ function WorkSettingGroups({
         />
       </SettingGroup>
       <SettingGroup title="アカウント">
-        <LoginRow login={factory.login} now={now} />
+        <LoginRows factory={factory} now={now} />
       </SettingGroup>
     </>
   );
 }
 
 /**
- * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。
+ * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。レビューに codex のモデルを選んでいる間は、codex のログインも置く。
  *
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。選択欄とスイッチは、選ぶか押したらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`、`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

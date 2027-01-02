@@ -45,6 +45,7 @@ describe("ensureFactoryDirs", () => {
     "cache",
     "gh-empty",
     "gh-lent",
+    "codex",
   ])("creates the %s folder for its owner only", (name) => {
     ensureFactoryDirs(dirsUnder(join(base, "nested", "data")));
 
@@ -60,6 +61,7 @@ describe("ensureFactoryDirs", () => {
     "cache",
     "gh-empty",
     "gh-lent",
+    "codex",
   ])("tightens the permissions of an existing %s folder", (name) => {
     for (const folder of [
       "repos",
@@ -70,6 +72,7 @@ describe("ensureFactoryDirs", () => {
       "cache",
       "gh-empty",
       "gh-lent",
+      "codex",
     ]) {
       mkdirSync(join(base, folder), { mode: 0o755 });
     }
@@ -79,7 +82,7 @@ describe("ensureFactoryDirs", () => {
     expect(permissionsOf(join(base, name))).toBe(0o700);
   });
 
-  test("does not create the login folder", () => {
+  test("does not create the login folder of claude", () => {
     ensureFactoryDirs(dirsUnder(base));
 
     expect(() => statSync(join(base, "claude"))).toThrow();

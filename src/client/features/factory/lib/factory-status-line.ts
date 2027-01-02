@@ -87,6 +87,38 @@ export function withoutInternalErrorSurge(
   };
 }
 
+// claude か、選んでいる codex の、ログインの問題。どちらもログインしていれば undefined。
+function loginProblemOf(
+  factory: Factory,
+  now: Date,
+): "not_logged_in" | "login_expired" | "codex_not_logged_in" | undefined {
+  const claude = loginState(factory.login, now.getTime());
+  if (claude === "logged_out") return "not_logged_in";
+  if (claude === "expired") return "login_expired";
+  return factory.codexLogin === null || factory.codexLogin.state === "logged_in"
+    ? undefined
+    : "codex_not_logged_in";
+}
+
+/**
+ * ログインの問題を指して設定の「作業」のページへ移ったときに、フォーカスを受けるログインの行を決める。
+ *
+ * 知らせと同じ順で選ぶ。知らせが codex を指しているのに、期限が近いだけの claude の行が受けると、読み上げの利用者に、違う内容を先に読むため。
+ *
+ * @param factory ファクトリーの状態。
+ * @param now 今の時刻。
+ * @returns 受ける行。ログインに問題がなければ null。
+ */
+export function loginRowToFocus(
+  factory: Factory,
+  now: Date,
+): "claude" | "codex" | null {
+  if (loginProblemOf(factory, now) === "codex_not_logged_in") return "codex";
+  return loginState(factory.login, now.getTime()) === "logged_in"
+    ? null
+    : "claude";
+}
+
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
@@ -135,17 +167,10 @@ export function factoryStatusLine(
   }
   if (stale) return { text: STALE_DATA_TEXT, link: null, tone: "notice" };
   if (factory === null) return null;
-  const login = loginState(factory.login, now.getTime());
-  if (login === "logged_out") {
+  const loginProblem = loginProblemOf(factory, now);
+  if (loginProblem !== undefined) {
     return {
-      text: START_BLOCKED_TEXTS.not_logged_in,
-      link: TO_WORK_SETTINGS,
-      tone: "action",
-    };
-  }
-  if (login === "expired") {
-    return {
-      text: START_BLOCKED_TEXTS.login_expired,
+      text: START_BLOCKED_TEXTS[loginProblem],
       link: TO_WORK_SETTINGS,
       tone: "action",
     };
@@ -180,7 +205,10 @@ export function factoryStatusLine(
       tone: "notice",
     };
   }
-  if (login === "expiring" && factory.login.expiresAt !== null) {
+  if (
+    loginState(factory.login, now.getTime()) === "expiring" &&
+    factory.login.expiresAt !== null
+  ) {
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
       text: `claude のログインの期限が ${date} に切れます`,

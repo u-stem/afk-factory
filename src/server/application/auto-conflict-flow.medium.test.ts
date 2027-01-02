@@ -294,7 +294,7 @@ function build(settings: { autoRun: boolean }) {
     },
     git: { branchTaken: async () => false },
     ghLogin: { check: async () => true },
-    codexLogin: { check: async () => true },
+    codexLogin: { check: async () => "logged_in" },
     leakScanner: { available: async () => true },
     checkRepository: async () => ({
       kind: "allowed",

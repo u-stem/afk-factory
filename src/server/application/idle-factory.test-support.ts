@@ -14,6 +14,7 @@ const NOT_READ = {
 export const IDLE_FACTORY: Awaited<ReturnType<GetFactory>> = {
   settings: DEFAULT_FACTORY_SETTINGS,
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
+  codexLogin: null,
   usage: null,
   usageBlockingWindow: null,
   running: false,

@@ -440,6 +440,10 @@ describe("validateFactorySettingsChanges", () => {
   test.each<[string, Partial<FactorySettings>]>([
     ["base model", { agentModel: "sonnet" }],
     ["base model cleared", { agentModel: null }],
+    [
+      "codex model of the review",
+      { agentModel: "opus", reviewModel: "gpt-6-luna" },
+    ],
     ["base effort", { agentEffort: "xhigh" }],
     ["lowest effort", { agentEffort: "low" }],
     ["effort of the review without the base", { reviewEffort: "xhigh" }],
@@ -458,6 +462,12 @@ describe("validateFactorySettingsChanges", () => {
     ["agentModel", "an unknown name", { agentModel: "gpt" }],
     ["agentModel", "a full name", { agentModel: "claude-sonnet-5-5" }],
     ["agentModel", "a number", { agentModel: 1 }],
+    ["agentModel", "a codex model", { agentModel: "gpt-6-luna" }],
+    [
+      "textModel",
+      "a codex model",
+      { agentModel: "opus", textModel: "gpt-6-luna" },
+    ],
     ["planModel", "an empty string", { agentModel: "opus", planModel: "" }],
     ["agentEffort", "an unknown word", { agentEffort: "ultra" }],
     ["agentEffort", "a number", { agentEffort: 3 }],

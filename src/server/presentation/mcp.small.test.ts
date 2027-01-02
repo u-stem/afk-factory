@@ -48,6 +48,7 @@ const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
 const FINISHED_AT = new Date("2026-12-04T09:40:00.000Z");
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
+const CODEX_LOGIN_COMMAND = "CODEX_HOME=/data/login codex login";
 
 // 呼ばれたユースケースと引数を、呼ばれた順に残す。
 type Calls = unknown[][];
@@ -373,6 +374,7 @@ type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
 
 const FACTORY: Factory = {
   settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true, budgetUsd: 77 },
+  codexLogin: { state: "logged_out", command: CODEX_LOGIN_COMMAND },
   login: {
     loggedIn: true,
     expiresAt: new Date("2026-12-20T00:00:00.000Z"),
@@ -3697,6 +3699,7 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toEqual({
       settings: { autoRun: true },
+      codexLogin: { state: "logged_out" },
       login: { loggedIn: true, expiresAt: "2026-12-20T00:00:00.000Z" },
       running: true,
       inFlight: true,

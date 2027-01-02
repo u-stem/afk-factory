@@ -55,3 +55,27 @@ test("the model of each kind of work can be chosen after the base model", async 
 
   await expect(review).toHaveText("Sonnet");
 });
+
+// 偽の codex は、いつも、ログインしていないと答える。
+test("a codex model of the review tells how to log in to codex", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
+  const note = page.getByText("PR のレビューは、コードを動かさずに");
+  const login = page.getByRole("heading", { name: "Codex のログイン" });
+  await choose(page, BASE_MODEL, "Opus");
+  await expect(note).toHaveCount(0);
+
+  await choose(page, REVIEW_MODEL, "GPT-6 Luna");
+
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("Codex のログインを確認できるまで");
+  await expect(login).toBeVisible();
+  await expect(page.getByText(/^CODEX_HOME=.* codex login$/)).toBeVisible();
+
+  await choose(page, REVIEW_MODEL, "Sonnet");
+
+  await expect(note).toHaveCount(0);
+  await expect(login).toHaveCount(0);
+});

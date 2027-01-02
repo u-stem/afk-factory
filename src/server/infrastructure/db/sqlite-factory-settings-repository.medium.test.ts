@@ -64,7 +64,7 @@ const ALL_CHANGED: FactorySettings = {
   agentEffort: "high",
   reviewEffort: "xhigh",
   planModel: "sonnet",
-  reviewModel: "haiku",
+  reviewModel: "gpt-6-luna",
   textModel: "opus",
   readinessModel: "fable",
   commitSignature: "Made by the factory\n\nSigned-off-by: A <a@example.com>",

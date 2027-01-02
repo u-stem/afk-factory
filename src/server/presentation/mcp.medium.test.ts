@@ -655,6 +655,10 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      codexLogin: {
+        check: async () => "logged_in",
+        loginCommand: () => "codex login",
+      },
       onFailure: () => {},
       scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       surges: { open: () => null },

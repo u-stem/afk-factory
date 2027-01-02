@@ -32,7 +32,7 @@
 ## Codex の起動
 
 - Codex のモデルを渡した起動は、`claude` の代わりに `codex exec` を動かす
-  - 今の設定では、Codex のモデルを選べないので、まだどの起動も使わない
+  - 選べるのは、設定の「レビューのモデル」だけである
   - 起動の引数と設定の SSOT は、次の2つである
     - `src/server/infrastructure/agent/codex-runner.ts`
     - `src/server/infrastructure/agent/codex-config.ts`
@@ -44,6 +44,8 @@
   - Codex のセッションは、始めたモデルのまま続ける
     - 金額を、セッションの合計のトークン数から換算するためである
 - ログインは、`${XDG_DATA_HOME:-~/.local/share}/afktory/codex` を使う（`CODEX_HOME`）
+  - フォルダは、サーバーが起動のときに作る
+    - ないと、`codex login` も失敗するためである
   - 利用者がふだん使う `~/.codex` は、読まず、触らない
   - 次のファイルがあれば、起動を断る
     - `config.toml`、`environments.toml`、`.env`、`AGENTS.md`、`AGENTS.override.md`

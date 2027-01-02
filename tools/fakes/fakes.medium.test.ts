@@ -104,6 +104,7 @@ describe("writeFakes", () => {
     const commands = [
       "afktory",
       "caffeinate",
+      "codex",
       "claude",
       "gh",
       "git",

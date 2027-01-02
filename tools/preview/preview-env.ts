@@ -19,7 +19,7 @@ const PORT_ATTEMPTS = 20;
  * 開発モードでは、使い捨ての置き場の確かめが働かないので、DB とデータの置き場とログインのフォルダとポートは、ここで必ず渡す。
  *
  * @param root 見本を置いた使い捨てのフォルダ(`buildShowcase` に渡したもの)。
- * @param fakesBin 偽の claude、gh、git の包み、caffeinate を置いたフォルダ。
+ * @param fakesBin 偽の claude、codex、gh、git の包み、caffeinate を置いたフォルダ。
  * @param parent `bun preview` を動かした環境。許した変数だけを写す。
  * @param network 偽のレジストリの URL と、外への通信の見張りの URL。
  * @param port サーバーが待ち受けるポート。

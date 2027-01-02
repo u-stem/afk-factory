@@ -320,7 +320,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate`、CLI、`open`、`tailscale`、`sbx` と、git の包みを書き出す。
+ * 偽の `claude`、`codex`、`gh`、`caffeinate`、CLI、`open`、`tailscale`、`sbx` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -372,6 +372,8 @@ export async function writeFakes(
       join(fakes.bin, "git"),
     ]),
   );
+  // 本物の codex を動かさない。ログインを尋ねられたら、いつも、ログインしていないと答える。
+  await writeExecutable(join(fakes.bin, "codex"), "#!/bin/sh\nexit 1\n");
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
   await writeExecutable(
     join(fakes.bin, "caffeinate"),

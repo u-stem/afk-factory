@@ -22,7 +22,7 @@ export type StartBlockedReason =
 /**
  * 着手を止めている理由と、してほしいことの文。ファクトリーの知らせと、ブラウザの通知が使う。文の終わりの「。」は、出す側が決める。
  *
- * 前の2つは、ログインの問題の文である。
+ * 前の3つは、claude か codex のログインの問題の文である(`isLoginReason`)。
  */
 export const START_BLOCKED_TEXTS = {
   not_logged_in: "claude にログインしてください",
@@ -44,6 +44,24 @@ export function isStartBlockedReason(
   reason: string | null,
 ): reason is StartBlockedReason {
   return reason !== null && Object.hasOwn(START_BLOCKED_TEXTS, reason);
+}
+
+// claude か codex のログインの問題。
+const LOGIN_REASONS = [
+  "not_logged_in",
+  "login_expired",
+  "codex_not_logged_in",
+] as const satisfies readonly StartBlockedReason[];
+
+/**
+ * 理由が、claude か codex のログインの問題かを答える。設定の「作業」のページに、ログインの行がある。
+ *
+ * @param reason 着手しなかった理由。なければ null。
+ */
+export function isLoginReason(
+  reason: string | null,
+): reason is (typeof LOGIN_REASONS)[number] {
+  return LOGIN_REASONS.some((candidate) => candidate === reason);
 }
 
 /**
