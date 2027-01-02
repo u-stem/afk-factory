@@ -363,7 +363,7 @@ describe("close_pull_request", () => {
     "Read the pull request on GitHub first",
     "GitHub account of the user",
     "starts over from scratch and costs money",
-    "approved or set to merge by itself",
+    "pull_request_approved or auto_merge_enabled",
     "change_request_waiting",
     "close_unconfirmed",
   ])("tells in its description: %s", async (words) => {

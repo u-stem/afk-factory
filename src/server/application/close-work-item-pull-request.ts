@@ -3,7 +3,10 @@ import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish
 import { CountedFailure } from "@/server/application/loggable-error";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
-import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
 import type {
   InReviewRun,
   RunRepository,
@@ -21,6 +24,7 @@ import type { CloseReason } from "@/server/domain/run";
  * - `closed_not_finished`: PR は閉じたが、タスクを中止にできなかった。タスクは、次の PR の取り込みが追いつく
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も変えず、PR も閉じない
  * - `change_request_waiting`: MCP の入口からの操作で、人か GitHub の依頼が並んでいる。閉じると取り下げるので、何も変えず、PR も閉じない
+ * - `pull_request_approved`、`auto_merge_enabled`: MCP の入口からの操作で、PR が承認されているか、自動マージが入っている。マージすると決めたものなので、何も変えず、PR も閉じない
  */
 export type CloseRefusal =
   | "not_found"
@@ -31,7 +35,9 @@ export type CloseRefusal =
   | "close_unconfirmed"
   | "closed_not_finished"
   | "factory_held"
-  | "change_request_waiting";
+  | "change_request_waiting"
+  | "pull_request_approved"
+  | "auto_merge_enabled";
 
 type CloseWorkItemPullRequestResult =
   | {
@@ -75,6 +81,8 @@ const REQUEST_WAITING = {
   ok: false,
   reason: "change_request_waiting",
 } as const;
+const APPROVED = { ok: false, reason: "pull_request_approved" } as const;
+const AUTO_MERGE = { ok: false, reason: "auto_merge_enabled" } as const;
 
 type CloseDeps = {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
@@ -109,6 +117,8 @@ type CloseDeps = {
  * 「やり直す」でも同じである。閉じた PR のレビューのタスクは終わり、やり直しで作る新しい PR とは結ばない。
  * MCP の入口(`entry` が `mcp`)からは、人か GitHub の依頼が並んでいる間は、閉じずに `change_request_waiting` を返す(`keepsPullRequestOpen`)。
  * 閉じると、並んでいる依頼を取り下げるためである。確かめは、始めるときと、閉じる直前の2回行う。閉じている間に来た依頼は、取り下げる。
+ * MCP の入口からは、承認された PR は `pull_request_approved` を、自動マージの入った PR は `auto_merge_enabled` を返して、閉じない。どちらかを読めなければ `close_failed` を返す。
+ * 読むのは、PR が開いているかを確かめる読みと同じで、足さない。
  * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も変えず、PR も閉じずに `factory_held` を返す。
  * PR を閉じるのは、GitHub への書き込みだからである。更新の前の確かめが、書き込みの途中を見落とさないよう、閉じる直前にも確かめる。
  * タスクの種別は問わない。
@@ -125,7 +135,7 @@ type CloseDeps = {
  *
  * @param deps タスクと実行と修正依頼の保存先、PR の ports、時刻の ports、失敗を記録する関数。
  *   `onError` は、PR を閉じられなかった理由を記録する。
- * @returns 新しい作業の開始を止めていれば `factory_held` を、タスクがなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、MCP からで、落としてはいけない依頼が並んでいれば `change_request_waiting` を、PR が開いていないか閉じる前にタスクが動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後にタスクを終えられなければ `closed_not_finished` を返す関数。
+ * @returns 新しい作業の開始を止めていれば `factory_held` を、タスクがなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、MCP からで、落としてはいけない依頼が並んでいれば `change_request_waiting` を、MCP からで、承認されているか自動マージが入っていれば `pull_request_approved` か `auto_merge_enabled` を、PR が開いていないか閉じる前にタスクが動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後にタスクを終えられなければ `closed_not_finished` を返す関数。
  *   タスクが中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
  */
 export function createCloseWorkItemPullRequest(
@@ -140,19 +150,20 @@ export function createCloseWorkItemPullRequest(
     if (!judged.ok) return judged;
     const { origin, prNumber } = judged;
 
-    const state = (await deps.pullRequests.state(origin.repository, prNumber))
-      ?.state;
-    // 閉じ済みとマージ済みを、成功とみなさない。画面が読み直し、取り込みの普通の流れに任せる。
-    if (state === "merged" || state === "closed") return CONFLICT;
+    const status = await deps.pullRequests.state(origin.repository, prNumber);
     // 読めないときは、開いているか分からない。閉じずに、失敗として返す。
-    if (state === undefined) return closeFailed(deps, id, prNumber, undefined);
+    if (status === undefined) return closeFailed(deps, id, prNumber, undefined);
+    // 閉じ済みとマージ済みを、成功とみなさない。画面が読み直し、取り込みの普通の流れに任せる。
+    if (status.state !== "open") return CONFLICT;
     // 状態を読む間に、修正依頼が自動で始まったかもしれない。閉じる直前に読み直し、閉じずに断る。
     if (originOf(id)?.id !== origin.id) return CONFLICT;
     // 状態を読む間に、止める頼みが来たかもしれない。書き込みの直前にも確かめる。
     if (deps.hold.active()) return FACTORY_HELD;
     // 状態を読む間に、依頼が来たかもしれない。
-    const dropped = droppedRequestRefusal(deps, id, input.entry);
-    if (dropped !== undefined) return dropped;
+    const refused =
+      droppedRequestRefusal(deps, id, input.entry) ??
+      mergeChoiceRefusal(deps, id, prNumber, status, input.entry);
+    if (refused !== undefined) return refused;
     const closed = await deps.pullRequests.close({
       fullName: origin.repository,
       number: prNumber,
@@ -210,6 +221,29 @@ function droppedRequestRefusal(
   return someEntryAnswers("keepsPullRequestOpen", queued?.entries ?? [])
     ? REQUEST_WAITING
     : undefined;
+}
+
+// 承認された PR と、自動マージを入れた PR は、任せたエージェントには閉じさせない。マージすると決めたものを、取り消さないため。
+// どちらかを読めなかったときは、状態を読めなかったときと同じく、閉じない。
+// 画面と端末とデバイスからは、人が選ぶので、断らない。
+function mergeChoiceRefusal(
+  deps: Pick<CloseDeps, "onError">,
+  id: string,
+  prNumber: number,
+  { approved, autoMerge }: Extract<PullRequestStatus, { state: "open" }>,
+  entry: DecisionEntry,
+) {
+  if (entry !== "mcp") return undefined;
+  if (approved === null || autoMerge === null) {
+    return closeFailed(
+      deps,
+      id,
+      prNumber,
+      "its approval and auto-merge could not be read",
+    );
+  }
+  if (approved) return APPROVED;
+  return autoMerge ? AUTO_MERGE : undefined;
 }
 
 // 閉じたタスクを中止にして、閉じた理由と入口を残す。確認待ちを離れていれば、何も書かず偽を返す。

@@ -700,3 +700,51 @@ describe("createCloseAndCancelWorkItem while a change request waits", () => {
     ]);
   });
 });
+
+describe("createCloseAndCancelWorkItem for a pull request that is approved or set to auto-merge", () => {
+  const OVER_MCP = { ...INPUT, entry: "mcp" } as const;
+  const open = (
+    approved: boolean | null,
+    autoMerge: boolean | null,
+  ): PullRequestStatus => ({
+    state: "open",
+    mergeable: "mergeable",
+    baseRefName: "main",
+    headSha: null,
+    approved,
+    autoMerge,
+  });
+
+  test.each([
+    ["it is approved", open(true, false), "pull_request_approved"],
+    ["it is set to auto-merge", open(false, true), "auto_merge_enabled"],
+    ["its approval cannot be read", open(null, false), "close_failed"],
+    ["its auto-merge cannot be read", open(false, null), "close_failed"],
+  ] as const)(
+    "does not let MCP close it when %s",
+    async (_case, status, reason) => {
+      const { closeAndCancel, steps } = setUp({ status });
+
+      const result = await closeAndCancel("item-1", OVER_MCP);
+
+      expect([result, steps]).toEqual([{ ok: false, reason }, ["state"]]);
+    },
+  );
+
+  test.each(["screen", "phone"] as const)(
+    "closes an approved one with auto-merge for a person on the %s",
+    async (entry) => {
+      const { closeAndCancel } = setUp({ status: open(true, true) });
+
+      expect(await closeAndCancel("item-1", { ...INPUT, entry })).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("closes for a person when the approval cannot be read", async () => {
+    const { closeAndCancel } = setUp({ status: open(null, null) });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({ ok: true });
+  });
+});
