@@ -206,6 +206,7 @@ function addReview(
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: options.mode ?? "read_only",
+    allowedMode: options.mode ?? "read_only",
     trigger: "label",
     draftPolicy: options.draftPolicy ?? "others",
     createdAt: FINISHED,
@@ -328,6 +329,7 @@ const LOCAL: LocalNames = {
     },
     { path: "/Users/tester", placeholder: "~" },
   ],
+  people: [],
   userName: "tester",
 };
 
@@ -1532,6 +1534,7 @@ describe("the gates on the text of the agent", () => {
     addReview("1", { report: report({ summary: "see /Users/tester" }) });
     const { world, run } = setUp({
       folders: [{ path: "/Users/tester", placeholder: "/Users/tester/a" }],
+      people: [],
       userName: "tester",
     });
 

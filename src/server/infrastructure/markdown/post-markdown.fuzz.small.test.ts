@@ -17,7 +17,7 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 // 描画した HTML に、コードとリンクの外の `@名前` が残らないことを確かめる。
 // 種は固定で、毎回同じ文を作る。数と長さの上限で、時間を抑える。
 
-const NAMES: LocalNames = { folders: [], userName: "" };
+const NAMES: LocalNames = { folders: [], people: [], userName: "" };
 
 const SAMPLES = 500;
 const SEED = 20_260_101;

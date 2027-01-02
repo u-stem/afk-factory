@@ -2358,6 +2358,15 @@ describe("listRevisionPushes", () => {
     },
   );
 
+  test("reads the mode that the pull request allowed when the review only read because of its model", () => {
+    addPush(["review_finding"]);
+    addReview("read_only");
+    db.run(sql`UPDATE pull_request_reviews SET allowed_mode = 'executing'`);
+    addFindingOrigin("run-3");
+
+    expect(list()[0]?.entries[0]?.finding?.reviewMode).toBe("executing");
+  });
+
   test("reads a finding whose review is gone without a mode", () => {
     addPush(["review_finding"]);
     addFindingOrigin(null);

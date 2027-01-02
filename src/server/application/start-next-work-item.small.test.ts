@@ -2629,6 +2629,7 @@ describe("createStartNextWorkItem", () => {
       "login_expired",
       {
         login: { loggedIn: true, expiresAt: NOW },
+        settings: CODEX_REVIEWS,
         ghLoggedIn: false,
         inReview: 3,
       },

@@ -116,9 +116,10 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
   return (
     <CiFileCard
       file={file}
+      content={content}
       action={
         diff?.expandable === true && (
-          <ExpandAllButton path={file.path} onClick={expandAll} />
+          <ExpandAllButton path={file.shownPath} onClick={expandAll} />
         )
       }
     >
@@ -138,7 +139,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
             >
               <PendingLabel pending={pending} pendingText="読み込み中">
                 {/* 同じ文のボタンが並ぶので、読み上げにだけパスを足す。 */}
-                <span className="sr-only">{file.path} の</span>
+                <span className="sr-only">{file.shownPath} の</span>
                 {SHOW_DIFF_TEXT}
               </PendingLabel>
             </m.button>
@@ -154,7 +155,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
           <FileDiff
             ref={regionRef}
             diff={diff}
-            label={diffRegionLabel(file.path)}
+            label={diffRegionLabel(file.shownPath)}
           />
         </div>
       )}

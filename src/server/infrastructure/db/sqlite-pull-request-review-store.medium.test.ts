@@ -83,6 +83,7 @@ function review(
     viewerLogin: "me",
     configSha: CONFIG,
     mode: "read_only",
+    allowedMode: overrides.mode ?? "read_only",
     trigger: "label",
     draftPolicy: "others",
     createdAt: NOW,
@@ -195,6 +196,34 @@ describe("findByRunId", () => {
     );
   });
 
+  test("keeps the mode of the run apart from the mode that the pull request allows", () => {
+    store.record(review({ mode: "read_only", allowedMode: "executing" }));
+
+    expect(store.findByRunId("run-1")).toMatchObject({
+      mode: "read_only",
+      allowedMode: "executing",
+    });
+  });
+
+  test.each(["read_only", "executing"] as const)(
+    "takes the mode as the allowed one for a record from before the column: %s",
+    (mode) => {
+      store.record(review({ mode }));
+      db.run(sql`UPDATE pull_request_reviews SET allowed_mode = NULL`);
+
+      expect(store.findByRunId("run-1")?.allowedMode).toBe(mode);
+    },
+  );
+
+  test("throws for a record whose allowed mode is not known", () => {
+    store.record(review());
+    db.run(sql`UPDATE pull_request_reviews SET allowed_mode = 'odd'`);
+
+    expect(() => store.findByRunId("run-1")).toThrow(
+      "Invalid pull request review row review-1: allowed_mode invalid_value",
+    );
+  });
+
   test("throws for a record whose trigger is not known", () => {
     store.record(review());
     db.run(sql`UPDATE pull_request_reviews SET trigger = 'odd'`);
@@ -217,6 +246,27 @@ describe("findByRunId", () => {
     store.record({ ...review(), draftPolicy: "all" });
 
     expect(store.findByRunId("run-1")?.draftPolicy).toBe("all");
+  });
+});
+
+describe("changeMode", () => {
+  test("changes only the mode of the run", () => {
+    store.record(review({ mode: "executing" }));
+
+    store.changeMode("run-1", "read_only");
+
+    expect(store.findByRunId("run-1")).toMatchObject({
+      mode: "read_only",
+      allowedMode: "executing",
+    });
+  });
+
+  test("leaves the record of another run as it is", () => {
+    store.record(review({ mode: "executing" }));
+
+    store.changeMode("run-2", "read_only");
+
+    expect(store.findByRunId("run-1")?.mode).toBe("executing");
   });
 });
 
@@ -917,6 +967,8 @@ describe("findRereview and whether the previous review can be trusted", () => {
     runId: string,
     options: {
       readonly mode?: "executing" | "read_only";
+      /** PR が許す方式。省くと、方式と同じ。 */
+      readonly allowedMode?: "executing" | "read_only";
       readonly trigger?: "label" | "reply" | "relabel" | "fix";
       /** 頼みに結果を入れた、前のレビュー。省くと、入れていない。 */
       readonly shown?: string;
@@ -928,6 +980,7 @@ describe("findRereview and whether the previous review can be trusted", () => {
         id,
         runId,
         mode: options.mode ?? "executing",
+        allowedMode: options.allowedMode ?? options.mode ?? "executing",
         trigger: options.trigger ?? "label",
         createdAt: new Date(EARLIER.getTime() + options.at),
       }),
@@ -949,6 +1002,23 @@ describe("findRereview and whether the previous review can be trusted", () => {
 
   test("does not trust a previous review that did not run code", () => {
     reported("review-1", "run-1", { mode: "read_only", at: 0 });
+
+    expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("trusts a previous review that only read because of its model", () => {
+    reported("review-1", "run-1", {
+      mode: "read_only",
+      allowedMode: "executing",
+      at: 0,
+    });
+
+    expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("does not trust a previous review that only read, from before the allowed mode was recorded", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
+    db.run(sql`UPDATE pull_request_reviews SET allowed_mode = NULL`);
 
     expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(false);
   });
@@ -1056,13 +1126,14 @@ function addFix(
     readonly conflictHeadSha?: string | null;
     readonly baseSha?: string | null;
     readonly findingRunId?: string | null;
+    /** 前のレビューの PR が許す方式。省くと `executing`。 */
     readonly reviewMode?: string;
   } = {},
 ) {
   // 前のレビュー。報告と、方式と、判断を持つ。
   store.record(review({ createdAt: EARLIER, mode: "read_only" }));
   db.run(
-    sql`UPDATE pull_request_reviews SET mode = ${options.reviewMode ?? "executing"} WHERE run_id = 'run-1'`,
+    sql`UPDATE pull_request_reviews SET mode = 'executing', allowed_mode = ${options.reviewMode ?? "executing"} WHERE run_id = 'run-1'`,
   );
   db.run(
     sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
@@ -1170,7 +1241,18 @@ describe("findRereview of a re-review after a fix", () => {
     ]);
   });
 
-  test("reads the method that the review had", () => {
+  test("reads the mode of a review from before the allowed mode was recorded", () => {
+    addFix();
+    db.run(
+      sql`UPDATE pull_request_reviews SET allowed_mode = NULL, mode = 'executing' WHERE run_id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").fix?.findings).toEqual([
+      { reviewMode: "executing", reviewedHeadSha: HEAD },
+    ]);
+  });
+
+  test("reads the method that the pull request allowed", () => {
     addFix({ reviewMode: "read_only" });
 
     expect(

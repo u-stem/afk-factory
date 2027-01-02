@@ -181,6 +181,8 @@ const CI_FILE_LIST = {
   files: [
     {
       path: ".github/workflows/ci.yml",
+      shownPath: ".github/workflows/ci.yml",
+      hasHiddenCharacters: false,
       change: "modified",
       kind: "file",
       modeChange: null,
@@ -791,6 +793,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         kind: "text",
         before: "on: push\n",
         after: "on: pull_request\n",
+        hasHiddenCharacters: false,
       },
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
@@ -9865,7 +9868,12 @@ describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
   test("returns the content before and after", async () => {
     expect(await send(fakeUseCases(), PATH)).toEqual({
       status: 200,
-      body: { kind: "text", before: "on: push\n", after: "on: pull_request\n" },
+      body: {
+        kind: "text",
+        before: "on: push\n",
+        after: "on: pull_request\n",
+        hasHiddenCharacters: false,
+      },
     });
   });
 

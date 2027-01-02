@@ -9,13 +9,20 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { entryKind } from "@/server/domain/ci-files";
+import { showHiddenCharactersOfSides } from "@/server/domain/hidden-characters";
 
-/** 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。 */
+/**
+ * 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。
+ *
+ * 描いても見えない文字は、印に替えてある(`showHiddenCharactersOfSides`)。
+ * `hasHiddenCharacters` は、止めたコミットの側に、その文字があるか。消すだけの変更では偽になる。承認しないよう勧める相手ではないため。
+ */
 type CiFileContent =
   | {
       readonly kind: "text";
       readonly before: string | null;
       readonly after: string | null;
+      readonly hasHiddenCharacters: boolean;
     }
   | { readonly kind: "binary" };
 
@@ -45,6 +52,7 @@ function textOf(read: BlobRead | null): string | null {
  * 画面が見せたコミット(`head`)が、止めたコミットと違えば `conflict` にする。見ていない変更を読ませないため。
  * パスが CI のファイルの一覧にないか、どちらかの側がファイルでなければ `not_listed` にする。
  * 中身は、複製から blob を直接読む。`.gitattributes` や textconv で、見え方を偽らせないため。
+ * 人は、画面で見た変更を許す。見えない文字をそのまま渡すと、隠れたコードに気づけないので、印に替えて返す。
  * バイナリかは、中身に NUL があるかで決める。どちらかが `CI_FILE_CONTENT_MAX_BYTES` を超えれば `too_large` にする。
  *
  * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
@@ -72,7 +80,9 @@ export function createReadCiFile(deps: {
     const readSide = async (oid: string | null) =>
       oid === null
         ? null
-        : deps.git.readBlob(run.repository, oid, CI_FILE_CONTENT_MAX_BYTES);
+        : deps.git.readBlob(run.repository, oid, CI_FILE_CONTENT_MAX_BYTES, {
+            keepBom: true,
+          });
     const [before, after] = await Promise.all([
       readSide(entry.oldOid),
       readSide(entry.newOid),
@@ -82,9 +92,13 @@ export function createReadCiFile(deps: {
     if (reads.some((read) => read?.kind === "binary")) {
       return { ok: true, value: { kind: "binary" } };
     }
+    const { hiddenAfter, ...shown } = showHiddenCharactersOfSides(
+      textOf(before),
+      textOf(after),
+    );
     return {
       ok: true,
-      value: { kind: "text", before: textOf(before), after: textOf(after) },
+      value: { kind: "text", ...shown, hasHiddenCharacters: hiddenAfter },
     };
   };
 }

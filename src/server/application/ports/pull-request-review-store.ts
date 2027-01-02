@@ -129,11 +129,10 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly viewerLogin: string;
   /** 指示と拡張を読んだ、既定のブランチの先頭のコミット。 */
   readonly configSha: string;
-  /**
-   * PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。
-   * 読むことしかできないモデル(`modelReadOnlyReason`)で読んだだけのときも、PR が許していれば `executing` である。
-   */
+  /** この実行の方式。 */
   readonly mode: ReviewMode;
+  /** PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。読むことしかできないモデルで読んだだけなら、方式と違う。 */
+  readonly allowedMode: ReviewMode;
   readonly trigger: ReviewTrigger;
   /** 準備のときに読んだ、レビューの投稿方法の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
   readonly draftPolicy: ReviewDraft;
@@ -171,6 +170,16 @@ export interface PullRequestReviewStore {
       keyof ReviewExecution | "reads" | "previous" | "changes" | "diffRead"
     >,
   ): void;
+
+  /**
+   * 実行の方式を、書き換える。
+   *
+   * 読み始める前に止まった実行を再開したときに、レビューのモデルが変わっていれば、方式も変わるために使う。
+   *
+   * @param runId 実行の ID。
+   * @param mode 新しい方式。
+   */
+  changeMode(runId: string, mode: ReviewMode): void;
 
   /**
    * 準備のときに決めた、PR の変更の範囲を、実行の記録に書く。

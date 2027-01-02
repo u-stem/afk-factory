@@ -268,6 +268,7 @@ export function seedReviews(context: ShowcaseContext): void {
         viewerLogin: "kumo-labs",
         configSha: SHA("2"),
         mode: seed.mode,
+        allowedMode: seed.mode,
         trigger: "label",
         draftPolicy: "others",
         createdAt: ago(agoMinutes),

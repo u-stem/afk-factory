@@ -52,7 +52,7 @@ export type TreeDiffEntry = TreeChange & {
  * blob を読んだ結果。
  *
  * 中身に NUL があればバイナリとする（属性は見ない）。上限より大きければ、中身を読まない。
- * `text` は UTF-8 として読むので、不正なバイトは置き換わり、BOM は落ちる。NUL の判定には影響しない。
+ * `text` は UTF-8 として読むので、不正なバイトは置き換わり、BOM は落ちる(`readBlob` の `keepBom` で残せる)。NUL の判定には影響しない。
  */
 export type BlobRead =
   | { readonly kind: "text"; readonly text: string }
@@ -549,9 +549,15 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param oid blob の ID。差分（`treeDiff`）から得たもの。blob でなければ(サブモジュールのコミットなど)失敗するので、呼ぶ側が除く。
    * @param maxBytes 読む大きさの上限（バイト）。超えれば中身を読まない。
+   * @param options `keepBom` が真なら、先頭の BOM を残す。見えない文字を人に見せるときに使う。
    * @returns 読んだ結果。
    */
-  readBlob(fullName: string, oid: string, maxBytes: number): Promise<BlobRead>;
+  readBlob(
+    fullName: string,
+    oid: string,
+    maxBytes: number,
+    options?: { readonly keepBom: boolean },
+  ): Promise<BlobRead>;
   /**
    * 複製から、コミットの木の1つのパスを、種類を確かめて読む。
    *

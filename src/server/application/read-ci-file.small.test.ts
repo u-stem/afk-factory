@@ -96,6 +96,7 @@ function setUp(
   } = {},
 ) {
   const limits: number[] = [];
+  const keeps: unknown[] = [];
   const run = "run" in options ? options.run : HELD;
   const read = createReadCiFile({
     runs: { findById: () => run },
@@ -109,8 +110,9 @@ function setUp(
       { targetShas: () => [] },
     ),
     git: {
-      readBlob: async (_fullName, oid, maxBytes) => {
+      readBlob: async (_fullName, oid, maxBytes, how) => {
         limits.push(maxBytes);
+        keeps.push(how);
         return (
           options.blobs?.[oid] ?? {
             kind: "text",
@@ -120,7 +122,7 @@ function setUp(
       },
     },
   });
-  return { read, limits };
+  return { read, limits, keeps };
 }
 
 describe("createReadCiFile", () => {
@@ -131,7 +133,12 @@ describe("createReadCiFile", () => {
       await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
     ).toEqual({
       ok: true,
-      value: { kind: "text", before: "text of 1", after: "text of 2" },
+      value: {
+        kind: "text",
+        before: "text of 1",
+        after: "text of 2",
+        hasHiddenCharacters: false,
+      },
     });
   });
 
@@ -155,10 +162,69 @@ describe("createReadCiFile", () => {
         await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
       ).toEqual({
         ok: true,
-        value: { kind: "text", ...sides },
+        value: { kind: "text", ...sides, hasHiddenCharacters: false },
       });
     },
   );
+
+  test.each([
+    [
+      "before",
+      OLD,
+      {
+        before: "a<hidden U+200B>b",
+        after: "text of 2",
+        hasHiddenCharacters: false,
+      },
+    ],
+    [
+      "after",
+      NEW,
+      {
+        before: "text of 1",
+        after: "a<hidden U+200B>b",
+        hasHiddenCharacters: true,
+      },
+    ],
+  ])(
+    "marks the characters that cannot be seen and tells whether the change leaves them (%s)",
+    async (_case, oid, shown) => {
+      const { read } = setUp({
+        blobs: { [oid]: { kind: "text", text: "a\u200bb" } },
+      });
+
+      expect(
+        await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
+      ).toEqual({ ok: true, value: { kind: "text", ...shown } });
+    },
+  );
+
+  test("keeps long hidden runs apart when only their ends differ", async () => {
+    const run = "\u{e0100}".repeat(4);
+    const { read } = setUp({
+      blobs: {
+        [OLD]: { kind: "text", text: `${run}\u{e0101}` },
+        [NEW]: { kind: "text", text: `${run}\u{e0102}` },
+      },
+    });
+
+    const result = await read("item-1", "run-1", {
+      path: WORKFLOW,
+      head: HEAD,
+    });
+
+    const value = result.ok ? result.value : undefined;
+    const sides = value?.kind === "text" ? [value.before, value.after] : [];
+    expect(new Set(sides).size).toBe(2);
+  });
+
+  test("asks for the byte order mark", async () => {
+    const { read, keeps } = setUp();
+
+    await read("item-1", "run-1", { path: WORKFLOW, head: HEAD });
+
+    expect(keeps).toEqual([{ keepBom: true }, { keepBom: true }]);
+  });
 
   test("reads with the content limit", async () => {
     const { read, limits } = setUp();

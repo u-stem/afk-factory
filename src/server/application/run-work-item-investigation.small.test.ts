@@ -636,7 +636,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },
-    local: { folders: [], userName: "" },
+    local: { folders: [], people: [], userName: "" },
     logError: (message, error) => {
       logged.push([message, error]);
     },
@@ -736,6 +736,7 @@ function setUp(options: Options = {}) {
       record: () => {},
       findByRunId: () => undefined,
       findRereview: () => ({ trigger: "label", replies: [], previous: null }),
+      changeMode: () => {},
       recordPrevious: () => {},
       settle: () => {},
       beginReads: () => {},

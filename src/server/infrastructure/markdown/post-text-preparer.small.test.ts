@@ -26,6 +26,7 @@ const OMITTED_SUGGESTION =
 
 const names: LocalNames = {
   folders: [{ path: "/Users/alice", placeholder: HOME_PLACEHOLDER }],
+  people: [],
   userName: "alice",
 };
 

@@ -94,7 +94,7 @@ function setUp(
     readonly sizesMissing?: boolean;
   } = {},
 ) {
-  const blobReads: [string, number][] = [];
+  const blobReads: [string, number, unknown][] = [];
   const sizeReads: (readonly string[])[] = [];
   const run = "run" in options ? options.run : HELD;
   const list = createListCiFiles({
@@ -110,8 +110,8 @@ function setUp(
       { targetShas: () => [] },
     ),
     git: {
-      readBlob: async (_fullName, oid, maxBytes) => {
-        blobReads.push([oid, maxBytes]);
+      readBlob: async (_fullName, oid, maxBytes, how) => {
+        blobReads.push([oid, maxBytes, how]);
         return options.blobs?.[oid] ?? { kind: "text", text: "on: push\n" };
       },
       blobSizes: async (_fullName, oids) => {
@@ -135,6 +135,8 @@ describe("createListCiFiles", () => {
         files: [
           {
             path: ".github/workflows/ci.yml",
+            shownPath: ".github/workflows/ci.yml",
+            hasHiddenCharacters: false,
             change: "modified",
             kind: "file",
             modeChange: null,
@@ -279,6 +281,67 @@ describe("createListCiFiles", () => {
       before: "old-target",
       after: null,
     });
+  });
+
+  test("marks the characters of a path that cannot be seen", async () => {
+    const path = ".github/workflows/c\u200bi.yml";
+    const { list } = setUp({ entries: [entry(path)] });
+
+    const result = await list("item-1", "run-1");
+
+    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+      path,
+      shownPath: ".github/workflows/c<hidden U+200B>i.yml",
+      hasHiddenCharacters: true,
+    });
+  });
+
+  test("tells no hidden character for a deleted file", async () => {
+    const { list } = setUp({
+      entries: [
+        entry(".github/workflows/c\u200bi.yml", { status: "D", newOid: null }),
+      ],
+    });
+
+    const result = await list("item-1", "run-1");
+
+    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+      shownPath: ".github/workflows/c<hidden U+200B>i.yml",
+      hasHiddenCharacters: false,
+    });
+  });
+
+  test.each([
+    ["before", "1", false],
+    ["after", "2", true],
+  ])(
+    "marks the characters of a link target that cannot be seen (%s)",
+    async (side, digit, hasHiddenCharacters) => {
+      const { list } = setUp({
+        entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
+        blobs: { [digit.repeat(40)]: { kind: "text", text: "a\u200bb" } },
+      });
+
+      const result = await list("item-1", "run-1");
+
+      expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+        link: { [side]: "a<hidden U+200B>b" },
+        hasHiddenCharacters,
+      });
+    },
+  );
+
+  test("asks for the byte order mark of a link target", async () => {
+    const { list, blobReads } = setUp({
+      entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
+    });
+
+    await list("item-1", "run-1");
+
+    expect(blobReads.map(([, , how]) => how)).toEqual([
+      { keepBom: true },
+      { keepBom: true },
+    ]);
   });
 
   test("gives no target for the side of a link that was a file", async () => {

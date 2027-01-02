@@ -199,6 +199,7 @@ function addReview(
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: options.mode ?? "executing",
+    allowedMode: options.mode ?? "executing",
     trigger: "label",
     draftPolicy: "others",
     createdAt: FINISHED,
@@ -1193,12 +1194,20 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("not_current_pull_request");
   });
 
-  test("records a review that read only", async () => {
+  test("records a review of a pull request that may only be read", async () => {
+    db.run(
+      sql`UPDATE pull_request_reviews SET mode = 'read_only', allowed_mode = 'read_only' WHERE id = 'review-record'`,
+    );
+
+    expect(await outcomeOf()).toBe("untrusted_chain");
+  });
+
+  test("hands off the findings of a review that only read because of its model", async () => {
     db.run(
       sql`UPDATE pull_request_reviews SET mode = 'read_only' WHERE id = 'review-record'`,
     );
 
-    expect(await outcomeOf()).toBe("untrusted_chain");
+    expect(await outcomeOf()).toBe("handed_off");
   });
 
   test.each(["done", "canceled", "failed"])(

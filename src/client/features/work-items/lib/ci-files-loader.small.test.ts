@@ -16,6 +16,8 @@ const HEAD = "b".repeat(40);
 
 const SMALL: CiFileEntry = {
   path: ".github/workflows/ci.yml",
+  shownPath: ".github/workflows/ci.yml",
+  hasHiddenCharacters: false,
   change: "modified",
   kind: "file",
   modeChange: null,
@@ -43,6 +45,7 @@ const TEXT: CiFileContentAnswer = {
   kind: "text",
   before: "a: 1\n",
   after: "a: 2\n",
+  hasHiddenCharacters: false,
 };
 
 // 止めた一時停止の実行。loader が読む項目だけを持つ。
