@@ -151,7 +151,13 @@ const escalate = (cmd: string): Call =>
 const runner = createCodexRunner({
   command: at("codex"),
   loginDir,
-  privateFolders: [at("home"), at("home/data"), ...readSystemTempFolders()],
+  // 本物の置き場でも、同じフォルダが2回並ぶ。
+  privateFolders: [
+    at("home"),
+    at("home/data"),
+    at("home/data"),
+    ...readSystemTempFolders(),
+  ],
   port: () => api.port,
   emptyGhConfig: at("home/data/gh-empty"),
   runsDir: at("home/data/runs"),

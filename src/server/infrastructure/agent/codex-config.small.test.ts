@@ -29,6 +29,24 @@ describe("codexConfigText", () => {
     });
   });
 
+  test("writes a folder once when it is given twice", () => {
+    expect(
+      read({
+        denied: ["/home/me", "/data", "/data"],
+        readable: ["/runs/r1/worktree", "/data/patch", "/data/patch"],
+      }),
+    ).toHaveProperty(["permissions", "afk", "filesystem"], {
+      ":root": "deny",
+      ":minimal": "read",
+      ":slash_tmp": "deny",
+      "/private/var/tmp": "deny",
+      "/home/me": "deny",
+      "/data": "deny",
+      "/runs/r1/worktree": "read",
+      "/data/patch": "read",
+    });
+  });
+
   test("closes the network of the commands", () => {
     expect(read()).toHaveProperty(["permissions", "afk", "network"], {
       enabled: false,

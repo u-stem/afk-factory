@@ -36,7 +36,7 @@
   - 起動の引数と設定の SSOT は、次の2つである
     - `src/server/infrastructure/agent/codex-runner.ts`
     - `src/server/infrastructure/agent/codex-config.ts`
-- 動かせるのは、この Mac で動く、読むだけの起動だけである
+- 動かせるのは、この Mac で動く、読むだけの起動と、道具を渡さない起動だけである
 - ログインは、`${XDG_DATA_HOME:-~/.local/share}/afktory/codex` を使う（`CODEX_HOME`）
   - 利用者がふだん使う `~/.codex` は、読まず、触らない
   - 次のファイルがあれば、起動を断る
@@ -2111,6 +2111,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 - そのため、子の `PATH` から、mise がツールの版ごとに入れるフォルダを外す
   - 外すと、mise の shims が、作業のフォルダの指定に従って版を選ぶ
   - 残すと、サーバーを起動したフォルダの版が、先に見つかるため
+- 子の `PATH` から、絶対パスでない要素（`.` や `bin`）も外す
+  - 作業のフォルダから解決され、PR が置いた同じ名前のコマンドを、囲いの外で動かしうるため
 - 作業のフォルダの `mise.toml` を、mise に信頼させる
   - `[env]` のある `mise.toml` も読めるようにするため
   - 信頼させるのは、作業の起動と、設定のコマンドだけである

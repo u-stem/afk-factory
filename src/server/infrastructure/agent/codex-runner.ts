@@ -65,7 +65,7 @@ export type CodexRunner = {
   /**
    * codex を1回起動し、終わるまで待つ。
    *
-   * @param request 起動の値。読むだけの起動(`readOnly`)だけを動かせる。
+   * @param request 起動の値。読むだけの起動(`readOnly`)と、道具を渡さない起動だけを動かせる。
    * @returns 終わり方。
    */
   run(request: CodexRequest): Promise<AgentOutcome>;
@@ -94,12 +94,11 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 function removeStaleProfiles(loginDir: string, now: Date): void {
   for (const name of readdirSync(loginDir)) {
     const file = join(loginDir, name);
-    if (
-      PROFILE_FILE.test(name) &&
-      now.getTime() - statSync(file).mtimeMs > STALE_MS
-    ) {
-      rmSync(file, { force: true });
-    }
+    if (!PROFILE_FILE.test(name)) continue;
+    // ほかのサーバーが、名前を読んだ後に、自分の設定を消すことがある。
+    const stat = statSync(file, { throwIfNoEntry: false });
+    if (stat === undefined) continue;
+    if (now.getTime() - stat.mtimeMs > STALE_MS) rmSync(file, { force: true });
   }
 }
 
@@ -354,6 +353,7 @@ function createReader(
   let sessionId: string | null = null;
   let answer = "";
   const open = new Set<string>();
+  const reported = new Set<string>();
   const counts = { reads: 0, matched: 0, unknown: 0 };
   // 失敗でも、自分で終わるのを待つ。セッションの記録を書き終えないと、続ける起動が、使った量を数え落とすため。
   const ended = (detail: string, kind: "budget_exceeded" | "error") => ({
@@ -415,9 +415,13 @@ function createReader(
         }
         case "unknown":
           counts.unknown += 1;
-          options.log(
-            `The output of codex had a line or an item of an unknown type: ${event.name}`,
-          );
+          // 種類の名前ごとに、1回だけ残す。codex の更新で種類が増えたときに、ログを埋めないため。
+          if (!reported.has(event.name)) {
+            reported.add(event.name);
+            options.log(
+              `The output of codex had a line or an item of an unknown type: ${event.name}`,
+            );
+          }
           return undefined;
         default:
           return undefined;
@@ -435,7 +439,7 @@ function createReader(
 /**
  * `codex exec` を、JSON の出力で動かす部品を作る。
  *
- * 動かせるのは、読むだけの起動を、この Mac で動かすときだけである。
+ * 動かせるのは、読むだけの起動と、道具を渡さない起動を、この Mac で動かすときだけである。
  * 外の場所は、読んだ後に数えるのではなく、権限プロファイルで読ませない。
  * 起動のたびに、同じ設定でコマンドを1つ動かし、守りが効いていなければ、モデルを呼ばずに `sandbox_failed` にする。
  *
@@ -467,7 +471,7 @@ async function runCodex(
   const startedAt = performance.now();
   const elapsed = () => Math.round(performance.now() - startedAt);
   const notStarted = (
-    kind: "error" | "sandbox_failed",
+    kind: "error" | "sandbox_failed" | "timed_out",
     detail: string,
   ): AgentOutcome => ({
     kind,
@@ -483,7 +487,9 @@ async function runCodex(
       `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
     );
   }
-  if (!request.readOnly || request.place.kind !== "mac") {
+  // 道具を渡さない起動は、`readOnly` でなくても受ける。どの起動にも書かせないので、守りは変わらない。
+  const writes = !request.readOnly && request.expected.tools.length > 0;
+  if (writes || request.place.kind !== "mac") {
     return notStarted("error", "codex can only read, and only on this Mac");
   }
   let prepared: Prepared;
@@ -494,6 +500,13 @@ async function runCodex(
   }
   try {
     const hole = await findHole(options, request, prepared);
+    // 渡された時間を、守りの確かめで使い切ったときも、claude と同じく時間切れにする。
+    if (!request.signal.aborted && elapsed() >= request.timeoutMs) {
+      return notStarted(
+        "timed_out",
+        `codex did not start within ${request.timeoutMs} ms`,
+      );
+    }
     if (hole !== undefined) return notStarted(hole.kind, hole.problem);
     const started = startAgentProcess({
       argv: lowPriorityArgv(codexArgs(prepared, request)),

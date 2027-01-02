@@ -30,7 +30,7 @@ export type CodexLaunchConfig = {
   readonly instructions: string;
   /** 読ませるフォルダとファイルの絶対パス。リンクをたどった後のもの。 */
   readonly readable: readonly string[];
-  /** 読ませないフォルダの絶対パス。リンクをたどった後のもの。中にある `readable` は読める。 */
+  /** 読ませないフォルダの絶対パス。リンクをたどった後のもの。中にある `readable` は読める。`/private/var/tmp` は、渡さなくても断る。 */
   readonly denied: readonly string[];
   /** つなぐ MCP サーバー。名前ごとの URL。つながないなら空。 */
   readonly mcpServers: Readonly<Record<string, string>>;
@@ -63,10 +63,11 @@ export function codexConfigText(config: CodexLaunchConfig): string {
     config.model,
     config.budgetUsd,
   );
-  const files = [
-    ...config.denied.map((path) => `${text(path)} = "deny"`),
-    ...config.readable.map((path) => `${text(path)} = "read"`),
-  ];
+  // 同じパスは1行にする。TOML は同じキーを2回書けず、codex が設定をまるごと断る。置き場の決め方によって、同じフォルダが2回渡る。
+  const files = new Map([
+    ...config.denied.map((path) => [path, "deny"] as const),
+    ...config.readable.map((path) => [path, "read"] as const),
+  ]);
   const servers = Object.entries(config.mcpServers).flatMap(([name, url]) => [
     `[mcp_servers.${text(name)}]`,
     `url = ${text(url)}`,
@@ -127,7 +128,7 @@ sampling_token_weight = ${outputWeight.toFixed(4)}
 ":minimal" = "read"
 ":slash_tmp" = "deny"
 "/private/var/tmp" = "deny"
-${files.join("\n")}
+${Array.from(files, ([path, access]) => `${text(path)} = "${access}"`).join("\n")}
 
 [permissions.${CODEX_PERMISSIONS}.network]
 enabled = false

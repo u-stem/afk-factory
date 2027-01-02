@@ -95,6 +95,7 @@ describe("agentPath", () => {
     ["/a/mise/installs/x:/b:/c/mise/installs/y/bin:/d"],
     ["/Users/example/.local/share/mise/shims:/usr/bin"],
     ["/mise/installs"],
+    [".:bin:/usr/bin::node_modules/.bin"],
     [""],
   ])("agrees with the server on %j", (path) => {
     const env = agentEnv({

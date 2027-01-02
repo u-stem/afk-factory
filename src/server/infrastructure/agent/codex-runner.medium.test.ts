@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -351,11 +352,17 @@ describe("the record of the reads", () => {
     });
   });
 
-  test("counts and logs the type of a line it does not know", async () => {
-    fakeCodex([STARTED, { type: "turn.paused" }, "{", COMPLETED]);
+  test("counts each line it does not know, and logs each type once", async () => {
+    fakeCodex([
+      STARTED,
+      { type: "turn.paused" },
+      { type: "turn.paused" },
+      "{",
+      COMPLETED,
+    ]);
     expect([await run(), logged]).toEqual([
       expect.objectContaining({
-        readAudit: expect.objectContaining({ unknown: 2 }),
+        readAudit: expect.objectContaining({ unknown: 3 }),
       }),
       [
         "The output of codex had a line or an item of an unknown type: turn.paused",
@@ -466,6 +473,33 @@ describe("the check before the launch", () => {
       kind: "error",
       detail: "codex can only read, and only on this Mac",
     });
+  });
+
+  test("takes a launch without tools, which cannot write either", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    expect(
+      await run({
+        readOnly: false,
+        expected: { ...request().expected, tools: [] },
+      }),
+    ).toHaveProperty("kind", "completed");
+  });
+
+  test("calls a check that used up the time a timeout", async () => {
+    fakeCodex([], { check: "/bin/sleep 30" });
+    expect(await run({ timeoutMs: 100 })).toMatchObject({
+      kind: "timed_out",
+      detail: "codex did not start within 100 ms",
+    });
+  });
+
+  test("starts when another server removes its configuration meanwhile", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    symlinkSync(
+      at("gone"),
+      at("login/afk-00000000-0000-4000-8000-000000000000.config.toml"),
+    );
+    expect(await run()).toHaveProperty("kind", "completed");
   });
 
   test("reports that codex is not installed", async () => {
