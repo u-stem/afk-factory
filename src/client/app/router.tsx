@@ -117,6 +117,8 @@ import {
   statsConditionNavigation,
   type StatsTab,
   statsTabLink,
+  type StatsView,
+  targetStatsView,
 } from "@/client/features/stats/lib/stats-tabs";
 import { fetchSavedFilters } from "@/client/features/work-items/api/saved-filters-api";
 import {
@@ -186,6 +188,7 @@ import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
 import { createScreenMoves } from "@/client/lib/screen-moves";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
+import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import type { WorkLog } from "@/shared/api-types";
 import {
   SCHEDULED_CHECKS_PATH,
@@ -883,12 +886,19 @@ const statsDataRoute = createRoute({
 });
 
 // タブごとの行き先。今の期間と絞り込みを引き継ぐ(`statsTabLink`)。タブの並びと、「概要」の「詳しく見る」が使う。
-function statsLinks(condition: StatsCondition) {
+// 問い合わせは関数で渡し、押したときに決める(`targetStatsView`)。
+function statsLinks(drawn: StatsView) {
+  const linkTo = <T extends StatsTab>(tab: T) => ({
+    to: STATS_TAB_PATHS[tab],
+    search: () =>
+      statsTabLink(tab, targetStatsView(router.latestLocation, drawn).condition)
+        .search,
+  });
   return {
-    overview: linkOptions(statsTabLink("overview", condition)),
-    quality: linkOptions(statsTabLink("quality", condition)),
-    costs: linkOptions(statsTabLink("costs", condition)),
-    failures: linkOptions(statsTabLink("failures", condition)),
+    overview: linkOptions(linkTo("overview")),
+    quality: linkOptions(linkTo("quality")),
+    costs: linkOptions(linkTo("costs")),
+    failures: linkOptions(linkTo("failures")),
   };
 }
 
@@ -947,7 +957,10 @@ function StatsRoute() {
     );
   }
   const change = (next: Partial<StatsCondition>) => {
-    void navigate(statsConditionNavigation(tab, { ...condition, ...next }));
+    const target = targetStatsView(router.latestLocation, { tab, condition });
+    void navigate(
+      statsConditionNavigation(target.tab, { ...target.condition, ...next }),
+    );
   };
   // 読めていないことを、空の一覧と分けて渡す。消したプロダクトと、名前を読めないプロダクトを見分けるため。
   const listed = products.status === "loaded" ? products.items : undefined;
@@ -969,7 +982,7 @@ function StatsRoute() {
       }
       period={condition.period}
       tab={tab}
-      links={statsLinks(condition)}
+      links={statsLinks({ tab, condition })}
       onChangePeriod={(period) => change({ period })}
       body={(name) => (
         <StatsTabBody
@@ -1058,7 +1071,7 @@ function StatsTabBody({
           <OverviewSummaries
             metrics={metrics}
             scope={scope}
-            links={statsLinks(condition)}
+            links={statsLinks({ tab, condition })}
           />
         </StatsBody>
       );

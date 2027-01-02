@@ -17,6 +17,8 @@ import { openScreen } from "./screen";
 const PRODUCT = "ストア";
 const REPOSITORY = "acme/store-web";
 const OTHER_REPOSITORY = "acme/store-admin";
+// 名前の順で、最初のリポジトリ。
+const FIRST_REPOSITORY = "acme/blog-api";
 // 形は正しいが、どのプロダクトでもない ID。消したプロダクトと同じに見える。
 const GONE_PRODUCT = "0199a6c0-0000-7000-8000-000000000009";
 const TABS = ["概要", "品質", "費用", "失敗"] as const;
@@ -239,6 +241,58 @@ test("numbers that cannot be narrowed are told to be of the whole factory", asyn
   ).toBeVisible();
 });
 
+// 名前の折り返しが、件数の桁で変わりうる幅。1280 は2桁の件数、1440 は1桁の件数で変わる。
+for (const width of [1280, 1440]) {
+  test(`the marked rows keep their height when the numbers arrive (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const answer = Promise.withResolvers<void>();
+    await page.route(
+      (url) => url.pathname.startsWith("/api/metrics"),
+      async (route) => {
+        await answer.promise;
+        await route.continue();
+      },
+    );
+    await page.goto("/stats/overview?product=none");
+    const names = ["内部エラー", "予期しない停止"];
+    const heights = () =>
+      Promise.all(
+        names.map(async (name) => {
+          const row = page
+            .getByRole("main")
+            .getByText(`${name}（ファクトリー全体）`)
+            .locator("..");
+          return (await row.boundingBox())?.height;
+        }),
+      );
+    await expect(
+      page.getByRole("progressbar", { name: "読み込み中" }),
+    ).toBeVisible();
+    const waiting = await heights();
+    answer.resolve();
+    await expect(tile(page, "マージした PR")).toBeVisible();
+
+    expect(await heights()).toEqual(waiting);
+  });
+}
+
+test("the initial words of the selects are never cut", async ({ page }) => {
+  await openScreen(page, "/stats/overview", "統計");
+  for (const width of [375, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const select of [products(page), repositories(page)]) {
+      await expect(select).toBeVisible();
+      expect(
+        await select
+          .locator(".truncate")
+          .evaluate((text) => text.scrollWidth - text.clientWidth),
+      ).toBe(0);
+    }
+  }
+});
+
 test("the numbers of the last choice never stand under the next one", async ({
   page,
 }) => {
@@ -293,6 +347,124 @@ test("the numbers of the last choice never stand under the next one", async ({
     "acme/blog-web: waiting",
     `acme/blog-web: ${await tile(page, "マージした PR").getAttribute("aria-label")}`,
   ]);
+});
+
+// 数字の応答を遅らせる。ずっと止めないのは、骨組みに替わると消えるリンクも、後から押せるようにするため。
+const ANSWER_DELAY_MS = 1500;
+
+// 閉じた選択欄に文字を打ち、その文字で始まる、次の選択肢を選ぶ。
+// 開いて選ぶと、一覧が開く動きの間に、先の選択が画面に出てしまうことがある。
+const typeInto = (select: Locator, key: string) =>
+  select.dispatchEvent("keydown", { key });
+
+test.describe("doing the next thing before the numbers of the last choice arrive", () => {
+  const nextSteps = [
+    {
+      what: "choosing a repository",
+      act: (page: Page) => typeInto(repositories(page), "a"),
+      path: "/stats/overview",
+      search: { product: "none", repository: FIRST_REPOSITORY },
+    },
+    {
+      what: "choosing a period",
+      act: (page: Page) => typeInto(periods(page), "直"),
+      path: "/stats/overview",
+      search: { product: "none", period: "12w" },
+    },
+    {
+      what: "opening a tab",
+      act: (page: Page) => tab(page, "費用").click(),
+      path: "/stats/costs",
+      search: { product: "none" },
+    },
+    {
+      what: "opening the details of a summary",
+      act: (page: Page) =>
+        page.getByRole("link", { name: "費用を詳しく見る" }).click(),
+      path: "/stats/costs",
+      search: { product: "none" },
+    },
+    {
+      what: "opening the link of the notice",
+      act: (page: Page) =>
+        page.getByRole("link", { name: "内訳を開く" }).click(),
+      path: "/stats/failures",
+      search: { product: "none" },
+    },
+  ] as const;
+
+  const delayNumbers = (page: Page) =>
+    page.route(
+      (url) => url.pathname.startsWith("/api/metrics"),
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, ANSWER_DELAY_MS));
+        await route.continue();
+      },
+    );
+  const expectPlace = async (
+    page: Page,
+    path: string,
+    search: Readonly<Record<string, string>>,
+  ) => {
+    await expect(tile(page, "")).not.toHaveCount(0);
+    await expect(page).toHaveURL((url) => url.pathname === path);
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
+      search,
+    );
+  };
+
+  for (const { what, act, path, search } of nextSteps) {
+    test(`${what} keeps the product`, async ({ page }) => {
+      await openScreen(page, "/stats/overview", "統計");
+      await delayNumbers(page);
+
+      // 選択欄の表示が替わるのを待たない。
+      await products(page).click();
+      await page.getByRole("option", { name: "未定", exact: true }).click();
+      await act(page);
+
+      await expectPlace(page, path, search);
+      await expect(products(page)).toHaveText("未定");
+    });
+  }
+
+  test("choosing a period keeps the tab that was just pressed", async ({
+    page,
+  }) => {
+    await openScreen(page, "/stats/overview?product=none", "統計");
+    // 「品質」は、監査の数を待つ間、前のタブを描いたままにする。
+    await page.route("**/api/audit-proposals*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ANSWER_DELAY_MS));
+      await route.continue();
+    });
+
+    await tab(page, "品質").click();
+    await typeInto(periods(page), "直");
+
+    await expectPlace(page, "/stats/quality", {
+      product: "none",
+      period: "12w",
+    });
+    await expect(tab(page, "品質")).toHaveAttribute("aria-current", "page");
+  });
+
+  test("coming back to a tab while leaving for the tasks keeps the product", async ({
+    page,
+  }) => {
+    await openScreen(page, "/stats/overview?product=none", "統計");
+    await page.route("**/api/work-items*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ANSWER_DELAY_MS));
+      await route.continue();
+    });
+
+    await page
+      .getByRole("link", { name: "タスク", exact: true })
+      .first()
+      .click();
+    await tab(page, "費用").click();
+
+    await expectPlace(page, "/stats/costs", { product: "none" });
+  });
 });
 
 test("a condition without any record shows the empty numbers, not an error", async ({

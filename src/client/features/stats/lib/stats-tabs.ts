@@ -6,7 +6,9 @@ import {
   trendTitle,
 } from "@/client/features/stats/lib/stats-chart";
 import {
+  readStatsSearch,
   type StatsCondition,
+  statsConditionOf,
   type StatsSearch,
   statsSearchOf,
 } from "@/client/features/stats/lib/stats-period";
@@ -16,7 +18,8 @@ import {
   statTile,
   TILE_LABELS,
 } from "@/client/features/stats/lib/stats-view";
-import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
+import { isOnScreen } from "@/client/lib/arrival-focus";
+import { isStatsPath, STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { FAILURE_TEXT, SPENDING_TEXT } from "@/shared/metrics-text";
 
 /** 統計の画面のタブ。 */
@@ -49,6 +52,37 @@ export function activeStatsTab(matched: {
   return matched.quality ? "quality" : "overview";
 }
 
+/** 統計の画面で見せる、タブと範囲の組。 */
+export type StatsView = {
+  readonly tab: StatsTab;
+  readonly condition: StatsCondition;
+};
+
+/**
+ * 次の移動の元にする、タブと範囲を決める。
+ *
+ * 選んだ直後は、数字を待つ間、前の範囲を描いたままにする。描いているものを元にすると、その間の次の操作で、先の選択が外れるためである。
+ *
+ * @param target ルーターの今の移る先。移っていなければ、開いている画面と同じ。
+ * @param drawn 描いているタブと範囲。移る先が統計の画面でなければ、これを使う(ほかの画面の問い合わせを、絞り込みとして読まないため)。
+ */
+export function targetStatsView(
+  target: {
+    readonly pathname: string;
+    readonly search: Record<string, unknown>;
+  },
+  drawn: StatsView,
+): StatsView {
+  const { pathname, search } = target;
+  if (!isStatsPath(pathname)) return drawn;
+  return {
+    tab:
+      STATS_TABS.find(({ tab }) => isOnScreen(pathname, STATS_TAB_PATHS[tab]))
+        ?.tab ?? drawn.tab,
+    condition: statsConditionOf(readStatsSearch(search)),
+  };
+}
+
 /**
  * タブへ移るリンクの行き先を作る。今の期間と絞り込みを引き継ぐ。
  *
@@ -69,11 +103,11 @@ export function statsTabLink(
 }
 
 /**
- * 期間か絞り込みを選んだときの移動を作る。開いているタブのまま、見せる範囲だけを替える。
+ * 期間か絞り込みを選んだときの移動を作る。タブは替えず、見せる範囲だけを替える。
  *
  * 履歴は足さず(`replace`)、スクロールの位置も保つ。見る範囲の切り替えで、別の画面へ移るのではないため。
  *
- * @param tab 開いているタブ。
+ * @param tab 開いているタブ。別のタブへ移る途中なら、移る先のタブ(`targetStatsView`)。
  * @param condition 選んだ後の、期間と絞り込み。
  * @returns 移る先のパス、問い合わせ、移り方。
  */

@@ -79,6 +79,8 @@ export type BoxedRow = {
   readonly bar?: ShareBar | undefined;
   /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
   readonly subdued?: boolean;
+  /** 値の場所に、読み込む間と同じ最小の幅を取る行か。名前が長く、値の幅しだいで折り返しが変わる行に付ける。 */
+  readonly holdsValueWidth?: boolean;
 };
 
 /** 大きな数字を作る材料。 */

@@ -1,4 +1,4 @@
-import { Link, useMatch } from "@tanstack/react-router";
+import { Link, useMatch, useRouter } from "@tanstack/react-router";
 import {
   CircleAlertIcon,
   Clock3Icon,
@@ -15,6 +15,7 @@ import type { Factory } from "@/client/features/factory/api/factory-api";
 import { useFactoryNotice } from "@/client/features/factory/hooks/use-factory-notice";
 import type { StatusLink } from "@/client/features/factory/lib/factory-status-line";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
+import { isStatsPath } from "@/client/lib/stats-path";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
@@ -81,6 +82,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
     shouldThrow: false,
     select: ({ search }) => search,
   });
+  const router = useRouter();
   const onPhone = useOnPhone();
   if (isThere) return null;
   if (onPhone && leadsToSettings(link)) return null;
@@ -109,7 +111,12 @@ function NoticeLink({ link }: { link: StatusLink }) {
           {" "}
           <Link
             to="/stats/failures"
-            search={statsSearch ?? {}}
+            // 選んだ直後は、描いている問い合わせが古い。統計の中へ移る途中なら、押したときの移る先の問い合わせを使う。
+            search={(target) =>
+              isStatsPath(router.latestLocation.pathname)
+                ? target
+                : (statsSearch ?? {})
+            }
             className={LINK_CLASS_NAME}
           >
             内訳を開く

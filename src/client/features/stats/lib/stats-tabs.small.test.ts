@@ -14,6 +14,7 @@ import {
   statsTabLabels,
   statsTabLink,
   statsTabView,
+  targetStatsView,
 } from "@/client/features/stats/lib/stats-tabs";
 
 const STATS = {
@@ -98,6 +99,49 @@ describe("statsTabLink", () => {
     expect(statsTabLink("quality", { period: "4w" }).search).toEqual({
       period: undefined,
     });
+  });
+});
+
+describe("targetStatsView", () => {
+  const DRAWN = {
+    tab: "quality",
+    condition: { period: "7d", repository: "a/b" },
+  } as const;
+
+  test.each(["overview", "quality", "costs", "failures"] as const)(
+    "is what the router is moving to, not what is drawn (%s)",
+    (tab) => {
+      const target = {
+        pathname: `/stats/${tab}`,
+        search: { product: "none" },
+      };
+
+      expect(targetStatsView(target, DRAWN)).toEqual({
+        tab,
+        condition: { period: "4w", product: "none" },
+      });
+    },
+  );
+
+  test("keeps the drawn tab on the root, which has none", () => {
+    const target = { pathname: "/stats", search: { period: "12w" } };
+
+    expect(targetStatsView(target, DRAWN)).toEqual({
+      tab: "quality",
+      condition: { period: "12w" },
+    });
+  });
+
+  test("drops what the API refuses", () => {
+    const target = { pathname: "/stats/costs", search: { product: "bogus" } };
+
+    expect(targetStatsView(target, DRAWN).condition).toEqual({ period: "4w" });
+  });
+
+  test("is what is drawn while moving to another screen, whatever its search says", () => {
+    const target = { pathname: "/history", search: { product: "none" } };
+
+    expect(targetStatsView(target, DRAWN)).toBe(DRAWN);
   });
 });
 

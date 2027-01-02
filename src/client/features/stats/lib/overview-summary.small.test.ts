@@ -11,6 +11,7 @@ import {
   overviewSummaries,
 } from "@/client/features/stats/lib/overview-summary";
 import { shareBar } from "@/client/features/stats/lib/share-bar";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import type { Metrics } from "@/shared/api-types";
 
 const { byChange } = metrics();
@@ -117,6 +118,18 @@ describe("overviewSummaries", () => {
     expect(labels.filter((label) => label.includes("全体"))).toEqual([
       "内部エラー（ファクトリー全体）",
       "予期しない停止（ファクトリー全体）",
+    ]);
+  });
+
+  test("holds the width of the value only for the rows that are marked", () => {
+    const held = (scope: StatsScope) =>
+      overviewSummaries(FULL, scope).flatMap(({ rows }) =>
+        rows.flatMap((row) => (row.holdsValueWidth === true ? row.id : [])),
+      );
+    expect(held({})).toEqual([]);
+    expect(held({ product: "none" })).toEqual([
+      "internalErrors",
+      "unexpectedStops",
     ]);
   });
 

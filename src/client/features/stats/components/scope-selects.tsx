@@ -76,7 +76,7 @@ function ScopeSelect({
       <SelectTrigger
         size="sm"
         aria-label={name}
-        className="max-w-full text-note md:max-w-36 lg:max-w-48"
+        className="max-w-full text-note md:max-w-42 lg:max-w-48"
       >
         <SelectValue>
           <span className="truncate">

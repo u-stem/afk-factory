@@ -35,7 +35,7 @@ export type OverviewSummary = {
 type Ratio = Metrics["laterDefects"];
 
 // 要点1行の決まり。名前と棒の有無は、数字を読む前から決まっている。
-type RowDef = Pick<BoxedRow, "id" | "label"> & {
+type RowDef = Pick<BoxedRow, "id" | "label" | "holdsValueWidth"> & {
   /** 棒を引くか。棒の長さは、`read` が決める。 */
   readonly hasBar: boolean;
   readonly read: (metrics: Metrics) => Pick<BoxedRow, "value" | "bar">;
@@ -136,14 +136,18 @@ const failureRows = (scope: StatsScope): readonly RowDef[] => [
     }),
   },
   ...[FAILURE_COUNTS.internalErrors, FAILURE_COUNTS.unexpectedStops].map(
-    ({ id, label, of }): RowDef => ({
-      id,
-      label: withNote(label, factoryWideNote(id, scope)),
-      hasBar: false,
-      read: (metrics) => ({
-        value: valueText(recordedCountValue(of(metrics))),
-      }),
-    }),
+    ({ id, label, of }): RowDef => {
+      const note = factoryWideNote(id, scope);
+      return {
+        id,
+        label: withNote(label, note),
+        holdsValueWidth: note !== undefined,
+        hasBar: false,
+        read: (metrics) => ({
+          value: valueText(recordedCountValue(of(metrics))),
+        }),
+      };
+    },
   ),
 ];
 
@@ -176,6 +180,11 @@ export function overviewSummaries(
   return overviewOutline(scope).map(({ tab, title, rows }) => ({
     tab,
     title,
-    rows: rows.map(({ id, label, read }) => ({ id, label, ...read(metrics) })),
+    rows: rows.map(({ id, label, holdsValueWidth = false, read }) => ({
+      id,
+      label,
+      holdsValueWidth,
+      ...read(metrics),
+    })),
   }));
 }
