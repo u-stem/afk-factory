@@ -19,6 +19,8 @@ function render(
       metrics={source}
       audits={{ total: auditTotal, clean: 0, found: auditTotal, unreadable: 0 }}
       auditsEnabled={auditsEnabled}
+      split="size"
+      onChooseSplit={() => {}}
       proposalsLink={<a href="/proposals">監査の提案を見る</a>}
     />,
   );
