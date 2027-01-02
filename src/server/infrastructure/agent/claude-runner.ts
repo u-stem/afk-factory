@@ -324,7 +324,6 @@ function launchOf(
 type Observed = {
   sessionId: string | null;
   rateLimit: RateLimitInfo | null;
-  result: ResultJudgement | undefined;
 };
 
 /**
@@ -343,10 +342,7 @@ type Observed = {
  * 動かす道具を持つ読むだけの起動(`sharesWorkTools`)は、許した道具のほかが動いていないかも見る(`createGuardedCallWatcher`)。動いていれば、止めて `extension_mismatch` にする。
  * その起動が、読む道具だけを通すフックに頼るときは、`system/init` の版が足りなければ(`supportsReadGuard`)、止めて `extension_mismatch` にする。
  *
- * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
- * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
- * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
- * VM の中の起動は、どう終わっても、VM の中のプロセスを止めてから返す。続きの起動と、重ならないようにするため。
+ * 時間切れ、停止、後始末は、`superviseAgent` に任せる。`signal` の合図で止まると、`error` にする。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -400,7 +396,6 @@ async function runClaude(
   const seen: Observed = {
     sessionId: null,
     rateLimit: null,
-    result: undefined,
   };
   // 読むだけの起動は、読む道具の呼び出しが、作業のフォルダの外を読んでいないかを、行ごとに数える。
   // 知らない種類の行は、種類の名前だけを、起動ごとに1回記録する。CLI の更新で、出力の形が変わったことを、後から調べるため。内容は記録しない。
@@ -458,17 +453,12 @@ async function runClaude(
     signal: request.signal,
     registry: options.registry,
   });
-  const durationMs = elapsed();
-  // `result` を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
-  const outcome =
-    ending.kind !== "decided" && seen.result !== undefined
-      ? withRun(seen.result, seen, durationMs)
-      : endedOutcome("claude", ending, {
-          sessionId: seen.sessionId,
-          rateLimit: seen.rateLimit,
-          durationMs,
-          timeoutMs: request.timeoutMs,
-        });
+  const outcome = endedOutcome("claude", ending, {
+    sessionId: seen.sessionId,
+    rateLimit: seen.rateLimit,
+    durationMs: elapsed(),
+    timeoutMs: request.timeoutMs,
+  });
   return audit === undefined
     ? outcome
     : { ...outcome, readAudit: audit.result() };
@@ -547,8 +537,7 @@ function observe(
           },
         };
       }
-      seen.result = judgeResult(event);
-      return { result: seen.result };
+      return { result: judgeResult(event) };
   }
 }
 

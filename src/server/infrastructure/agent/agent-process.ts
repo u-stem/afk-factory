@@ -49,7 +49,7 @@ type AgentEnding =
  * 出力の1行を見て決めたこと。
  *
  * - `stop`: ここで止めて、この結果にする
- * - `finish`: 結果を受けた。自分で終わるのを少しだけ待ち、終わらなければ止めて、この結果にする
+ * - `finish`: 結果を受けた。自分で終わるのを少しだけ待ち、終わらなければ止める。どう終わっても、この結果にする
  */
 type LineDecision =
   { readonly stop: AgentOutcome } | { readonly finish: () => AgentOutcome };
@@ -115,6 +115,7 @@ async function settle(
  * 時間切れ、`registry` からの停止、`signal` の合図では、子をプロセスグループごと止める。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
  * VM の中の起動は、どう終わっても、VM の中のプロセスを止めてから返す。続きの起動と、重ならないようにするため。
+ * 結果(`finish`)を受けた後は、どう止まっても、その結果にする。
  * `onLine` が投げた例外は、子を止めてから、そのまま外へ出す。
  *
  * @param process 起動した子と、VM の中を止める口。
@@ -146,6 +147,7 @@ export async function superviseAgent(
     resolve(ending);
   };
   let grace: ReturnType<typeof setTimeout> | undefined;
+  let finish: (() => AgentOutcome) | undefined;
   const onLine = (line: string) => {
     if (closed) return;
     const decision = options.onLine(line);
@@ -154,9 +156,11 @@ export async function superviseAgent(
       interrupt({ kind: "decided", outcome: decision.stop });
       return;
     }
+    const finished = decision.finish;
+    finish = finished;
     clearTimeout(grace);
     grace = setTimeout(
-      () => interrupt({ kind: "decided", outcome: decision.finish() }),
+      () => interrupt({ kind: "decided", outcome: finished() }),
       options.graceMs,
     );
   };
@@ -190,7 +194,14 @@ export async function superviseAgent(
   if (options.signal.aborted) onAbort();
 
   try {
-    return await settle(await Promise.race([exited, interrupted]), inside);
+    const ending = await settle(
+      await Promise.race([exited, interrupted]),
+      inside,
+    );
+    // 結果を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
+    return ending.kind !== "decided" && finish !== undefined
+      ? { kind: "decided", outcome: finish() }
+      : ending;
   } finally {
     closed = true;
     clearTimeout(timer);
