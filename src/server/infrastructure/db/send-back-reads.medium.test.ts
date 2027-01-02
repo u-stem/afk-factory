@@ -106,7 +106,7 @@ function addDesign(runId: string) {
 }
 
 function read(period: MetricsPeriod = PERIOD) {
-  return readSendBacks(db, period);
+  return readSendBacks(db, period, {});
 }
 
 describe("readSendBacks", () => {

@@ -1352,6 +1352,16 @@ describe("tools/list", () => {
     expect(tool?.inputSchema.required ?? []).toEqual(required);
   });
 
+  // 絞り込みは画面だけに出す(docs/development/entries.md)。
+  test.each<[string, string[]]>([
+    ["get_metrics", ["since", "until"]],
+    ["get_metrics_series", ["since", "until", "by"]],
+  ])("takes no scope in %s", async (name, fields) => {
+    const tool = (await listTools()).find((entry) => entry.name === name);
+
+    expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(fields);
+  });
+
   test("defaults the kind of add_work_item to feature", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "add_work_item",

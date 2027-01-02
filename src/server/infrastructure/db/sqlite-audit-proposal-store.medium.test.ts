@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -12,12 +13,15 @@ import {
   auditProposalSightings,
   audits,
   runs,
+  workItems,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const T1 = new Date("2026-12-01T00:00:00.000Z");
 const T2 = new Date("2026-12-02T00:00:00.000Z");
@@ -863,6 +867,58 @@ describe("read: the audits of the period", () => {
 
     expect(store().read({ since: null, until: T3 }).audits.total).toBe(1);
   });
+});
+
+describe("read: in a scope", () => {
+  // 4つの監査を足し、どれも同じ案を挙げる。`gone` は、消したプロダクトである。
+  beforeEach(() => {
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
+    for (const id of ["shop", "gone"]) {
+      products.add({ id, name: id, createdAt: T1, updatedAt: T1 });
+    }
+    products.markDeleted("gone", T1);
+    for (const [id, productId, repository] of [
+      ["a1", "shop", "acme/web"],
+      ["a2", "shop", "acme/api"],
+      ["a3", null, "acme/web"],
+      ["a4", "gone", "acme/api"],
+    ] as const) {
+      // 見直した PR の実行は消えている。監査のタスクの値だけで決まる。
+      addAudit(id, { pullRequest: false });
+      db.update(workItems)
+        .set({ productId, repository })
+        .where(eq(workItems.id, id))
+        .run();
+      report(id, [sighting()], T2, "reported", 1);
+    }
+  });
+
+  test.each<[string, MetricsScope, string[]]>([
+    ["nothing chosen", {}, ["a1", "a2", "a3", "a4"]],
+    ["a product", { productId: "shop" }, ["a1", "a2"]],
+    ["a repository", { repository: "acme/web" }, ["a1", "a3"]],
+    ["both", { productId: "shop", repository: "acme/web" }, ["a1"]],
+    ["no product, with the deleted one", { productId: null }, ["a3", "a4"]],
+    ["a product without audits", { productId: "none" }, []],
+  ])(
+    "keeps the audits and the sightings that match (%s)",
+    (_case, scope, ids) => {
+      const { audits: counts, rows } = store().read(ALL, scope);
+
+      expect([counts, rows.map(({ workItemId }) => workItemId)]).toEqual([
+        {
+          total: ids.length,
+          clean: 0,
+          found: ids.length,
+          unreadable: ids.length,
+        },
+        ids,
+      ]);
+    },
+  );
 });
 
 // 案が1つある状態を作る。

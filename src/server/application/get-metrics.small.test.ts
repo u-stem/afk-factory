@@ -48,7 +48,12 @@ function sourceOf(changes: Partial<MetricsSource>): MetricsSource {
   const unused = () => {
     throw new Error("Not used in this test");
   };
-  return { read: unused, readSeries: unused, ...changes };
+  return {
+    read: unused,
+    readSeries: unused,
+    repositories: unused,
+    ...changes,
+  };
 }
 
 describe("createGetMetrics", () => {
@@ -74,6 +79,28 @@ describe("createGetMetrics", () => {
     });
 
     expect(getMetrics(PERIOD).retryCount).toBe(2);
+  });
+});
+
+describe("the scope", () => {
+  test("goes as it is to both readings", () => {
+    const scope = { productId: null, repository: "acme/web" };
+    const asked: unknown[] = [];
+    const source = sourceOf({
+      read: (_period, given) => {
+        asked.push(given);
+        return INPUT;
+      },
+      readSeries: (_periods, given) => {
+        asked.push(given);
+        return [INPUT];
+      },
+    });
+
+    createGetMetrics({ source })(PERIOD, scope);
+    createGetSeriesMetrics({ source })([PERIOD], scope);
+
+    expect(asked).toEqual([scope, scope]);
   });
 });
 

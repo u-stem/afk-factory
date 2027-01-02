@@ -79,6 +79,8 @@ const REASONS = {
     "Going away and coming back belong to the curtain and the summary of the screen. Going away turns the auto-run on together with the curtain; the MCP entry does not need that pair, because it has its own tools to start and stop the auto-run, and the summary holds the titles of work items, which are text that others wrote. A terminal user turns the auto-run on and off with the settings commands, and no entry needs the pair that the screen keeps together.",
   local_paths:
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afktory service status. No MCP entry hands a local path to another agent.",
+  scope_choices:
+    "Only the filter of the statistics of the screen reads it, to offer the repositories that have records. The CLI and the MCP entry cannot narrow the numbers, so they have no use for the choices.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, the commit signature, and the limits of money and time. An MCP entry that returned it would show those settings.",
   screen_chat:
@@ -281,6 +283,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /factory": both("get_factory_status"),
   "GET /metrics": both("get_metrics"),
   "GET /metrics/series": both("get_metrics_series"),
+  // 統計の絞り込みで選べるリポジトリ。絞り込みが画面だけなので、画面だけに出す。
+  "GET /run-repositories": screenOnly("scope_choices"),
   // 失敗の繰り返しの報告。読むだけで、何も書かず、タスクも作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
   // 監査の提案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
@@ -437,6 +441,7 @@ const API_USE_CASES: ApiUseCases = {
   getFactory: unused,
   getMetrics: unused,
   getMetricsSeries: unused,
+  getRunRepositories: unused,
   getRepeatedFailures: unused,
   getAuditProposals: unused,
   getAuditProposal: unused,

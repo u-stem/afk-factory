@@ -6,9 +6,10 @@ import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failu
 import { seriesFailureErrors } from "@/server/presentation/responses/errors";
 import { queryParams } from "@/server/presentation/routes/validators";
 import {
-  metricsQuery,
-  metricsSeriesQuery,
+  metricsScopeOf,
   repeatedFailuresQuery,
+  scopedMetricsQuery,
+  scopedMetricsSeriesQuery,
 } from "@/server/presentation/schemas/metrics";
 
 /**
@@ -19,12 +20,19 @@ import {
  */
 export function metricsRoutes(useCases: ApiUseCases) {
   return new Hono()
-    .get("/metrics", queryParams(metricsQuery), (c) => {
-      const { since, until } = c.req.valid("query");
-      return c.json(useCases.getMetrics(jstPeriod(since, until)), 200);
+    .get("/metrics", queryParams(scopedMetricsQuery), (c) => {
+      const { since, until, ...scope } = c.req.valid("query");
+      return c.json(
+        useCases.getMetrics(jstPeriod(since, until), metricsScopeOf(scope)),
+        200,
+      );
     })
-    .get("/metrics/series", queryParams(metricsSeriesQuery), (c) => {
-      const result = useCases.getMetricsSeries(c.req.valid("query"));
+    .get("/metrics/series", queryParams(scopedMetricsSeriesQuery), (c) => {
+      const { since, until, by, ...scope } = c.req.valid("query");
+      const result = useCases.getMetricsSeries(
+        { since, until, by },
+        metricsScopeOf(scope),
+      );
       if (result.ok) return c.json(result.value, 200);
       const errors = seriesFailureErrors(result.reason);
       return c.json({ errors }, 400);

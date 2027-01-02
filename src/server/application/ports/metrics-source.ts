@@ -3,6 +3,7 @@ import type {
   MetricsPeriod,
   SeriesMetricsInput,
 } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 
 /** 期間の数字の計算に使うものを、記録から読む。 */
 export interface MetricsSource {
@@ -20,9 +21,13 @@ export interface MetricsSource {
    * 削除の印を付けたタスクも読む。完全に消すまでは、記録が残るため。
    * 読み戻した値が正しくなければ、行の ID を付けた例外を投げる。
    *
+   * 絞り込みは、数字の元になる実行で決める。やり直しの数だけは、プロダクトをタスクで、リポジトリをやり直す前の最後の実行で決める。
+   * 内部エラーと予期しない停止は、プロダクトもリポジトリも記録していないので、絞り込んでも、いつも全体を返す。
+   *
    * @param period 期間。
+   * @param scope 絞り込み。省くと絞らない。
    */
-  read(period: MetricsPeriod): MetricsInput;
+  read(period: MetricsPeriod, scope?: MetricsScope): MetricsInput;
 
   /**
    * 期間の並びの、期間ごとの数字の計算に使うものを、まとめて読む。
@@ -31,7 +36,14 @@ export interface MetricsSource {
    * 期間への入れ方は、`read` と同じである。期間だけの欄(`PeriodOnlyMetric`)が使う分は、読まない。変更の要約と、始めた実行のタスクもその1つで、null にする。
    *
    * @param periods 古い順で、重ならない期間。
+   * @param scope 絞り込み。当て方は `read` と同じである。省くと絞らない。
    * @returns `periods` と同じ順の、期間ごとに読んだもの。
    */
-  readSeries(periods: readonly MetricsPeriod[]): readonly SeriesMetricsInput[];
+  readSeries(
+    periods: readonly MetricsPeriod[],
+    scope?: MetricsScope,
+  ): readonly SeriesMetricsInput[];
+
+  /** 実行の記録にあるリポジトリを、重複なしで、名前の順に返す。登録を外したものも返す。 */
+  repositories(): readonly string[];
 }

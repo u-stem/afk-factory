@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type { FinishedWorkSource } from "@/server/application/ports/finished-work-source";
+import { ALIVE_PRODUCT } from "@/server/infrastructure/db/alive-product";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   products,
@@ -11,7 +12,6 @@ import {
 import { matchesFilter } from "@/server/infrastructure/db/sqlite-work-filter";
 import {
   ALIVE,
-  ALIVE_PRODUCT,
   FINISHED,
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
 

@@ -100,6 +100,7 @@ import {
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import { createGetRunRepositories } from "@/server/application/get-run-repositories";
 import { createGetRunSandbox } from "@/server/application/get-run-sandbox";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -3121,11 +3122,14 @@ const apiUseCases: ApiUseCases = {
   }),
   getFactory,
   getMetrics,
+  // 統計の絞り込みで選べるリポジトリ。画面だけが読む。
+  getRunRepositories: createGetRunRepositories({ source: metricsSource }),
   getMetricsSeries: createGetMetricsSeries({
     // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
-    getSeriesMetrics: (ranges) =>
+    getSeriesMetrics: (ranges, scope) =>
       getSeriesMetrics(
         ranges.map(({ since, until }) => jstPeriod(since, until)),
+        scope,
       ),
     clock: systemClock,
   }),

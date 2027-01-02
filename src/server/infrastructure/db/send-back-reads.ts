@@ -7,12 +7,14 @@ import {
 } from "@/server/domain/change-request";
 import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import {
   type GateRedoRoute,
   gateRedoRouteOf,
   type SendBackInput,
 } from "@/server/domain/metrics-send-backs";
 import { type CloseReason, isCloseReason } from "@/server/domain/run";
+import { runInScope } from "@/server/infrastructure/db/metrics-scope";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   IMPLEMENTATION_ONLY,
@@ -35,6 +37,7 @@ import {
 function readGateRedos(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): GateRedoRoute[] {
   const requirements = db
     .select({ designRunId: runDesigns.runId })
@@ -43,7 +46,11 @@ function readGateRedos(
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
     .leftJoin(runDesigns, eq(runDesigns.runId, requirementsRedos.previousRunId))
     .where(
-      and(within(requirementsRedos.createdAt, period), IMPLEMENTATION_ONLY),
+      and(
+        within(requirementsRedos.createdAt, period),
+        IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
+      ),
     )
     .orderBy(asc(requirementsRedos.createdAt), asc(requirementsRedos.runId))
     .all()
@@ -54,7 +61,13 @@ function readGateRedos(
     .from(designRedos)
     .innerJoin(runs, eq(runs.id, designRedos.runId))
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(designRedos.createdAt, period), IMPLEMENTATION_ONLY))
+    .where(
+      and(
+        within(designRedos.createdAt, period),
+        IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
+      ),
+    )
     .all()
     .reduce((sum, row) => sum + row.total, 0);
   return [
@@ -70,6 +83,7 @@ function readGateRedos(
 function countStatusChanges(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
   reason: string,
 ): number {
   return db
@@ -81,6 +95,7 @@ function countStatusChanges(
         eq(workItemStatusChanges.reason, reason),
         within(workItemStatusChanges.changedAt, period),
         IMPLEMENTATION_ONLY,
+        runInScope(workItemStatusChanges.runId, scope),
       ),
     )
     .all()
@@ -93,6 +108,7 @@ function countStatusChanges(
 function readChangeRequestKinds(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): ChangeRequestEntryKind[][] {
   const rows = db
     .select({
@@ -107,7 +123,13 @@ function readChangeRequestKinds(
       changeRequestEntries,
       eq(changeRequestEntries.changeRequestId, changeRequests.id),
     )
-    .where(and(within(runs.startedAt, period), IMPLEMENTATION_ONLY))
+    .where(
+      and(
+        within(runs.startedAt, period),
+        IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
+      ),
+    )
     .orderBy(asc(changeRequests.id), asc(changeRequestEntries.position))
     .all();
   const kinds = new Map<string, ChangeRequestEntryKind[]>();
@@ -134,6 +156,7 @@ function readChangeRequestKinds(
 function readPullRequestRedos(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): (CloseReason | null)[] {
   const retry = alias(workItemStatusChanges, "retry");
   const earlier = alias(workItemStatusChanges, "earlier");
@@ -160,6 +183,7 @@ function readPullRequestRedos(
         eq(retry.reason, "retry"),
         within(retry.changedAt, period),
         IMPLEMENTATION_ONLY,
+        runInScope(previous.runId, scope),
         eq(previous.toStatus, "canceled"),
         eq(previous.reason, "pr_closed"),
         isNotNull(previous.runId),
@@ -188,24 +212,32 @@ function readPullRequestRedos(
  *
  * @param db `openDatabase` で開いた接続。
  * @param period 期間。
+ * @param scope 絞り込み。修正か書き直しの実行か、履歴の行の実行で決める。
  * @returns 計算に使うもの。
  */
 export function readSendBacks(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): SendBackInput {
   return {
-    gateRedos: readGateRedos(db, period),
+    gateRedos: readGateRedos(db, period, scope),
     gateArrivals: {
       requirements: countStatusChanges(
         db,
         period,
+        scope,
         GATE_DOCUMENTS.requirements.written,
       ),
-      design: countStatusChanges(db, period, GATE_DOCUMENTS.design.written),
+      design: countStatusChanges(
+        db,
+        period,
+        scope,
+        GATE_DOCUMENTS.design.written,
+      ),
     },
-    changeRequestKinds: readChangeRequestKinds(db, period),
-    pullRequestRedos: readPullRequestRedos(db, period),
-    pullRequestsInReview: countStatusChanges(db, period, "pr_created"),
+    changeRequestKinds: readChangeRequestKinds(db, period, scope),
+    pullRequestRedos: readPullRequestRedos(db, period, scope),
+    pullRequestsInReview: countStatusChanges(db, period, scope, "pr_created"),
   };
 }

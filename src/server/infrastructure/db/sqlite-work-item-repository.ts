@@ -56,6 +56,7 @@ import {
   canTransition,
   isStatusChangeReason,
 } from "@/server/domain/work-item-status";
+import { ALIVE_PRODUCT } from "@/server/infrastructure/db/alive-product";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
@@ -146,16 +147,6 @@ function unwrap<T>(result: Result<T>, id: string): T {
     .join(", ");
   throw new Error(`Invalid work item row ${id}: ${reasons}`);
 }
-
-/**
- * タスクに、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
- *
- * 効いているプロダクト(`effectiveProductId`)は、この条件で結んだ `products.id` からだけ作る。
- */
-export const ALIVE_PRODUCT = and(
-  eq(products.id, workItems.productId),
-  isNull(products.deletedAt),
-);
 
 // 設計から分けたサブタスクか。サブタスクの表に行があるかで決める。
 // 親を完全に消すとサブタスクの行も消えるので(`purgeDeletedBefore`)、残ったサブタスクは偽になり、ふつうのタスクとして扱う。

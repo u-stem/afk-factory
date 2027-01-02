@@ -57,6 +57,7 @@ import type {
   FailureRecordInput,
   StartedRun,
 } from "@/server/domain/metrics-failures";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import type { SpendingRecord } from "@/server/domain/metrics-spending";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
@@ -66,6 +67,10 @@ import { isWorkItemKind, isWorkItemSource } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import { failureRecordedSince } from "@/server/infrastructure/db/failure-recording";
+import {
+  retryInScope,
+  runInScope,
+} from "@/server/infrastructure/db/metrics-scope";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   EXCEPT_SETUP,
@@ -330,6 +335,7 @@ function sumOf(rows: readonly { readonly total: number }[]): number {
 function readPullRequests(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
   options: { readonly summaries: boolean },
 ): ByPeriod<PullRequestOutcome[]> {
   // PR の変更の要約は、PR を push した実行(PR を作った実行と、その修正の実行)のうち、要約を持つ最新の実行のもの。
@@ -369,6 +375,7 @@ function readPullRequests(
         inArray(workItemStatusChanges.reason, ["pr_merged", "pr_closed"]),
         within(workItemStatusChanges.changedAt, spanOf(periods)),
         IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
       ),
     )
     .orderBy(asc(workItemStatusChanges.id))
@@ -425,9 +432,11 @@ function readPullRequests(
 }
 
 // 期間の中でマージされたタスクの、すべての実行の費用と時間。実行を始めた時刻は問わない。
+// 絞り込みは、マージした実行と、足す実行の両方に掛ける。別のリポジトリで使った分は、入れない。
 function readMergedItemRuns(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
 ): ByPeriod<SeriesMetricsInput["mergedItemRuns"]> {
   const mergeRuns = alias(runs, "merge_runs");
   // 1つのタスクが、同じ期間に2回マージされても、実行は1回だけ数える。
@@ -444,6 +453,7 @@ function readMergedItemRuns(
         eq(workItemStatusChanges.reason, "pr_merged"),
         within(workItemStatusChanges.changedAt, spanOf(periods)),
         IMPLEMENTATION_ONLY,
+        runInScope(mergeRuns.id, scope),
       ),
     )
     .as("merged");
@@ -456,6 +466,7 @@ function readMergedItemRuns(
       })
       .from(runs)
       .innerJoin(merged, eq(merged.workItemId, runs.workItemId))
+      .where(runInScope(runs.id, scope))
       .orderBy(asc(runs.startedAt), asc(runs.id))
       .all(),
   );
@@ -467,6 +478,7 @@ function readMergedItemRuns(
 function countRetries(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
 ): ByPeriod<number> {
   const periodIndex = periodIndexOf(workItemStatusChanges.changedAt, periods);
   const inPeriod = rowsByPeriod(
@@ -479,6 +491,7 @@ function countRetries(
           eq(workItemStatusChanges.reason, "retry"),
           within(workItemStatusChanges.changedAt, spanOf(periods)),
           IMPLEMENTATION_ONLY,
+          retryInScope(scope),
         ),
       )
       .groupBy(sql`${periodIndex}`)
@@ -547,6 +560,7 @@ function startedRunIdsWithChange(
 function readStartedRuns(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
   options: { readonly items: boolean },
 ): ByPeriod<StartedRun[]> {
   const paused = startedRunIdsWithChange(
@@ -588,6 +602,7 @@ function readStartedRuns(
           within(runs.startedAt, spanOf(periods)),
           IMPLEMENTATION_ONLY,
           endedByGateRedo(db),
+          runInScope(runs.id, scope),
         ),
       )
       .orderBy(asc(runs.startedAt), asc(runs.id))
@@ -618,6 +633,7 @@ function readStartedRuns(
 function readSpending(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
 ): ByPeriod<SpendingRecord[]> {
   const periodIndex = periodIndexOf(runs.startedAt, periods);
   const inPeriod = rowsByPeriod(
@@ -630,7 +646,12 @@ function readSpending(
       })
       .from(runs)
       .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-      .where(within(runs.startedAt, spanOf(periods)))
+      .where(
+        and(
+          within(runs.startedAt, spanOf(periods)),
+          runInScope(runs.id, scope),
+        ),
+      )
       .groupBy(sql`${periodIndex}`, workItems.kind, workItems.source)
       .orderBy(asc(workItems.kind), asc(workItems.source))
       .all(),
@@ -650,7 +671,7 @@ function readSpending(
 
 const UNEXPECTED: ServerStartReason = "unexpected";
 
-// 内部エラーと、予期しない停止の件数。
+// 内部エラーと、予期しない停止の件数。記録がプロダクトもリポジトリも持たないので、絞り込みを受けず、いつも全体を数える。
 function readFailures(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
@@ -705,6 +726,7 @@ function readFailures(
 function readReviews(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
   options: { readonly summaries: boolean },
 ): ByPeriod<ReviewOutcome[]> {
   const inPeriod = rowsByPeriod(
@@ -723,6 +745,7 @@ function readReviews(
           within(runs.startedAt, spanOf(periods)),
           isNotNull(runs.reviewReport),
           REVIEW_ONLY,
+          runInScope(runs.id, scope),
         ),
       )
       .orderBy(asc(runs.startedAt), asc(runs.id))
@@ -751,8 +774,13 @@ function readReviews(
 function readHandedOffFindings(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
 ): ByPeriod<HandedOffFinding[]> {
   const reviewRuns = alias(runs, "review_runs");
+  const counted = and(
+    within(reviewRuns.startedAt, spanOf(periods)),
+    runInScope(reviewRuns.id, scope),
+  );
   // 指摘の中身の問い合わせは、列をほかの読み手と共有するので、期間に入る実行は、別に読む。
   const runsInPeriod = rowsByPeriod(
     db
@@ -765,12 +793,12 @@ function readHandedOffFindings(
         reviewRuns,
         eq(reviewRuns.id, reviewFindingHandoffs.reviewRunId),
       )
-      .where(within(reviewRuns.startedAt, spanOf(periods)))
+      .where(counted)
       .all(),
   );
   const rows = findingEntryQuery(db)
     .innerJoin(reviewRuns, eq(reviewRuns.id, reviewFindingHandoffs.reviewRunId))
-    .where(within(reviewRuns.startedAt, spanOf(periods)))
+    .where(counted)
     .orderBy(
       asc(reviewRuns.startedAt),
       asc(reviewRuns.id),
@@ -835,13 +863,20 @@ function recordOf(row: typeof prePrReviews.$inferSelect) {
 function readPrePrRecords(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): MetricsInput["prePrReviews"]["records"] {
   return db
     .select({ review: prePrReviews })
     .from(prePrReviews)
     .innerJoin(runs, eq(runs.id, prePrReviews.runId))
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(prePrReviews.createdAt, period), IMPLEMENTATION_ONLY))
+    .where(
+      and(
+        within(prePrReviews.createdAt, period),
+        IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
+      ),
+    )
     .orderBy(asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`)
     .all()
     .map((row) => recordOf(row.review));
@@ -921,6 +956,7 @@ function inChain(): SQL | undefined {
 function readPrePrPairs(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): PrePrReviewPair[] {
   const earlierReviews = alias(pullRequestReviews, "earlier_reviews");
   const earlierRuns = alias(runs, "earlier_runs");
@@ -960,6 +996,7 @@ function readPrePrPairs(
         within(postRuns.startedAt, period),
         isNotNull(postRuns.reviewReport),
         REVIEW_ONLY,
+        runInScope(postRuns.id, scope),
         not(hasEarlierReport),
       ),
     )
@@ -1029,8 +1066,13 @@ const COST_MICROS = sql<
 function readModelCalls(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): MetricsInput["modelCalls"] {
-  const inPeriod = and(within(runLaunches.initializedAt, period), EXCEPT_SETUP);
+  const inPeriod = and(
+    within(runLaunches.initializedAt, period),
+    EXCEPT_SETUP,
+    runInScope(runs.id, scope),
+  );
   const counted = inArray(runApiCalls.kind, ["request", "error"]);
   const hasRecords = sql`exists (select 1 from ${runApiCalls} where ${runApiCalls.launchKey} = ${runLaunches.telemetryKey} and +${runApiCalls.runId} = ${runLaunches.runId} and ${runApiCalls.kind} in ('request', 'error'))`;
   // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
@@ -1207,6 +1249,7 @@ function readModelCallSums(
 function readAuditAspects(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): MetricsInput["auditAspects"] {
   const later = alias(runs, "later_runs");
   const rows = db
@@ -1217,6 +1260,7 @@ function readAuditAspects(
       and(
         within(runs.finishedAt, period),
         isNotNull(runs.report),
+        runInScope(runs.id, scope),
         notExists(
           db
             .select({ id: later.id })
@@ -1343,6 +1387,7 @@ function readPickedAspectsOfRuns(
 function readDroppedAspects(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): MetricsInput["droppedAspects"] {
   return db
     .select({ dropped: prePrReviewCoordinations.dropped })
@@ -1356,7 +1401,13 @@ function readDroppedAspects(
     )
     .innerJoin(runs, eq(runs.id, prePrReviews.runId))
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(prePrReviews.createdAt, period), IMPLEMENTATION_ONLY))
+    .where(
+      and(
+        within(prePrReviews.createdAt, period),
+        IMPLEMENTATION_ONLY,
+        runInScope(runs.id, scope),
+      ),
+    )
     .orderBy(asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`)
     .all()
     .flatMap((row) => {
@@ -1373,15 +1424,16 @@ function readDroppedAspects(
 function sharedReader(
   db: AppDatabase,
   periods: readonly MetricsPeriod[],
+  scope: MetricsScope,
   options: { readonly summaries: boolean; readonly items: boolean },
 ): (period: MetricsPeriod, index: number) => SeriesMetricsInput {
-  const pullRequests = readPullRequests(db, periods, options);
-  const startedRuns = readStartedRuns(db, periods, options);
-  const retryCount = countRetries(db, periods);
-  const mergedItemRuns = readMergedItemRuns(db, periods);
-  const reviews = readReviews(db, periods, options);
-  const handedOffFindings = readHandedOffFindings(db, periods);
-  const spending = readSpending(db, periods);
+  const pullRequests = readPullRequests(db, periods, scope, options);
+  const startedRuns = readStartedRuns(db, periods, scope, options);
+  const retryCount = countRetries(db, periods, scope);
+  const mergedItemRuns = readMergedItemRuns(db, periods, scope);
+  const reviews = readReviews(db, periods, scope, options);
+  const handedOffFindings = readHandedOffFindings(db, periods, scope);
+  const spending = readSpending(db, periods, scope);
   const failures = readFailures(db, periods);
   return (period, index) => ({
     pullRequests: pullRequests(index),
@@ -1404,34 +1456,44 @@ function sharedReader(
 export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
   const errors = createSqliteInternalErrorStore(db);
   return {
-    read(period) {
-      const shared = sharedReader(db, [period], {
+    read(period, scope = {}) {
+      const shared = sharedReader(db, [period], scope, {
         summaries: true,
         items: true,
       })(period, 0);
       return {
         ...shared,
         prePrReviews: {
-          records: readPrePrRecords(db, period),
+          records: readPrePrRecords(db, period, scope),
           atPullRequests: readPrePrRecordsOfRuns(
             db,
             shared.pullRequests.map((pr) => pr.runId),
           ),
-          pairs: readPrePrPairs(db, period),
+          pairs: readPrePrPairs(db, period, scope),
         },
-        modelCalls: readModelCalls(db, period),
-        sendBacks: readSendBacks(db, period),
-        auditAspects: readAuditAspects(db, period),
-        droppedAspects: readDroppedAspects(db, period),
+        modelCalls: readModelCalls(db, period, scope),
+        sendBacks: readSendBacks(db, period, scope),
+        auditAspects: readAuditAspects(db, period, scope),
+        droppedAspects: readDroppedAspects(db, period, scope),
         internalErrorCounts: errors.countIn(period),
       };
     },
-    readSeries: (periods) =>
+    readSeries: (periods, scope = {}) =>
       // 空の並びは、端のない期間になり、すべてを読んでしまうので、読まずに返す。
       periods.length === 0
         ? []
         : periods.map(
-            sharedReader(db, periods, { summaries: false, items: false }),
+            sharedReader(db, periods, scope, {
+              summaries: false,
+              items: false,
+            }),
           ),
+    repositories: () =>
+      db
+        .selectDistinct({ name: runs.repository })
+        .from(runs)
+        .orderBy(asc(runs.repository))
+        .all()
+        .map(({ name }) => name),
   };
 }

@@ -1,8 +1,11 @@
 import { z } from "zod";
 
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
+import { entityId } from "@/server/presentation/entity-id";
 import { JST_DAY_PATTERN, parseJstDay } from "@/server/presentation/jst-date";
+import { SEARCH_MAX_LENGTH } from "@/server/presentation/request-limits";
 
 // 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` で、暦にない日付は断る。文字列のまま持つ。
 // 送る側(CLI の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
@@ -51,3 +54,35 @@ export const metricsSeriesQuery = z
   .refine((query) => query.until === undefined || query.since <= query.until, {
     path: ["until"],
   });
+
+// プロダクトの「未定」を選ぶ値。
+const NO_PRODUCT = "none";
+
+// 統計の絞り込みの欄。どちらも省ける。画面だけが使うので、MCP の入口の入力の元になる上の定義には足さない。
+const scopeFields = {
+  product: z.union([entityId, z.literal(NO_PRODUCT)]).optional(),
+  repository: z.string().min(1).max(SEARCH_MAX_LENGTH).optional(),
+};
+
+/** 期間の数字と監査の提案の、API の問い合わせ。期間の決まりは `metricsQuery` と同じで、絞り込みを足す。 */
+export const scopedMetricsQuery = metricsQuery.safeExtend(scopeFields);
+
+/** 区切りごとの数字の、API の問い合わせ。区切りの決まりは `metricsSeriesQuery` と同じで、絞り込みを足す。 */
+export const scopedMetricsSeriesQuery =
+  metricsSeriesQuery.safeExtend(scopeFields);
+
+/**
+ * 問い合わせの絞り込みの欄を、絞り込みにする。
+ *
+ * @param query 検証した問い合わせ。
+ * @returns 省いた欄は undefined のままにする。`none` のプロダクトは null(未定)にする。
+ */
+export function metricsScopeOf(query: {
+  readonly product?: string | undefined;
+  readonly repository?: string | undefined;
+}): MetricsScope {
+  return {
+    productId: query.product === NO_PRODUCT ? null : query.product,
+    repository: query.repository,
+  };
+}

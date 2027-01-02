@@ -14,6 +14,7 @@ import {
   computeFailureCounts,
   type StartedRun,
 } from "@/server/domain/metrics-failures";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { Coordination } from "@/server/domain/review-coordination";
@@ -2794,9 +2795,11 @@ describe("the model calls", () => {
   });
 
   // 文のうち、見分ける言葉を含むものの実行計画。
-  function plansOf(marker: string): string[] {
+  function plansOf(marker: string, scope: MetricsScope = {}): string[] {
     addCall("run-1", addLaunch("run-1", INSIDE));
-    const { texts } = sqlTexts(() => read());
+    const { texts } = sqlTexts(() =>
+      createSqliteMetricsSource(db).read(PERIOD, scope),
+    );
     return texts
       .filter((text) => text.includes(marker))
       .flatMap((text) =>
@@ -2822,10 +2825,12 @@ describe("the model calls", () => {
     "finds the calls of a launch by the index of the launch key in %s",
     (_name, marker) => {
       expect(
-        plansOf(marker).some((line) =>
-          line.includes("run_api_calls_launch_sequence_unique"),
+        [{}, { productId: null, repository: "acme/web" }].map((scope) =>
+          plansOf(marker, scope).some((line) =>
+            line.includes("run_api_calls_launch_sequence_unique"),
+          ),
         ),
-      ).toBe(true);
+      ).toEqual([true, true]);
     },
   );
 
