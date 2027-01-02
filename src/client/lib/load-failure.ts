@@ -42,6 +42,7 @@ type LoadedMatch<T> = {
  *
  * ルーターは、骨組みを残す間(`pendingMinMs`)にも、届いたものを `loaderData` に入れる。そのまま使うと、骨組みより先に出るので、読み終えた状態になるまでは返さない。
  *
+ * @param match ルーターのマッチ。`status` は読み込みの状態、`loaderData` は loader が返したもの。
  * @returns 読めた値。読み終えていないときと、読めなかったときは undefined。
  */
 export function loadedValue<T>({
@@ -56,6 +57,7 @@ export function loadedValue<T>({
 /**
  * マッチから、読めなかったことを選ぶ。待つところは、`loadedValue` と同じである。
  *
+ * @param match ルーターのマッチ。`status` は読み込みの状態、`loaderData` は loader が返したもの。
  * @returns 読めなかったこと。読み終えていないときと、読めたときは undefined。
  */
 export function loadedFailure({
