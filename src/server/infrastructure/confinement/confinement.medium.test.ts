@@ -83,6 +83,7 @@ function confinement(
   command = SANDBOX_EXEC,
   deniedPort = UNUSED_PORT,
   databasePath = "home/.moved/live.db",
+  overrides: Partial<Parameters<typeof createConfinement>[0]> = {},
 ) {
   return createConfinement({
     command,
@@ -93,6 +94,7 @@ function confinement(
     cacheDir: at("home/data/cache"),
     systemTempFolders: [at("temp")],
     deniedPorts: () => [deniedPort],
+    ...overrides,
   });
 }
 
@@ -710,7 +712,10 @@ describe("the access for an agent with its own confinement", () => {
       at("home/data/runs/r1/worktree/.git"),
       `gitdir: ${at("home/data/runs/r1/clone.git/worktrees/w")}\n`,
     );
-    return confinement().access(paths()).files;
+    mkdirSync(at("shared-temp/tmux-501"), { recursive: true });
+    return confinement(undefined, undefined, undefined, {
+      sharedTemp: at("shared-temp"),
+    }).access(paths()).files;
   };
 
   test.each([
@@ -724,6 +729,10 @@ describe("the access for an agent with its own confinement", () => {
 
   test("hides the folders that the home has now", () => {
     expect(files().get(at("home/ws"))).toBe("deny");
+  });
+
+  test("does not let it write what other programs keep in the shared temporary folder now", () => {
+    expect(files().get("/private/tmp/tmux-501")).toBe("read");
   });
 });
 

@@ -202,6 +202,7 @@ exec ${argv.map(shellWord).join(" ")} "$@"
  * @param options `command` は `sandbox-exec` のパス。`home` は利用者のホーム。`dataFolders` は、ファクトリーのデータの置き場で、先頭に確かめの目印を書く。
  *   `databasePath` は、ファクトリーの DB のファイル。`readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
  *   `systemTempFolders` は、macOS が決めた一時フォルダとキャッシュのフォルダ。
+ *   `sharedTemp` は、共用の一時フォルダに今あるものの名前を読む場所。省くと、本物(`/private/tmp`)で、テストだけが替える。macOS でない CI には、本物がないため。
  *   `deniedPorts` は、つながせないポート。待ち受けを始めた後に決まるので、使うときに読む。
  * @returns 囲いの確かめと、コマンドの包み方と、claude が動かすコマンドの包ませ方と、codex に渡す権限。
  */
@@ -213,9 +214,10 @@ export function createConfinement(options: {
   readonly readableFolders: readonly string[];
   readonly cacheDir: string;
   readonly systemTempFolders: readonly string[];
+  readonly sharedTemp?: string;
   readonly deniedPorts: () => ConfinementScope["deniedPorts"];
 }): Confinement & ConfinedCommands & ConfinedAgent & ConfinedAccess {
-  const { cacheDir } = options;
+  const { cacheDir, sharedTemp = SHARED_TEMP } = options;
   const canary = join(options.dataFolders[0], CANARY);
   const scopeOf = (
     paths: ConfinedPaths,
@@ -272,7 +274,7 @@ export function createConfinement(options: {
       return {
         files: confinementAccess(scope, {
           homeEntries: readdirSync(scope.userHome),
-          tempEntries: readdirSync(SHARED_TEMP),
+          tempEntries: readdirSync(sharedTemp),
           gitDir: gitDirOf(scope.worktree),
         }),
         env: env(paths),
