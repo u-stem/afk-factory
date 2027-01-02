@@ -90,6 +90,7 @@ function readiness(command: string) {
       idGenerator: ids,
     }),
     products,
+    codexLogin: { check: async () => "logged_in" as const },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,

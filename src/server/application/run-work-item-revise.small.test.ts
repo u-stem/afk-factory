@@ -412,6 +412,8 @@ type Options = {
   configMissingAt?: readonly string[];
   /** リポジトリの拡張に、互いに上書きする skill があるコミット。省くと、なし。 */
   extensionBrokenAt?: string;
+  /** リポジトリの拡張に、サブエージェントがあるコミット。省くと、なし。 */
+  agentsAt?: string;
   outcomes?: readonly AgentOutcome[];
   /** コマンドごとの結果の並び。省くと、いつも通る。 */
   commandResults?: Readonly<Record<string, readonly boolean[]>>;
@@ -950,6 +952,19 @@ function setUp(options: Options = {}) {
         markPrepared: () => prepareOrder.push("prepared"),
       };
     },
+    openConfinement: async () => ({
+      ok: true as const,
+      place: {
+        kind: "confined" as const,
+        paths: {
+          worktree: "/w",
+          clone: "/c",
+          home: "/h",
+          outputs: "/data/out",
+          runFolders: [],
+        },
+      },
+    }),
     commands: {
       run: async (_cwd: string, command: string) => {
         commands.push(command);
@@ -1230,6 +1245,12 @@ function setUp(options: Options = {}) {
       sha: string,
     ) => {
       stageReads.push(sha);
+      if (options.agentsAt === sha) {
+        return {
+          ...EMPTY_STAGE,
+          agents: [{ name: "helper", source: ".claude/agents/helper.md" }],
+        };
+      }
       return options.extensionBrokenAt === sha
         ? {
             ...EMPTY_STAGE,
@@ -5088,6 +5109,19 @@ describe("a revision run that resolves a conflict", () => {
       expect(world.requests).toEqual([]);
     });
 
+    // 場所も開かないので、囲いを求めるリポジトリでも、囲いなしに見える。
+    test("ends well when codex builds, because it starts no agent", async () => {
+      const world = setUp({
+        ...CLEAN,
+        config: { ...CONFIG, requires: ["confinement"] },
+        settings: { agentModel: "gpt-6.2-sol", textModel: null },
+      });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+
     test("does not run the setup commands", async () => {
       const world = setUp(CLEAN);
 
@@ -6680,6 +6714,14 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
       [
         "has skills that would overwrite each other",
         { extensionBrokenAt: TARGET },
+      ],
+      [
+        "has what codex cannot be given",
+        {
+          agentsAt: TARGET,
+          config: { ...CONFIG, requires: ["confinement"] },
+          settings: { agentModel: "gpt-6.2-sol", textModel: null },
+        },
       ],
     ] satisfies [string, Options][])(
       "goes back to the head of the pull request, and fixes only the request, when it %s",

@@ -2847,6 +2847,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   time_exceeded: true,
   budget_exceeded: true,
   extension_mismatch: true,
+  codex_unsupported: true,
   agent_error: true,
   leak_found: true,
   leak_scan_failed: true,

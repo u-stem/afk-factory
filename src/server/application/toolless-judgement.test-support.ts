@@ -38,6 +38,7 @@ export function createToollessDepsForTest(
     },
     runs: { listPaused: () => [] },
     workItems: { findById: () => undefined },
+    codexLogin: { check: async () => "logged_in" },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     clock: systemClock,
     hold: { active: () => false },

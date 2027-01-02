@@ -10,6 +10,7 @@ export const FAILURE_KINDS = [
   "time_exceeded",
   "budget_exceeded",
   "extension_mismatch",
+  "codex_unsupported",
   "agent_error",
   "leak_found",
   "leak_scan_failed",

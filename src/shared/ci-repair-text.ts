@@ -5,7 +5,6 @@
  */
 
 import type { CiRepair, PullRequestWait } from "@/shared/api-types";
-import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
 type State = CiRepair["state"];
 type Cause = NonNullable<CiRepair["cause"]>;
@@ -117,7 +116,8 @@ const HOLD_ADVICE_TEXTS = {
   conflict_needs_person:
     "自動では解消されない衝突が残っていれば、解消してください",
   state_unreadable: HOLD_FIX_ADVICE_TEXT,
-  not_logged_in: `まだログインしていなければ、${START_BLOCKED_TEXTS.not_logged_in}`,
+  not_logged_in:
+    "まだログインしていなければ、設定の「アカウント」でログインの状態を確認してください",
   review_pending: null,
   request_queued: null,
   conflicting: null,

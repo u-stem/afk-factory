@@ -7,6 +7,7 @@ import type {
   AgentRunner,
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
+import type { CodexLogin } from "@/server/application/ports/codex-login";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -16,6 +17,7 @@ import type {
   ScratchSpaces,
 } from "@/server/application/ports/scratch-spaces";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { isCodexModel } from "@/server/domain/codex-model";
 import {
   mergeExtensions,
   type StageExtensions,
@@ -37,6 +39,8 @@ export type ToollessJudgementDeps = {
   /** 利用の上限で一時停止した実行から、解除の時刻を読む。 */
   readonly runs: Pick<RunRepository, "listPaused">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
+  /** 選んだモデルが codex のものなら、見る。 */
+  readonly codexLogin: Pick<CodexLogin, "check">;
   /** 起こすときの設定から、モデルと effort を選ぶ。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
@@ -205,7 +209,7 @@ const DETAIL_LOG_LENGTH = 500;
 /**
  * 道具を1つも渡さないエージェントを、使い捨ての場所で1回起こし、答えを読む。
  *
- * 起こす前に、ログインと利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
+ * 起こす前に、ログイン(選んだモデルが codex のものなら、codex のログインも)と利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
  * 使えない理由があれば、起こさずにその理由を返す。
  * 新しい作業の開始を止めている間(`hold`)は、人が頼んだ判断も起こさず、`held` を返す。診断の名前も `held`。
  * 止める頼みは、ログインを読む間と、場所と拡張を用意する間にも来うる。起こす前に、その後ろの最後の await を過ぎてから、もう一度確かめる。
@@ -236,6 +240,46 @@ export async function judgeWithoutTools<Answer>(
   }
 }
 
+/**
+ * 判断を起こせない理由を、選んだモデルの CLI のログインと、利用の上限から決める。
+ *
+ * 材料を読むのに手間がかかる判断は、読む前にも呼ぶ。断られると分かっている回に、GitHub の問い合わせを使わないため。
+ *
+ * @param deps ログイン、設定、利用の上限の知らせなど。
+ * @param purpose 判断の目的。モデルを選ぶ設定が決まる。
+ * @returns 起こせない理由と、診断の元になる事実。起こせれば undefined。
+ */
+export async function judgementRefusal(
+  deps: Pick<
+    ToollessJudgementDeps,
+    "status" | "runs" | "workItems" | "clock" | "settings" | "codexLogin"
+  >,
+  purpose: LaunchPurpose,
+): Promise<
+  | {
+      readonly kind: Extract<
+        JudgementFailure,
+        "not_logged_in" | "usage_limited"
+      >;
+      readonly trace: JudgementTrace;
+    }
+  | undefined
+> {
+  const unavailable = await agentUnavailable(deps);
+  if (unavailable !== undefined) {
+    const { reason } = unavailable;
+    return { kind: reason, trace: untracedOutcome(reason) };
+  }
+  const { model } = launchChoiceOf(deps.settings.get(), purpose);
+  if (isCodexModel(model) && (await deps.codexLogin.check()) !== "logged_in") {
+    return {
+      kind: "not_logged_in",
+      trace: untracedOutcome("codex_not_logged_in"),
+    };
+  }
+  return undefined;
+}
+
 async function judge<Answer>(
   deps: ToollessJudgementDeps,
   spec: ToollessJudgementSpec<Answer>,
@@ -245,10 +289,8 @@ async function judge<Answer>(
   if (deps.hold.active()) {
     return notJudged("held", untracedOutcome("held"));
   }
-  const refusal = await agentUnavailable(deps);
-  if (refusal !== undefined) {
-    return notJudged(refusal.reason, untracedOutcome(refusal.reason));
-  }
+  const refusal = await judgementRefusal(deps, spec.purpose);
+  if (refusal !== undefined) return notJudged(refusal.kind, refusal.trace);
   // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
   // ログインを読む間に、止める頼みが来たかもしれない。起こす前の印を書く前に、もう一度確かめる。

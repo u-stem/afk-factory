@@ -1,10 +1,7 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
 
-/** claude のモデルの別名。どの行でも選べる。 */
-type ClaudeModel = NonNullable<FactorySettings["agentModel"]>;
-
-/** レビューに選べるモデル。claude の別名と、codex のモデルの名前。 */
-type LaunchModel = NonNullable<FactorySettings["reviewModel"]>;
+/** モデル。claude の別名と、codex のモデルの名前。 */
+type LaunchModel = NonNullable<FactorySettings["agentModel"]>;
 
 /** effort の値。 */
 type LaunchEffort = NonNullable<FactorySettings["agentEffort"]>;
@@ -49,14 +46,14 @@ const CODEX_MODEL_ORDER = [
   "gpt-6.3-astra",
   "gpt-6.2-sol",
   "gpt-6-luna",
-] as const satisfies readonly Exclude<LaunchModel, ClaudeModel>[];
+] as const satisfies readonly LaunchModel[];
 
 const MODEL_ORDER = [
   "fable",
   "opus",
   "sonnet",
   "haiku",
-] as const satisfies readonly ClaudeModel[];
+] as const satisfies readonly LaunchModel[];
 
 // effort は、Claude Code が呼ぶ名前のまま出す。
 const EFFORT_ORDER = [
@@ -73,11 +70,11 @@ type Choice<Value extends string> = {
 };
 
 /** どの行でも選べるモデルの選択肢。サーバーの一覧(`AGENT_MODEL_ALIASES`)と同じ並びである。層の向きで import できないので、テストが突き合わせる。 */
-export const MODEL_CHOICES: readonly Choice<ClaudeModel>[] = MODEL_ORDER.map(
+export const MODEL_CHOICES: readonly Choice<LaunchModel>[] = MODEL_ORDER.map(
   (value) => ({ value, label: MODEL_LABELS[value] }),
 );
 
-// レビューの行だけに足す、codex のモデルの選択肢。codex が動かせるのは、読むだけの起動だけであるため。
+// レビューの行だけに足す、codex のモデルの選択肢。設定の検証が、ほかの行では断るため。
 const CODEX_MODEL_CHOICES: readonly Choice<LaunchModel>[] =
   CODEX_MODEL_ORDER.map((value) => ({ value, label: MODEL_LABELS[value] }));
 

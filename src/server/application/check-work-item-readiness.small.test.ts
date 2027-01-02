@@ -252,6 +252,7 @@ function setup(options: Setup = {}) {
       idGenerator: ids,
     }),
     products,
+    codexLogin: { check: async () => "logged_in" as const },
     status: {
       login: async () => {
         calls.logins += 1;

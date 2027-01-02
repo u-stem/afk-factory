@@ -119,8 +119,11 @@ import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { sessionChoiceOf } from "@/server/application/session-choice";
 import { withParentBackground } from "@/server/application/split-child-request";
 import { findSplitParentRecords } from "@/server/application/split-parent-records";
+import { codexGapsOf } from "@/server/domain/codex-gap";
+import { isCodexModel } from "@/server/domain/codex-model";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
@@ -764,6 +767,38 @@ function refuseUnconfinedCommands(
   );
 }
 
+// Codex で動かす実行が、Codex にまだ渡せないものを使うなら断る。
+// 最初の起動の前に確かめる理由は、`refuseUnconfinedCommands` と同じである。
+// 次の実行は、見ない。
+// - レビュー: Codex では読むだけで、渡せないものを使わないため
+// - エージェントを起こさずに終わる修正: 場所も開いていないので、囲いなしに見えてしまうため
+function refuseCodexGaps(
+  flow: RunFlow,
+  { review, usage, resolution }: PreparedRun,
+  stages: readonly StageExtensions[],
+): void {
+  if (review !== null) return;
+  if (
+    flow.runKind.kind === "revision" &&
+    endsWithoutAgent({ deps: flow.deps, run: flow.run, resolution })
+  ) {
+    return;
+  }
+  const { model } = sessionChoiceOf(
+    flow.deps.runLaunches,
+    flow.settings,
+    { runId: flow.run.id, sessionId: usage.sessionId() },
+    "build",
+  );
+  if (!isCodexModel(model)) return;
+  const gaps = codexGapsOf(flow.place.current.kind, stages);
+  if (gaps.length === 0) return;
+  throw new RunFailure(
+    "codex_unsupported",
+    `codex cannot be given yet: ${gaps.join("; ")}`,
+  );
+}
+
 // 拡張を組み立てて書き、タスクの画像を書き出し、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを `configSha` のコミットの時点に戻すため。
 async function openSession(
@@ -772,8 +807,10 @@ async function openSession(
 ): Promise<RunContext> {
   const { deps, run, runKind, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
-  const merged = mergeExtensions(await layerStages(flow, prepared));
+  const stages = await layerStages(flow, prepared);
   stop.check();
+  refuseCodexGaps(flow, prepared, stages);
+  const merged = mergeExtensions(stages);
   if (!merged.ok) {
     throw new RunFailure(
       "extension_mismatch",

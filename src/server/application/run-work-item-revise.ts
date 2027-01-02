@@ -809,7 +809,8 @@ function failsOnlyJoined(
     error instanceof RunFailure &&
     (error.kind === "setup_failed" ||
       error.kind === "services_failed" ||
-      error.kind === "extension_mismatch") &&
+      error.kind === "extension_mismatch" ||
+      error.kind === "codex_unsupported") &&
     canDropMerge(start, merge)
   );
 }
@@ -902,10 +903,12 @@ function answerUnmerged(
  * 衝突の解消の依頼だけで、準備のマージが衝突なしで済んだ(マージのコミットがない)実行である。
  * 直すものも、答える質問もないので、起こしても、費用を払うだけになる。
  *
- * @param context 準備を終えた、修正の実行。
+ * @param context 準備を終えた、修正の実行。セッションを開く前でもよい。
  * @returns エージェントを起こさずに終えるなら true。
  */
-export function endsWithoutAgent(context: RunContext): boolean {
+export function endsWithoutAgent(
+  context: Pick<RunContext, "deps" | "run" | "resolution">,
+): boolean {
   return (
     context.resolution === null &&
     asksOnlyToResolve(context.deps.changeRequests.findByRunId(context.run.id))

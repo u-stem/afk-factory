@@ -17,6 +17,7 @@ import type {
 import type { LoginStatus } from "@/server/application/ports/factory-status";
 import type { AssistantEvent } from "@/server/domain/assistant";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { LaunchModel } from "@/server/domain/launch-model";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-23T09:00:00.000Z");
@@ -87,6 +88,8 @@ type Setup = {
   readonly held?: readonly boolean[];
   readonly events?: readonly AssistantAgentEvent[];
   readonly outcome?: AssistantOutcome | Promise<AssistantOutcome>;
+  /** 基本のモデル。省くと `opus`。 */
+  readonly agentModel?: LaunchModel;
   readonly agentThrows?: true;
   readonly openThrows?: true;
   readonly removeThrows?: true;
@@ -123,7 +126,7 @@ function setup(options: Setup = {}) {
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
-        agentModel: "opus",
+        agentModel: options.agentModel ?? "opus",
         agentEffort: "low",
         readinessModel: "haiku",
       }),
@@ -376,6 +379,14 @@ describe("what the agent is asked", () => {
       budgetUsd: 0.5,
       timeoutMs: 60_000,
     });
+  });
+
+  // codex では、まだ動かせない。
+  test("leaves the model to claude when the base model is one of codex", async () => {
+    const { answered, requests } = setup({ agentModel: "gpt-6.2-sol" });
+    await answered();
+
+    expect(requests[0]?.model).toBeNull();
   });
 
   test("holds the guide in the part that does not change", async () => {

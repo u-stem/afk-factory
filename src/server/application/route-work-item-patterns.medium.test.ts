@@ -135,6 +135,8 @@ afterEach(() => {
 type Setup = {
   readonly autoRun?: boolean;
   readonly login?: LoginStatus | undefined;
+  /** codex で判断する設定で、codex にログインしていない。 */
+  readonly codexLoggedOut?: true;
   /** 起こす前の確かめと、起こすときの確かめで、続けて返すログインの状態。使い切ったら最後の値を返す。 */
   readonly logins?: readonly LoginStatus[];
   readonly lastRateLimit?: RateLimitInfo | null;
@@ -254,7 +256,12 @@ function world(options: Setup = {}) {
             calls.requests.length >= (options.autoRunOffAfter ?? Infinity)
               ? false
               : (options.autoRun ?? true),
+          ...(options.codexLoggedOut ? { readinessModel: "gpt-6-luna" } : {}),
         }),
+      },
+      codexLogin: {
+        check: async () =>
+          options.codexLoggedOut ? "logged_out" : "logged_in",
       },
       clock: { now: () => T2 },
       hold: {
@@ -464,6 +471,16 @@ describe("the conditions of a round", () => {
     await round();
 
     expect(calls.requests.length).toBe(0);
+  });
+
+  // 断られた判断の診断を、回のたびにログへ書かないため。
+  test("asks nothing when codex is not logged in", async () => {
+    const { repository, round, calls } = world({ codexLoggedOut: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.logs).toEqual([]);
   });
 
   test("writes no mark when not logged in", async () => {

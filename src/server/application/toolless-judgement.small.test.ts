@@ -21,6 +21,7 @@ import {
   untracedOutcome,
 } from "@/server/application/toolless-judgement";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
 import type { StageExtensions } from "@/server/domain/extension";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -170,6 +171,8 @@ const MISMATCH = (mismatches: readonly string[]): AgentOutcome => ({
 
 type Setup = {
   readonly login?: LoginStatus | undefined;
+  /** codex のログイン。省くと、済んでいる。 */
+  readonly codexLogin?: CodexLoginState;
   readonly lastRateLimit?: RateLimitInfo | null;
   readonly paused?: readonly Run[];
   readonly outcome?: AgentOutcome | Promise<AgentOutcome>;
@@ -249,6 +252,7 @@ function setup(options: Setup = {}) {
     },
     runs: { listPaused: () => toPausedRuns(options.paused ?? []) },
     workItems: { findById: () => PAUSED_ITEM },
+    codexLogin: { check: async () => options.codexLogin ?? "logged_in" },
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
@@ -596,6 +600,24 @@ describe("judgeWithoutTools", () => {
           },
           0,
         ]);
+      },
+    );
+
+    // モデルは、`SPEC` の目的(進め方の判断)のものを見る。
+    test.each([
+      ["codex is chosen", "gpt-6-luna", "logged_out", "not_logged_in"],
+      ["its login cannot be read", "gpt-6-luna", "unread", "not_logged_in"],
+      ["codex is logged in", "gpt-6-luna", "logged_in", "judged"],
+      ["claude is chosen", "opus", "logged_out", "judged"],
+    ] as const)(
+      "looks at the login of codex when it is needed (%s)",
+      async (_case, readinessModel, codexLogin, kind) => {
+        const { judge } = setup({
+          settings: { agentModel: "opus", readinessModel },
+          codexLogin,
+        });
+
+        expect((await judge()).result.kind).toBe(kind);
       },
     );
 
