@@ -131,7 +131,7 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly configSha: string;
   /** この実行の方式。 */
   readonly mode: ReviewMode;
-  /** PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。読むことしかできないモデルで読んだだけなら、方式と違う。 */
+  /** PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。選んだモデルで、リポジトリのコードを動かせなかっただけなら、方式と違う。 */
   readonly allowedMode: ReviewMode;
   readonly trigger: ReviewTrigger;
   /** 準備のときに読んだ、レビューの投稿方法の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */

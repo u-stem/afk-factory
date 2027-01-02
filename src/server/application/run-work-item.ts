@@ -24,7 +24,6 @@ import {
   type ConflictResolutionContext,
   currentPhase,
   GateReached,
-  type PinnedExtension,
   PullRequestClosed,
   PullRequestTaken,
   type RunContext,
@@ -117,6 +116,7 @@ import {
 } from "@/server/application/run-work-item-screenshots";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
+import { readAddedStages } from "@/server/application/run-work-item-stages";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { sessionChoiceOf } from "@/server/application/session-choice";
@@ -136,11 +136,6 @@ import {
   serverWithHeadersHelper,
   type StageExtensions,
 } from "@/server/domain/extension";
-import {
-  boundIssues,
-  type ExtensionIssue,
-  extensionIssueText,
-} from "@/server/domain/extension-issue";
 import {
   documentsOf,
   type FlowPattern,
@@ -165,7 +160,6 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import { ON_MAC } from "@/server/domain/run-place";
-import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import {
   limitStopOfFailure,
   stageLimitsOf,
@@ -633,47 +627,7 @@ function extensionErrorText(errors: readonly ExtensionError[]): string {
   ].join("; ");
 }
 
-// 拡張リポジトリの読み出しが、決めたコミットで失敗した理由の文。
-function productIssuesText(
-  extension: PinnedExtension,
-  issues: readonly ExtensionIssue[],
-): string {
-  const bounded = boundIssues(issues);
-  const more = bounded.omitted > 0 ? [`and ${bounded.omitted} more`] : [];
-  return `the product extension ${extension.repository} at ${extension.sha.slice(0, SHORT_SHA_LENGTH)} is invalid: ${[...bounded.items.map(extensionIssueText), ...more].join("; ")}. Fix the extension repository, then retry`;
-}
-
-// 段を決めたコミットから読む。コミットを読めなければ、拡張なしで走らせず、実行を失敗にする。
-// 利用者に見せる文には、git の出力とホストのパスを入れない。詳細はログに残す。
-async function readStage<T>(
-  flow: RunFlow,
-  target: {
-    readonly stage: "product" | "repository";
-    /** 利用者に見せる文での呼び方。 */
-    readonly subject: string;
-    readonly sha: string;
-  },
-  read: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await read();
-  } catch (error) {
-    // 止めた後の失敗は、止めた側が書く。
-    flow.stop.check();
-    const short = target.sha.slice(0, SHORT_SHA_LENGTH);
-    flow.deps.logError(
-      `Failed to read the ${target.stage} extension of run ${flow.run.id} (${target.subject} at ${short}):`,
-      error,
-    );
-    throw new RunFailure(
-      "setup_failed",
-      `could not read ${target.subject} at ${short}, so the run was not started`,
-    );
-  }
-}
-
 // 本体にプロダクトの拡張、リポジトリの拡張を、広い順に重ねる段を組み立てる。
-// プロダクトの拡張は、読めない部品を捨てずに、壊れていれば実行を止める。
 async function layerStages(
   flow: RunFlow,
   prepared: PreparedRun,
@@ -712,16 +666,7 @@ async function layerStages(
       ),
     },
   };
-  const repository = await readStage(
-    flow,
-    {
-      stage: "repository",
-      subject: `the extension of the repository ${run.repository}`,
-      sha: prepared.configSha,
-    },
-    () =>
-      deps.readRepositoryStage(deps.git, run.repository, prepared.configSha),
-  );
+  const { repository, product } = await readAddedStages(flow, prepared);
   // 読むだけのレビューは、プロダクトの拡張とリポジトリの拡張から、指示の文と手法のファイルだけを受け取る。
   // skill、サブエージェント、MCP サーバー、フック、許可の規則を、読むだけの起動に渡さないため。
   // 読み出しは、ふつうと同じに行い、壊れていれば失敗にする。渡すときに、文だけにする。
@@ -731,25 +676,11 @@ async function layerStages(
   if (item.source === "audit") {
     return [factory, narrow({ ...repository, methods: [] })];
   }
-  if (prepared.extension === null) return [factory, narrow(repository)];
-  const { extension } = prepared;
-  const product = await readStage(
-    flow,
-    {
-      stage: "product",
-      subject: `the product extension ${extension.repository}`,
-      sha: extension.sha,
-    },
-    () => deps.readProductStage(deps.git, extension.repository, extension.sha),
-  );
-  if (!product.ok) {
-    flow.stop.check();
-    throw new RunFailure(
-      "extension_mismatch",
-      productIssuesText(extension, product.issues),
-    );
-  }
-  return [factory, narrow(product.stage), narrow(repository)];
+  return [
+    factory,
+    ...(product === null ? [] : [narrow(product)]),
+    narrow(repository),
+  ];
 }
 
 // 囲いを使う実行で、囲いの外で動いてしまうコマンドを持つ拡張を断る。
@@ -770,7 +701,7 @@ function refuseUnconfinedCommands(
 // Codex で動かす実行が、Codex にまだ渡せないものを使うなら断る。
 // 最初の起動の前に確かめる理由は、`refuseUnconfinedCommands` と同じである。
 // 次の実行は、見ない。
-// - レビュー: Codex では読むだけで、渡せないものを使わないため
+// - レビュー: 渡せないものがあれば、準備が、断らずに読むだけにしているため(`lacksForCodex`)
 // - エージェントを起こさずに終わる修正: 場所も開いていないので、囲いなしに見えてしまうため
 function refuseCodexGaps(
   flow: RunFlow,

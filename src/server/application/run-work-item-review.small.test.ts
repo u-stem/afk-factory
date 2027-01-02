@@ -883,7 +883,10 @@ function setUp(options: Options = {}) {
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
-    openConfinement: async () => ({ ok: false, detail: "unused" }),
+    openConfinement: async () => {
+      events.push("openConfinement");
+      return { ok: true, place: CONFINED };
+    },
     openSandbox: async ({ run: { id }, mode }) => {
       events.push(`open ${id} ${mode}`);
       return {
@@ -1220,9 +1223,30 @@ const SANDBOX_LOST: AgentOutcome = {
 };
 const REPORT_ANSWER = completed(ANSWER);
 
-// 読ませることしかできないモデルを、レビューに選んだ設定。
+// 囲いを使う実行の場所。
+const CONFINED = {
+  kind: "confined",
+  paths: {
+    worktree: "/w",
+    clone: "/c",
+    home: "/h",
+    outputs: "/out",
+    runFolders: [],
+  },
+} as const;
+
+// codex のモデルを、レビューに選んだ設定。リポジトリは囲いを求めないので、読ませることしかできない。
 const READS_ONLY: Options = {
   settings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+};
+// 同じ設定で、リポジトリが囲いを求め、渡せない拡張もない。コードを動かせる。
+const CODEX_RUNS: Options = {
+  ...READS_ONLY,
+  startConfig: {
+    kind: "present",
+    config: { ...CONFIG, requires: ["confinement"] },
+  },
+  repositoryStage: { mcpServers: {} },
 };
 
 // 読むだけの起動に渡す道具。
@@ -1445,6 +1469,73 @@ describe("the preparation of a review", () => {
       });
     },
   );
+
+  describe("with codex, in a repository that asks for the confinement", () => {
+    test("runs the code in the confinement after the reading", async () => {
+      const world = setUp({
+        ...CODEX_RUNS,
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.recorded[0]?.mode,
+        world.latest().placeKind,
+        world.latest().reviewReport?.executed,
+        world.requests.map(({ model, readOnly }) => [model, readOnly]),
+      ]).toEqual([
+        "executing",
+        "confined",
+        true,
+        [
+          ["gpt-6-luna", true],
+          ["gpt-6-luna", true],
+          ["gpt-6-luna", false],
+          ["gpt-6-luna", false],
+        ],
+      ]);
+    });
+
+    test.each<[string, Options]>([
+      [
+        "the repository",
+        {
+          repositoryStage: { mcpServers: { wiki: { url: "https://a.test" } } },
+        },
+      ],
+      ["the product", { run: WITH_EXTENSION }],
+    ])(
+      "only reads when the extension of %s has what codex cannot be given",
+      async (_name, options) => {
+        const world = setUp({
+          ...CODEX_RUNS,
+          ...options,
+          outcomes: [READ, REPORT_ANSWER],
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().reviewReport?.readOnlyReason,
+          world.events.includes("openConfinement"),
+        ]).toEqual(["model_only_reads", false]);
+      },
+    );
+
+    // ラベルを付け直せば動かせるので、そう伝える。
+    test("keeps the reason of the pull request", async () => {
+      const world = setUp({
+        ...CODEX_RUNS,
+        location: { ...LOCATION, headShaAtLabel: MOVED },
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.readOnlyReason).toBe("head_moved");
+    });
+  });
 
   test("reads only a pull request whose head moved after the label", async () => {
     const world = setUp({ location: { ...LOCATION, headShaAtLabel: MOVED } });
@@ -2909,6 +3000,32 @@ describe("a review that may run the code", () => {
       },
     );
 
+    // codex は、読む段階でも、ファイルをシェルで読む。切れた所の成功したコマンドが、どちらの段階のものか分からない。
+    test.each<[string, Options, boolean]>([
+      ["a model of claude", {}, true],
+      ["a model of codex", CODEX_RUNS, false],
+    ])(
+      "judges a command of a log that was cut by the model (%s)",
+      async (_case, options, expected) => {
+        const world = setUp({
+          ...options,
+          outcomes: [
+            READ,
+            completed(SAFE),
+            inText(completed({ ...ANSWER, ranPrCode: true })),
+          ],
+          readWorkLog: async () => ({
+            headCut: true,
+            lines: commandLogOf("verifying").lines.slice(1),
+          }),
+        });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.ranPrCode).toBe(expected);
+      },
+    );
+
     test("keeps the record that the run of the code began when nothing was run", async () => {
       const world = await reviewed(false, undefined);
 
@@ -4235,7 +4352,7 @@ describe("a review that resumes", () => {
       const world = setUp({
         ...READS_ONLY,
         run: pausedAt("implementing", "session-1"),
-        record: record(),
+        record: record({ mode: "read_only", allowedMode: "executing" }),
         previousLaunch: { toolSet: "read", requestedModel: "gpt-6-luna" },
         outcomes: [READ, REPORT_ANSWER],
       });
@@ -4260,6 +4377,37 @@ describe("a review that resumes", () => {
         "executing",
         ["executing"],
       ]);
+    });
+
+    test("runs the code when codex can, and the reading has not begun", async () => {
+      const world = setUp({
+        ...CODEX_RUNS,
+        run: pausedAt("implementing", null),
+        record: record({ mode: "read_only", allowedMode: "executing" }),
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.mode).toBe("executing");
+    });
+
+    // 読むだけの決まりで頼んだ会話を、途中で変えないため。
+    test("goes on reading when it began so, even if codex can run the code", async () => {
+      const world = setUp({
+        ...CODEX_RUNS,
+        run: pausedAt("implementing", "session-1"),
+        record: record({ mode: "read_only", allowedMode: "executing" }),
+        previousLaunch: { toolSet: "read", requestedModel: "gpt-6-luna" },
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().reviewReport?.readOnlyReason,
+        world.modesChanged,
+      ]).toEqual(["model_only_reads", []]);
     });
 
     test("does not write the mode again for a review that goes on as it began", async () => {
@@ -4343,6 +4491,22 @@ describe("a review that resumes", () => {
 
       expect([opensOf(world), placesOf(world)]).toEqual([[], new Set(["mac"])]);
       expect(placeKindsOf(world)).toEqual(["mac"]);
+    });
+
+    // codex は、まだ VM の中で動かせない。
+    test("opens no sandbox for a model of codex", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        startConfig: DOCKER,
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        opensOf(world),
+        world.latest().reviewReport?.readOnlyReason,
+      ]).toEqual([[], "model_only_reads"]);
     });
 
     test("does not run the code when a service does not start", async () => {

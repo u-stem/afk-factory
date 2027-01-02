@@ -41,8 +41,11 @@ describe("ranCommandDuring", () => {
     launchKey: null,
   });
   const command = toolUse("Bash", { command: "bun test" });
-  const during = (lines: readonly WorkLogLine[], headCut = false) =>
-    ranCommandDuring({ lines, headCut }, "verifying");
+  const during = (
+    lines: readonly WorkLogLine[],
+    headCut = false,
+    readsByCommand = false,
+  ) => ranCommandDuring({ lines, headCut, readsByCommand }, "verifying");
 
   test.each([
     ["passed", false],
@@ -97,6 +100,24 @@ describe("ranCommandDuring", () => {
     ["there is no launch", [command, toolResult("toolu_1", false)]],
   ])("finds none when %s", (_case, lines) => {
     expect(during(lines)).toBe(false);
+  });
+
+  // codex は、読む起動でも、ファイルをシェルで読む。
+  test("counts no command before the first mark when the reads run commands", () => {
+    const lines = [
+      command,
+      toolResult("toolu_1", false),
+      launch("implementing"),
+      launch("verifying"),
+    ];
+
+    expect(during(lines, true, true)).toBe(false);
+  });
+
+  test("finds a command during the launch when the reads run commands", () => {
+    const lines = [launch("verifying"), command, toolResult("toolu_1", false)];
+
+    expect(during(lines, true, true)).toBe(true);
   });
 
   test.each([

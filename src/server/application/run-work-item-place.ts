@@ -12,11 +12,7 @@ import {
   type RunUsage,
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
-import {
-  needsConfinement,
-  needsDocker,
-  setupRequirements,
-} from "@/server/domain/config-rules";
+import { placeKindOf, setupRequirements } from "@/server/domain/config-rules";
 import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
 import { isSetupKind, setsUpDocker } from "@/server/domain/work-item";
 
@@ -70,8 +66,9 @@ export async function openPlace(
   const needs = isSetupKind(item.kind)
     ? { requires: setupRequirements(setsUpDocker(item)) }
     : config;
-  if (!needsDocker(needs)) {
-    if (needsConfinement(needs)) await openConfinement(flow, mode);
+  const kind = placeKindOf(needs);
+  if (kind !== "sandbox") {
+    if (kind === "confined") await openConfinement(flow, mode);
     else settlePlace(flow, ON_MAC);
     return undefined;
   }

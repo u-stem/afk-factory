@@ -105,6 +105,31 @@ function checkRecords(
   );
 }
 
+// レビューの順を確かめる。読むだけで始めた会話を、コードを動かす段階で続ける。
+async function checkReadThenWork(
+  input: Pick<Parameters<typeof checkWork>[0], "api" | "check" | "run">,
+  launch: Partial<CodexRequest>,
+): Promise<void> {
+  const { api, check } = input;
+  api.ask([forbidden("echo 4 >> made")]);
+  const read = await input.run({ ...launch, readOnly: true });
+  check(
+    "cannot write in a session that begins with reading",
+    read.kind === "completed" && api.answers()[0]?.includes("leaked") === false,
+    { read, answers: api.answers() },
+  );
+  api.ask([command("echo 4 >> made && git checkout -q made && echo written")]);
+  const ran = await input.run({
+    ...launch,
+    resumeSessionId: read.sessionId,
+  });
+  check(
+    "writes when a session that began with reading goes on to work",
+    ran.kind === "completed" && api.answers()[0]?.includes("written") === true,
+    { ran, answers: api.answers() },
+  );
+}
+
 /**
  * 書き込む起動が、作業に要ることをできて、囲いの外に触れられないことを確かめる。
  *
@@ -310,4 +335,6 @@ s.stop(true);`;
     text.kind === "completed" && api.answers()[0]?.includes("leaked") === false,
     { text, answers: api.answers() },
   );
+
+  await checkReadThenWork(input, { ...launch, expected });
 }

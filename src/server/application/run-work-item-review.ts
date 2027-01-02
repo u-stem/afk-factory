@@ -3,6 +3,7 @@ import type {
   PullRequestReviewRecord,
   ReviewExecution,
 } from "@/server/application/ports/pull-request-review-store";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   hasFailedCheck,
@@ -48,9 +49,11 @@ import {
   readReviewChangeSummary,
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
+import { lacksForCodex } from "@/server/application/run-work-item-stages";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import { sessionChoiceOf } from "@/server/application/session-choice";
+import { beganOnCodex } from "@/server/application/session-choice";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
+import { isCodexModel } from "@/server/domain/codex-model";
 import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import {
   consentedRevisionPushes,
@@ -69,6 +72,7 @@ import {
   readOnlyReasonWith,
   rereviewReadOnlyReason,
   type ReviewChanges,
+  type ReviewMode,
   reviewModeOf,
   type ReviewReport,
   type ReviewTriage,
@@ -199,7 +203,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.replies,
   );
   const readOnlyReason = readOnlyReasonWith(
-    launchChoiceOf(flow.settings, "review").model,
+    await modelOnlyReads(flow, configSha, config),
     pullRequestReason,
   );
   const mode = reviewModeOf(readOnlyReason);
@@ -476,6 +480,30 @@ async function pinPullRequest(
   }
 }
 
+// レビューに選んだモデルで、このリポジトリのコードを動かせないかを答える。動かせないのは、codex に渡せないものを使うリポジトリだけである。
+async function modelOnlyReads(
+  flow: RunFlow,
+  configSha: string,
+  config: RepoConfig | null,
+): Promise<boolean> {
+  const { model } = launchChoiceOf(flow.settings, "review");
+  if (!isCodexModel(model)) return false;
+  const extension = pinnedExtension(flow.run);
+  return lacksForCodex(flow, { configSha, config, extension });
+}
+
+// 読み始める前の実行の方式を、今の設定で決め直す。設定のファイルと拡張は、準備のときと同じコミットから読む。
+async function modeBeforeReading(
+  flow: RunFlow,
+  { allowedMode, configSha }: PullRequestReviewRecord,
+): Promise<ReviewMode> {
+  if (allowedMode === "read_only") return allowedMode;
+  const config = await readOptionalConfig(flow, configSha);
+  return (await modelOnlyReads(flow, configSha, config))
+    ? "read_only"
+    : allowedMode;
+}
+
 /**
  * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
  *
@@ -505,19 +533,15 @@ export async function reopenReview(flow: RunFlow): Promise<{
     configSha: record.configSha,
     online: false,
   });
-  // 読み始める前に止まっている間に、設定のモデルが変わっていれば、方式も合わせる。読み始めていれば、始めたモデルで続けるので、変わらない。
+  // 読み始める前に止まっている間に、設定のモデルが変わっていれば、方式も合わせる。読み始めていれば、始めた会話を続けるので、変えない。
   const { allowedMode } = record;
-  const { model } = sessionChoiceOf(
-    deps.runLaunches,
-    flow.settings,
-    { runId: run.id, sessionId: run.sessionId },
-    "review",
-  );
-  // PR が許さない理由は、記録に残していない。
-  const readOnlyReason =
-    allowedMode === "executing" ? readOnlyReasonWith(model, null) : null;
-  const mode = readOnlyReason === null ? allowedMode : "read_only";
+  const mode =
+    run.sessionId === null
+      ? await modeBeforeReading(flow, record)
+      : record.mode;
   if (mode !== record.mode) deps.reviews.changeMode(run.id, mode);
+  // PR が許さない理由は、記録に残していない。
+  const readOnlyReason = mode === allowedMode ? null : "model_only_reads";
   return {
     review: {
       mode,
@@ -884,8 +908,14 @@ async function ranCommandOf(
 ): Promise<boolean> {
   if (!execution.executed || execution.stopReason !== null) return false;
   const { deps, run, stop } = context;
+  // codex は、読む起動でも、ファイルをシェルで読む。
+  const readsByCommand = beganOnCodex(deps.runLaunches, {
+    runId: run.id,
+    sessionId: context.usage.sessionId(),
+  });
   try {
-    return ranCommandDuring(await deps.workLog.read(run.id), "verifying");
+    const log = await deps.workLog.read(run.id);
+    return ranCommandDuring({ ...log, readsByCommand }, "verifying");
   } catch (error) {
     deps.logError(
       `Failed to read the work log of review run ${run.id} to see whether a command was run:`,
