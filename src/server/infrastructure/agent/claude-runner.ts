@@ -1,8 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Subprocess } from "bun";
-
 import type {
   AgentOutcome,
   AgentRequest,
@@ -37,6 +35,13 @@ import {
   confinedShellEnv,
   sandboxedAgentEnv,
 } from "@/server/infrastructure/agent/agent-env";
+import {
+  type AgentLaunch,
+  endedOutcome,
+  startAgentProcess,
+  type StartFailure,
+  superviseAgent,
+} from "@/server/infrastructure/agent/agent-process";
 import { createGuardedCallWatcher } from "@/server/infrastructure/agent/guarded-calls";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { withoutImageData } from "@/server/infrastructure/agent/log-image-data";
@@ -51,14 +56,11 @@ import {
 } from "@/server/infrastructure/agent/stream-json";
 import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
 import { privateTemp } from "@/server/infrastructure/private-temp";
-import { forEachLine } from "@/server/infrastructure/process/for-each-line";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
 import {
   enterSandbox,
   type SandboxEntry,
-  type SandboxProcess,
 } from "@/server/infrastructure/sandbox/sandbox-process";
 
 type RunnerOptions = {
@@ -78,9 +80,6 @@ type RunnerOptions = {
   /** ファクトリーの記録に残す受け口。知らない種類の出力の行の、種類の名前を残す。 */
   readonly log: (message: string) => void;
 };
-
-// 失敗の説明に残す、標準エラーの末尾の長さ(文字数)。
-const STDERR_LIMIT = 2000;
 
 // `result` を受けてから、claude が自分で終わるのを待つミリ秒。
 // 終わりを待つのは、セッションの記録を書き終えさせるため。過ぎたら止めて、結果のとおりに返す。
@@ -200,21 +199,6 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
   ];
 }
 
-/** claude を起動できなかったこと。 */
-type StartFailure = {
-  /** `sandbox_failed` は、VM か囲いを使えなかったこと。 */
-  readonly kind: "error" | "sandbox_failed";
-  readonly problem: string;
-};
-
-/** 起動する claude。`inside` は、VM の中で動かすときだけ持つ。 */
-type Launch = {
-  readonly argv: readonly string[];
-  readonly env: Readonly<Record<string, string>>;
-  readonly cwd: string;
-  readonly inside?: SandboxProcess;
-};
-
 // claude の起動にだけ足す環境変数。動かす場所によらず、同じにする。道具を渡さない起動にも足す。使われないだけで、害はないため。
 // シェルを切り離す変数、キャッシュの保存の長さを決める変数、Anthropic への報告を止める変数である。
 // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
@@ -270,7 +254,7 @@ function confinementEnv(
 function launchOnMac(
   options: RunnerOptions,
   request: AgentRequest,
-): Launch | StartFailure {
+): AgentLaunch | StartFailure {
   const confined = confinementEnv(options, request);
   if ("problem" in confined) return confined;
   const env = {
@@ -298,7 +282,7 @@ function launchInSandbox(
   options: RunnerOptions,
   request: AgentRequest,
   name: string,
-): Launch | StartFailure {
+): AgentLaunch | StartFailure {
   const { telemetry } = request;
   const env = {
     ...sandboxedAgentEnv({
@@ -325,57 +309,15 @@ function launchInSandbox(
   return { argv: inside.argv, env: inside.env, cwd: privateTemp(), inside };
 }
 
-// 起動した claude と、VM の中を止める口を返す。起動できなければ、その理由を返す。
-// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
-// 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
-function startClaude(
+// 起動する claude を、動かす場所に合わせて決める。
+function launchOf(
   options: RunnerOptions,
   request: AgentRequest,
-):
-  | {
-      readonly child: Subprocess<"ignore" | Uint8Array, "pipe", "pipe">;
-      readonly inside: SandboxProcess | undefined;
-    }
-  | StartFailure {
+): AgentLaunch | StartFailure {
   const { place } = request;
-  const launch =
-    place.kind === "sandbox"
-      ? launchInSandbox(options, request, place.name)
-      : launchOnMac(options, request);
-  if ("problem" in launch) return launch;
-  const { argv, env, cwd, inside } = launch;
-  try {
-    const child = Bun.spawn([...argv], {
-      cwd,
-      detached: true,
-      stdin:
-        inside === undefined
-          ? "ignore"
-          : new TextEncoder().encode(inside.stdin),
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { ...env },
-    });
-    return { child, inside };
-  } catch {
-    return {
-      kind: place.kind === "sandbox" ? "sandbox_failed" : "error",
-      problem: `claude could not start: ${options.command}`,
-    };
-  }
-}
-
-// 出力の末尾だけを持ちながら、終わりまで読む。
-async function readTail(
-  stream: ReadableStream<Uint8Array>,
-  limit: number,
-): Promise<string> {
-  const decoder = new TextDecoder();
-  let tail = "";
-  for await (const chunk of stream) {
-    tail = (tail + decoder.decode(chunk, { stream: true })).slice(-limit);
-  }
-  return tail;
+  return place.kind === "sandbox"
+    ? launchInSandbox(options, request, place.name)
+    : launchOnMac(options, request);
 }
 
 /** エージェントが動いている間に見たもの。 */
@@ -384,28 +326,6 @@ type Observed = {
   rateLimit: RateLimitInfo | null;
   result: ResultJudgement | undefined;
 };
-
-/** エージェントの止まり方。`decided` は、出力を見て止めたとき。`lost` は、VM の中の claude が、自分で終わる前に切れたとき。 */
-type Ending =
-  | { readonly kind: "decided"; readonly outcome: AgentOutcome }
-  | {
-      readonly kind: "exited" | "lost";
-      readonly code: number;
-      readonly stderr: string;
-    }
-  | { readonly kind: "timed_out" }
-  | { readonly kind: "stopped" };
-
-// VM の中を止めてから、止まり方を決める。`sbx` が終わっても、中の claude が自分で終わったとは限らないため。
-async function settle(
-  ending: Ending,
-  inside: SandboxProcess | undefined,
-): Promise<Ending> {
-  const ended = (await inside?.close()) ?? true;
-  return ending.kind === "exited" && !ended
-    ? { ...ending, kind: "lost" }
-    : ending;
-}
 
 /**
  * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
@@ -458,19 +378,24 @@ async function runClaude(
       `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
     );
   }
-  const started = startClaude(options, request);
-  if ("problem" in started) {
-    return {
-      kind: started.kind,
-      sessionId: null,
-      totalCostUsd: null,
-      detail: started.problem,
-      durationMs: elapsed(),
-      rateLimit: null,
-    };
+  const notStarted = ({ kind, problem }: StartFailure): AgentOutcome => ({
+    kind,
+    sessionId: null,
+    totalCostUsd: null,
+    detail: problem,
+    durationMs: elapsed(),
+    rateLimit: null,
+  });
+  const launch = launchOf(options, request);
+  if ("problem" in launch) return notStarted(launch);
+  const started = startAgentProcess(launch);
+  if (started === undefined) {
+    return notStarted({
+      kind: launch.inside === undefined ? "error" : "sandbox_failed",
+      problem: `claude could not start: ${options.command}`,
+    });
   }
 
-  const { child, inside } = started;
   const expected = expectedFor(request);
   const seen: Observed = {
     sessionId: null,
@@ -499,33 +424,19 @@ async function runClaude(
           request.denyToolCalls === true ? [] : GUARDED_READ_TOOLS,
         )
       : undefined;
-  // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
-  let closed = false;
-  const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
-  const interrupt = (ending: Ending) => {
-    closed = true;
-    killProcessGroup(child.pid);
-    // サーバーが終わるときは、下の待ちの先へ進めない。中を止めるコマンドだけは、ここで起動しておく。
-    void inside?.close();
-    resolve(ending);
-  };
-  let grace: ReturnType<typeof setTimeout> | undefined;
   const onLine = (line: string) => {
-    if (closed) return;
     appendFileSync(request.logFile, `${withoutImageData(line)}\n`);
     audit?.observe(line);
     const ran = watchGuard?.(line);
     if (ran !== undefined) {
-      interrupt({
-        kind: "decided",
-        outcome: {
-          kind: "extension_mismatch",
+      return {
+        stop: {
+          kind: "extension_mismatch" as const,
           sessionId: seen.sessionId,
           mismatches: [ran],
           durationMs: elapsed(),
         },
-      });
-      return;
+      };
     }
     const observation = observe(
       seen,
@@ -535,65 +446,32 @@ async function runClaude(
       request,
       options.clock,
     );
-    if (observation === undefined) return;
-    if ("stop" in observation) {
-      interrupt({ kind: "decided", outcome: observation.stop });
-      return;
-    }
-    clearTimeout(grace);
-    grace = setTimeout(
-      () =>
-        interrupt({
-          kind: "decided",
-          outcome: withRun(observation.result, seen, elapsed()),
-        }),
-      options.resultGraceMs ?? RESULT_GRACE_MS,
-    );
+    if (observation === undefined || "stop" in observation) return observation;
+    const { result } = observation;
+    return { finish: () => withRun(result, seen, elapsed()) };
   };
 
-  const exited = Promise.all([
-    forEachLine(child.stdout, onLine),
-    readTail(child.stderr, STDERR_LIMIT),
-    // 子が終わったら、残った子孫を止める。子孫が出力を持ったままだと、読み終わらないため。
-    // 子を回収した後に pid が使い回される隙は、`spawn-command.ts` の時間切れと同じく、受け入れる。
-    // 使い回したプロセスが、同じ番号のプロセスグループの長になっていることは、まずないため。
-    child.exited.then((code) => {
-      killProcessGroup(child.pid);
-      return code;
-    }),
-  ]).then(([, stderr, code]): Ending => ({ kind: "exited", code, stderr }));
-  const timer = setTimeout(
-    () => interrupt({ kind: "timed_out" }),
-    request.timeoutMs,
-  );
-  const untrack = options.registry?.track(
-    () => interrupt({ kind: "stopped" }),
-    child.pid,
-  );
-  // 利用者の一時停止と中止で止める。止めた流れは結果を使わないので、止まり方は `stopped` でよい。
-  const onAbort = () => interrupt({ kind: "stopped" });
-  request.signal.addEventListener("abort", onAbort, { once: true });
-  if (request.signal.aborted) onAbort();
-
-  try {
-    const ending = await settle(
-      await Promise.race([exited, interrupted]),
-      inside,
-    );
-    const outcome = toOutcome(ending, seen, request.timeoutMs, elapsed());
-    return audit === undefined
-      ? outcome
-      : { ...outcome, readAudit: audit.result() };
-  } finally {
-    closed = true;
-    clearTimeout(timer);
-    clearTimeout(grace);
-    untrack?.();
-    request.signal.removeEventListener("abort", onAbort);
-    // 例外で抜けたときも、子を残さない。
-    killProcessGroup(child.pid);
-    await inside?.close();
-  }
+  const ending = await superviseAgent(started, {
+    onLine,
+    graceMs: options.resultGraceMs ?? RESULT_GRACE_MS,
+    timeoutMs: request.timeoutMs,
+    signal: request.signal,
+    registry: options.registry,
+  });
+  const durationMs = elapsed();
+  // `result` を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
+  const outcome =
+    ending.kind !== "decided" && seen.result !== undefined
+      ? withRun(seen.result, seen, durationMs)
+      : endedOutcome("claude", ending, {
+          sessionId: seen.sessionId,
+          rateLimit: seen.rateLimit,
+          durationMs,
+          timeoutMs: request.timeoutMs,
+        });
+  return audit === undefined
+    ? outcome
+    : { ...outcome, readAudit: audit.result() };
 }
 
 /** 1行を見た結果。`stop` は、ここで止めると決まったとき。`result` は、結果を受けたとき。 */
@@ -688,49 +566,4 @@ function withRun(
   durationMs: number,
 ): AgentOutcome {
   return { ...result, durationMs, rateLimit: seen.rateLimit };
-}
-
-function toOutcome(
-  ending: Ending,
-  seen: Observed,
-  timeoutMs: number,
-  durationMs: number,
-): AgentOutcome {
-  if (ending.kind === "decided") return ending.outcome;
-  // `result` を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
-  if (seen.result !== undefined) return withRun(seen.result, seen, durationMs);
-  const failure = {
-    sessionId: seen.sessionId,
-    totalCostUsd: null,
-    durationMs,
-    rateLimit: seen.rateLimit,
-  };
-  switch (ending.kind) {
-    case "exited":
-      return {
-        ...failure,
-        kind: "error",
-        detail:
-          `claude exited with code ${ending.code} without a result\n${ending.stderr}`.trimEnd(),
-      };
-    case "lost":
-      return {
-        ...failure,
-        kind: "sandbox_failed",
-        detail:
-          `the sandbox could not finish claude (code ${ending.code})\n${ending.stderr}`.trimEnd(),
-      };
-    case "timed_out":
-      return {
-        ...failure,
-        kind: "timed_out",
-        detail: `claude did not finish within ${timeoutMs} ms`,
-      };
-    case "stopped":
-      return {
-        ...failure,
-        kind: "error",
-        detail: "claude was stopped before it finished",
-      };
-  }
 }

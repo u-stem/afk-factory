@@ -136,7 +136,7 @@ function writeFiles(request: AssistantRequest, mcpUrl: string): void {
   );
 }
 
-// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`claude-runner.ts` と同じ)。
+// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`agent-process.ts` と同じ)。
 // 標準エラーは読まない。質問の文を含みうるので、ログにも残さないため。
 function spawnAssistant(options: RunnerOptions, request: AssistantRequest) {
   const env = {
