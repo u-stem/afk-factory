@@ -33,6 +33,7 @@ import {
   safeServers,
 } from "@/server/infrastructure/agent/extension-files";
 import { dropInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
+import { readSkillHead } from "@/server/infrastructure/agent/skill-head";
 
 const INSTRUCTIONS_PATH = "instructions.md";
 const MCP_PATH = "mcp.json";
@@ -223,7 +224,7 @@ async function readSkill(
   reading: Reading,
   name: string,
   entries: readonly Entry[],
-): Promise<NamedItem | undefined> {
+): Promise<(NamedItem & { readonly hooks: boolean }) | undefined> {
   const folder = `${SKILLS_DIR}/${name}`;
   const [only] = entries;
   // フォルダの代わりに、ファイルかシンボリックリンクかサブモジュールが、直に置いてある。
@@ -251,7 +252,10 @@ async function readSkill(
     return undefined;
   }
   const text = await reading.text(skillFile);
-  return text === undefined ? undefined : { name, source: folder };
+  if (text === undefined) return undefined;
+  const { hooks, personOnly } = readSkillHead(text);
+  // エージェントが呼べない skill のフックは、動かない。
+  return { name, source: folder, hooks: hooks && !personOnly };
 }
 
 // agents/ の項目を確かめる。`agents/<名前>.md` の通常のファイルだけが、サブエージェントである。
@@ -384,10 +388,13 @@ export async function readProductStage(
   const reading = createReading(git, fullName, sha, list);
   const instructions = await reading.text(INSTRUCTIONS_PATH);
   const skills: NamedItem[] = [];
+  const skillsWithHooks: string[] = [];
   checkFolder(reading, SKILLS_DIR);
   for (const [name, entries] of reading.children(SKILLS_DIR)) {
     const skill = await readSkill(reading, name, entries);
-    if (skill !== undefined) skills.push(skill);
+    if (skill === undefined) continue;
+    skills.push({ name, source: skill.source });
+    if (skill.hooks) skillsWithHooks.push(name);
   }
   checkFolder(reading, AGENTS_DIR);
   const agents = await readAgents(reading);
@@ -441,6 +448,7 @@ export async function readProductStage(
       reserved: [],
       skipped: reading.skipped,
       hooks,
+      skillsWithHooks,
     },
   };
 }

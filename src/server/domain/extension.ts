@@ -145,12 +145,14 @@ export type StageExtensions = {
  * プロダクトの拡張の段。フックを持てるのは、この型の段だけである。
  *
  * フックは、エージェントの道具の呼び出しの外で、ホストのコマンドを動かす。
- * 信頼する段にだけ持たせるため、`hooks` は、この型にだけ置く。
+ * 信頼する段にだけ持たせるため、`hooks` と `skillsWithHooks` は、この型にだけ置く。
  * 重ねる側(`mergeExtensions`)も、`stage` が `product` の段の `hooks` だけを数える。
  */
 export type ProductStageExtensions = StageExtensions & {
   /** 拡張リポジトリの `hooks/` を、plugin に写して渡すか。省くと、渡さない。 */
   readonly hooks?: boolean;
+  /** エージェントが呼べて、frontmatter にフックを持つ skill の名前。省くと、ない。 */
+  readonly skillsWithHooks?: readonly string[];
 };
 
 /** 重ねた後の部品。名前が同じなら、より後の段のものだけが残っている。 */

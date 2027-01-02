@@ -151,6 +151,17 @@ describe("readProductStage", () => {
     expect(stage.skills).toEqual([{ name: "lint", source: "skills/lint" }]);
   });
 
+  test("names the skills with hooks that the agent may call", async () => {
+    const { stage } = await readStage({
+      "skills/lint/SKILL.md": "---\ndescription: Lints it.\n---\n",
+      "skills/deploy/SKILL.md": "---\nhooks: { Stop: [] }\n---\n",
+      "skills/release/SKILL.md":
+        "---\nhooks: { Stop: [] }\ndisable-model-invocation: true\n---\n",
+    });
+
+    expect(stage.skillsWithHooks).toEqual(["deploy"]);
+  });
+
   test("reads an agent from agents/<name>.md", async () => {
     const { stage } = await readStage({ "agents/reviewer.md": "review" });
 

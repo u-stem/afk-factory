@@ -43,6 +43,8 @@
     - VM
     - 囲いを求めない設定
     - 拡張の、サブエージェント、MCP サーバー、フック、禁止の規則
+      - フックには、プロダクトの拡張の skill の frontmatter に書いたものも含む
+      - エージェントが呼べない skill のフックは、動かないので、含めない
   - 理由は、まだ Codex に渡せず、足りないまま作業させると、黙って飛ばすためである
     - 失敗の種類は `codex_unsupported` で、渡せないものの名前を挙げる
     - 確かめるのは、最初の起動の前である（`refuseCodexGaps`）
@@ -81,7 +83,9 @@
   - 書き込む起動には、skill の一覧も足す（`readCodexSkills`）
     - 名前、説明、`SKILL.md` のパスを載せ、要るときにシェルで読ませる
     - Codex は、Claude Code の plugin の skill を、自分では見つけられないためである
-    - フックを持つ skill があれば、起動を断る
+    - 説明は、Claude Code と同じ決まりで補う（`readSkillHead`）
+      - `description` がなければ、本文の最初の段落にする
+      - `when_to_use` は、`description` の後ろにつなぐ
   - 書き込む起動には、Chromium を起こす引数も伝える
     - Codex の囲いは、Chromium の子のプロセスのやりとりを断るためである
 - Web の検索は、claude の `WebSearch` と同じく、書き込む起動だけに渡す
