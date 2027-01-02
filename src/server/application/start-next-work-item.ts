@@ -203,7 +203,7 @@ type StartNextDeps = {
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
   /** codex のモデルを選んでいるときだけ確かめる、codex のログイン。 */
-  readonly codexLogin: CodexLogin;
+  readonly codexLogin: Pick<CodexLogin, "check">;
   /** push の前の走査に使う betterleaks。着手と再開の前に、起動できるかを確かめる。 */
   readonly leakScanner: Pick<LeakScanner, "available">;
   /** 使うリポジトリを、GitHub で確かめる。`.afktory/config.json` を読む前と、再開の前に使う。 */

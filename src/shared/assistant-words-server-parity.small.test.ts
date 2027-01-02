@@ -31,7 +31,10 @@ import {
   PHASE_LABELS,
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
-import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
+import {
+  isLoginReason,
+  START_BLOCKED_TEXTS,
+} from "@/shared/start-blocked-text";
 import { usageWindowLabel } from "@/shared/usage-window-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
@@ -141,9 +144,7 @@ function shownIdleText(
   reason: (typeof IDLE_REASONS)[number],
 ): string | undefined {
   if (reason === "held") return HOLD_TEXT;
-  if (reason === "not_logged_in" || reason === "login_expired") {
-    return START_BLOCKED_TEXTS[reason];
-  }
+  if (isLoginReason(reason)) return START_BLOCKED_TEXTS[reason];
   return idleStatus({ ...FACTORY, idleReason: reason }, NOW)?.text;
 }
 

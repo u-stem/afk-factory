@@ -42,6 +42,16 @@ test("is false when codex is logged out", async () => {
   expect(await check(1)).toBe(false);
 });
 
+test("gives the command that logs in to the folder of the factory", () => {
+  const login = createCodexLogin({
+    command: "codex",
+    loginDir: "/data/my codex",
+    env: {},
+  });
+
+  expect(login.loginCommand()).toBe("CODEX_HOME='/data/my codex' codex login");
+});
+
 test("is false when codex is missing", async () => {
   expect(
     await createCodexLogin({

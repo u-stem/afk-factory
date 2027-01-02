@@ -663,6 +663,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     getFactory: async () => ({
       settings: DEFAULT_FACTORY_SETTINGS,
+      codexLogin: null,
       login: { loggedIn: false, expiresAt: null, command: LOGIN_COMMAND },
       usage: null,
       usageBlockingWindow: null,
@@ -6415,6 +6416,7 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
+        codexLogin: null,
         login: {
           loggedIn: true,
           expiresAt: FINISHED_AT,
@@ -6532,6 +6534,7 @@ describe("GET /api/factory", () => {
         defaultCommitSignature:
           "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
         limitDefaults: LIMIT_DEFAULTS,
+        codexLogin: null,
         login: {
           loggedIn: true,
           expiresAt: "2026-12-04T09:40:00.000Z",
@@ -6611,6 +6614,7 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: DEFAULT_FACTORY_SETTINGS,
+        codexLogin: null,
         login: { loggedIn: true, expiresAt: null, command: LOGIN_COMMAND },
         usage: {
           status: "rejected",

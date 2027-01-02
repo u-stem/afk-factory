@@ -12,6 +12,7 @@ import {
   EFFORT_ROWS,
   effortOptions,
   type LaunchChoices,
+  modelNoteOf,
   modelOptions,
   selectName,
   selectValue,
@@ -77,9 +78,14 @@ function BelowNote({ text }: { text: string | undefined }) {
  *
  * 作業ごと(要件と設計、レビュー、PR の本文と回答、進め方の判断)のモデルの行は、基本を選んでいる間だけ、基本の下に足す。押せない見た目では並べない。
  * 基本は、多くの人が選ぶ1つの選択で、作業ごとの選び方は、その次の段である。
+ * `codexLoggedOut` は、codex のログインが要るのに、していないか。選択欄の下の案内に使う。
  * 足すときは、高さごと現れ(`HeightReveal`)、下の行を飛ばさない。ページを開いたときは動かさない(`initial={false}`)。
  */
-export function LaunchChoiceGroup({ choices, onChoose }: Props) {
+export function LaunchChoiceGroup({
+  choices,
+  codexLoggedOut,
+  onChoose,
+}: Props & { codexLoggedOut: boolean }) {
   const [base, ...overrides] = shownRows(choices);
   const [baseEffort, reviewEffort] = EFFORT_ROWS;
 
@@ -88,7 +94,7 @@ export function LaunchChoiceGroup({ choices, onChoose }: Props) {
       {base !== undefined && (
         <ChoiceRow
           row={base}
-          options={modelOptions(base.override)}
+          options={modelOptions(base)}
           description="指定しないときは、アカウントの既定のモデルを使います。選ぶと、作業ごとにも変えられます。"
           below={
             <BelowNote text={overrides.length > 0 ? BASE_NOTE : undefined} />
@@ -106,7 +112,12 @@ export function LaunchChoiceGroup({ choices, onChoose }: Props) {
                 <ChoiceRow
                   key={row.key}
                   row={row}
-                  options={modelOptions(row.override)}
+                  options={modelOptions(row)}
+                  below={
+                    <BelowNote
+                      text={modelNoteOf(choices, row.key, codexLoggedOut)}
+                    />
+                  }
                   choices={choices}
                   onChoose={onChoose}
                 />

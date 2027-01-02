@@ -184,8 +184,11 @@ const GITHUB_INTAKE = {
   },
 };
 
+const CODEX_LOGIN = { loggedIn: true, command: "codex login" };
+
 const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,
+  codexLogin: CODEX_LOGIN,
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
   usage: null,
   usageBlockingWindow: null,
@@ -616,6 +619,15 @@ const CASES: readonly Case[] = [
     name: "the login of the factory",
     api: FACTORY.login,
     mcp: factoryStatus.shape.login,
+    hidden: {
+      command:
+        "The login command carries a local path (docs/reference/mcp.md).",
+    },
+  },
+  {
+    name: "the codex login of the factory",
+    api: CODEX_LOGIN,
+    mcp: factoryStatus.shape.codexLogin.unwrap(),
     hidden: {
       command:
         "The login command carries a local path (docs/reference/mcp.md).",

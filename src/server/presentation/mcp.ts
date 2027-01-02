@@ -466,6 +466,10 @@ function toFactoryResult(
       loggedIn: factory.login.loggedIn,
       expiresAt: toIsoOrNull(factory.login.expiresAt),
     },
+    codexLogin:
+      factory.codexLogin === null
+        ? null
+        : { loggedIn: factory.codexLogin.loggedIn },
     running: factory.running,
     inFlight: factory.inFlight,
     hold:

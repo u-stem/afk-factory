@@ -2,6 +2,7 @@ import type { CodexLogin } from "@/server/application/ports/codex-login";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // `codex login status` を諦めるまでのミリ秒。手元のファイルを読むだけで、ネットワークを待たない。
@@ -32,5 +33,6 @@ export function createCodexLogin(options: {
       });
       return outcome?.exitCode === 0;
     },
+    loginCommand: () => `CODEX_HOME=${shellWord(options.loginDir)} codex login`,
   };
 }

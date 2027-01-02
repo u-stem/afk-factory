@@ -1,5 +1,6 @@
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 import { scheduledCheckPath } from "@/shared/scheduled-check-path";
+import { isLoginReason } from "@/shared/start-blocked-text";
 
 /** 通知に出す内容。Mac の画面のブラウザの通知と、デバイスへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どのタスクか、いつから起きているかを出す。 */
 export type NotificationContent = {
@@ -33,7 +34,7 @@ function itemResultPath(workItemId: string): string {
  * 人の出番から、通知に出す内容を決める。
  *
  * 題と本文は、`afktory status` と同じ文である(`attentionText`)。
- * 行き先は、claude のログインの問題なら設定の「作業」のページ、タスクの問題と元の Issue の変化とマージの後の問題ならタスクの状況のタブ、調査かレビューの結果ならタスクの結果のタブ、
+ * 行き先は、claude か codex のログインの問題なら設定の「作業」のページ、タスクの問題と元の Issue の変化とマージの後の問題ならタスクの状況のタブ、調査かレビューの結果ならタスクの結果のタブ、
  * PR の確認待ちの上限ならタスクの一覧、止まった点検なら点検の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
@@ -48,9 +49,7 @@ export function notificationContent(
 // 通知を押したときに開く、このアプリの中のパス。
 function urlOf(entry: AttentionEntry): string {
   if (entry.kind === "start_blocked") {
-    return entry.reason === "not_logged_in" || entry.reason === "login_expired"
-      ? "/settings/work"
-      : "/";
+    return isLoginReason(entry.reason) ? "/settings/work" : "/";
   }
   if (entry.kind === "review_backlog") return "/";
   if (entry.kind === "scheduled_check_stopped") {

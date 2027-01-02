@@ -2,6 +2,7 @@ import type { Factory } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { GH_QUERY_FAILURE_TEXTS } from "@/shared/gh-failure-text";
 import {
+  isLoginReason,
   isStartBlockedReason,
   reviewBacklogText,
   START_BLOCKED_TEXTS,
@@ -126,10 +127,8 @@ export function idleStatus(
   }
   if (!factory.settings.autoRun) return null;
   const { idleReason } = factory;
-  // claude のログインの問題は、理由より先に、ログインの状態から決める。
-  if (idleReason === "not_logged_in" || idleReason === "login_expired") {
-    return null;
-  }
+  // ログインの問題は、理由より先に、ログインの状態から決める。
+  if (isLoginReason(idleReason)) return null;
   if (isStartBlockedReason(idleReason)) {
     return { text: START_BLOCKED_TEXTS[idleReason], tone: "action" };
   }

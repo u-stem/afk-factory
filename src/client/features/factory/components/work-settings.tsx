@@ -68,8 +68,18 @@ const LOGIN_ICONS: Readonly<Record<LoginState, LucideIcon>> = {
   logged_out: CircleAlertIcon,
 };
 
-/** 「ログイン」の行。状態の文と、ログインが要るときのコマンドの箱を置く。 */
-function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
+/** CLI のログインの行。状態の文と、ログインが要るときのコマンドの箱を置く。 */
+function LoginRow({
+  title,
+  description,
+  login,
+  now,
+}: {
+  title: string;
+  description: string;
+  login: Factory["login"];
+  now: Date;
+}) {
   const rowTitleId = useId();
   const state = loginState(login, now.getTime());
   const Icon = LOGIN_ICONS[state];
@@ -77,8 +87,8 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   return (
     <SettingRow
       labelId={rowTitleId}
-      title="ログイン"
-      description="ファクトリーは専用のフォルダのログインで claude を動かします。"
+      title={title}
+      description={description}
       layout="stack"
     >
       {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
@@ -107,11 +117,14 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 }
 
 // 起動のモデルと effort のまとまり。選んだらすぐ保存する(`useLaunchChoices`)。
-function LaunchChoices({ settings }: { settings: Factory["settings"] }) {
-  const { choices, choose } = useLaunchChoices(launchChoicesOf(settings));
+function LaunchChoices({ factory }: { factory: Factory }) {
+  const { choices, choose } = useLaunchChoices(
+    launchChoicesOf(factory.settings),
+  );
   return (
     <LaunchChoiceGroup
       choices={choices}
+      codexLoggedOut={factory.codexLogin?.loggedIn === false}
       onChoose={(key, raw) => void choose(key, raw)}
     />
   );
@@ -130,7 +143,7 @@ function WorkSettingGroups({
 
   return (
     <>
-      <LaunchChoices settings={settings} />
+      <LaunchChoices factory={factory} />
       <SettingGroup title="進め方">
         <ParallelRunsRow current={settings.parallelRuns} />
         <ParallelWritesRow current={settings.parallelWrites} />
@@ -177,14 +190,27 @@ function WorkSettingGroups({
         />
       </SettingGroup>
       <SettingGroup title="アカウント">
-        <LoginRow login={factory.login} now={now} />
+        <LoginRow
+          title="ログイン"
+          description="ファクトリーは専用のフォルダのログインで claude を動かします。"
+          login={factory.login}
+          now={now}
+        />
+        {factory.codexLogin !== null && (
+          <LoginRow
+            title="Codex のログイン"
+            description="ファクトリーは専用のフォルダのログインで codex を動かします。"
+            login={{ ...factory.codexLogin, expiresAt: null }}
+            now={now}
+          />
+        )}
       </SettingGroup>
     </>
   );
 }
 
 /**
- * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。
+ * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。レビューに codex のモデルを選んでいる間は、codex のログインも置く。
  *
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。選択欄とスイッチは、選ぶか押したらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`、`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

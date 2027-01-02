@@ -173,6 +173,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       expiresAt: toIsoOrNull(login.expiresAt),
       command: login.command,
     },
+    // 設定が codex のモデルを選んでいるときだけ持つ。
+    codexLogin: factory.codexLogin,
     usage:
       usage === null
         ? null

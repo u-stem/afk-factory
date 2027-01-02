@@ -87,6 +87,19 @@ export function withoutInternalErrorSurge(
   };
 }
 
+// claude か、選んでいる codex の、ログインの問題。どちらもログインしていれば undefined。
+function loginProblemOf(
+  factory: Factory,
+  now: Date,
+): "not_logged_in" | "login_expired" | "codex_not_logged_in" | undefined {
+  const claude = loginState(factory.login, now.getTime());
+  if (claude === "logged_out") return "not_logged_in";
+  if (claude === "expired") return "login_expired";
+  return factory.codexLogin?.loggedIn === false
+    ? "codex_not_logged_in"
+    : undefined;
+}
+
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
@@ -135,17 +148,10 @@ export function factoryStatusLine(
   }
   if (stale) return { text: STALE_DATA_TEXT, link: null, tone: "notice" };
   if (factory === null) return null;
-  const login = loginState(factory.login, now.getTime());
-  if (login === "logged_out") {
+  const loginProblem = loginProblemOf(factory, now);
+  if (loginProblem !== undefined) {
     return {
-      text: START_BLOCKED_TEXTS.not_logged_in,
-      link: TO_WORK_SETTINGS,
-      tone: "action",
-    };
-  }
-  if (login === "expired") {
-    return {
-      text: START_BLOCKED_TEXTS.login_expired,
+      text: START_BLOCKED_TEXTS[loginProblem],
       link: TO_WORK_SETTINGS,
       tone: "action",
     };
@@ -180,7 +186,10 @@ export function factoryStatusLine(
       tone: "notice",
     };
   }
-  if (login === "expiring" && factory.login.expiresAt !== null) {
+  if (
+    loginState(factory.login, now.getTime()) === "expiring" &&
+    factory.login.expiresAt !== null
+  ) {
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
       text: `claude のログインの期限が ${date} に切れます`,

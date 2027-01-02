@@ -35,7 +35,10 @@ import type {
   ChangeRequest,
   ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { InternalErrorSurge } from "@/server/domain/internal-error-surge";
@@ -177,6 +180,8 @@ const LOGGED_IN: LoginAnswer = { loggedIn: true, expiresAt: EXPIRES_AT };
 const LOGGED_OUT: LoginAnswer = { loggedIn: false, expiresAt: null };
 
 type Options = {
+  /** codex にログインしているか。省くと、していない。 */
+  codexLoggedIn?: boolean;
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
@@ -277,10 +282,7 @@ type Options = {
   /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
   rereviewError?: Error;
   /** 「PR のレビュー」と「指摘の自動修正」の設定。省けば、既定の設定のままにする。 */
-  reviewSettings?: {
-    readonly pullRequestReview: boolean;
-    readonly reviewFindingFix: boolean;
-  };
+  reviewSettings?: Partial<FactorySettings>;
 };
 
 function setUp(options: Options = {}) {
@@ -449,6 +451,10 @@ function setUp(options: Options = {}) {
     onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
+    codexLogin: {
+      check: async () => options.codexLoggedIn === true,
+      loginCommand: () => "codex login",
+    },
     onFailure: () => {},
     ciRepair: (runId) => options.ciRepairs?.[runId],
     version: VERSION,
@@ -625,6 +631,7 @@ describe("createGetFactory", () => {
         expiresAt: EXPIRES_AT,
         command: LOGIN_COMMAND,
       },
+      codexLogin: null,
       usage: USAGE,
       running: true,
       inFlight: true,
@@ -2432,6 +2439,21 @@ describe("createGetFactory", () => {
 
     expect((await getFactory()).idleReason).toBeNull();
   });
+
+  test.each([true, false])(
+    "tells the login of codex while one of its models is chosen (%p)",
+    async (codexLoggedIn) => {
+      const { getFactory } = setUp({
+        codexLoggedIn,
+        reviewSettings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+      });
+
+      expect((await getFactory()).codexLogin).toEqual({
+        loggedIn: codexLoggedIn,
+        command: "codex login",
+      });
+    },
+  );
 
   test("reads the login within the time limit for the answer", async () => {
     const { getFactory, loginTimeouts } = setUp();

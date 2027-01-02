@@ -458,6 +458,7 @@ const attention = z.discriminatedUnion("kind", [
 export const factoryStatus = z.object({
   settings: z.object({ autoRun: z.boolean() }),
   login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
+  codexLogin: z.object({ loggedIn: z.boolean() }).nullable(),
   running: z.boolean(),
   inFlight: z.boolean(),
   hold: z.object({ until: isoTime }).nullable(),

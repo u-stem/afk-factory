@@ -65,6 +65,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     limitDefaults: LIMIT_DEFAULTS,
     countLimitDefaults: COUNT_LIMIT_DEFAULTS,
+    codexLogin: null,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,
@@ -133,6 +134,15 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
 }
 
 const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
+  [
+    "codex is chosen but not logged in",
+    idleFactory({ codexLogin: { loggedIn: false, command: "codex login" } }),
+    {
+      text: "codex にログインしてください",
+      link: TO_WORK_SETTINGS,
+      tone: "action",
+    },
+  ],
   [
     "not logged in",
     idleFactory({

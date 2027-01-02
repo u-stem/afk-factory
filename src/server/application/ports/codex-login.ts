@@ -8,4 +8,10 @@ export interface CodexLogin {
    * @returns ログインしていれば true。期限は、codex が自分で延ばすので、答えない。
    */
   check(): Promise<boolean>;
+  /**
+   * 利用者がログインするために、端末で流すコマンドを返す。
+   *
+   * @returns ファクトリー専用のフォルダを指す、シェルにそのまま貼れる1行。
+   */
+  loginCommand(): string;
 }

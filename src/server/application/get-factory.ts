@@ -1,7 +1,6 @@
 import { type Attention, listAttention } from "@/server/application/attention";
 import type { AwayState } from "@/server/application/away-state";
 import type { AwayView } from "@/server/application/away-summary";
-import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { conflictNeedsPerson } from "@/server/application/conflict-review-wait";
@@ -17,6 +16,7 @@ import type {
 } from "@/server/application/github-intake-status";
 import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
+import { createLoginReader } from "@/server/application/login-reader";
 import {
   countGateReviews,
   createStopResumes,
@@ -28,6 +28,7 @@ import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ChildProcesses } from "@/server/application/ports/child-processes";
 import type { Clock } from "@/server/application/ports/clock";
+import type { CodexLogin } from "@/server/application/ports/codex-login";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
   FactoryStatus,
@@ -66,6 +67,7 @@ import {
 } from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { choosesCodex } from "@/server/domain/launch-purpose";
 import { recentPhones } from "@/server/domain/phone";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
 import type { UpdateView } from "@/server/domain/update-run";
@@ -82,6 +84,11 @@ type Factory = {
     /** ログインするために、端末で流すコマンド。 */
     readonly command: string;
   };
+  /** codex のログインと、ログインするためのコマンド。設定が codex のモデルを選んでいなければ null。 */
+  readonly codexLogin: {
+    readonly loggedIn: boolean;
+    readonly command: string;
+  } | null;
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
   /**
@@ -210,18 +217,11 @@ function mergeProblems(
   });
 }
 
-// まだ一度もログインを読めていないときの答え。
-const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
-
 /**
  * ファクトリー全体の今の状態を返すユースケースを作る。
  *
- * ログインの答えは、最後に読んでから30秒の間は読み直さずに使い回す。
- * 30秒を過ぎたら読み直すが、読み終えるのを待たずに、前の答えを返す。
- * 画面の読み直しのたびに、claude の答えを待たせないため。
- * 待つのは、まだ一度もログインを読めていないときだけにする。
- * 重なった呼び出しは、1回の読み出しを分け合う。
- * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
+ * ログインの答えは、30秒の間は使い回し、読み直しを待たせない(`createLoginReader`)。
+ * codex のログインは、設定が codex のモデルを選んでいるときだけ読む。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
  * @param deps 動いているサーバーの版、新しいリリースの見張り、Issue と PR の読み込みの様子、設定と実行とタスクと修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
@@ -242,6 +242,8 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
+  /** codex のログイン。設定が codex のモデルを選んでいるときだけ読む。 */
+  readonly codexLogin: CodexLogin;
   readonly runs: Pick<
     RunRepository,
     | "listRunning"
@@ -326,48 +328,21 @@ export function createGetFactory(deps: {
 }): GetFactory {
   // ログインの読み出しが投げたことの記録。
   const failures = createFailureNotes(deps.log, deps.onFailure);
-  const login: {
-    /** 最後に読めた答え。まだ読めていなければ null。 */
-    known: LoginStatus | null;
-    /** 最後に読み終えた時刻(ミリ秒)。読めなかったときも記録する。まだ読み終えていなければ null。 */
-    readAt: number | null;
-    /** 読んでいる途中の読み出し。 */
-    reading: Promise<void> | null;
-  } = { known: null, readAt: null, reading: null };
-
-  // 読み出しが投げても、前の答えを残し、次の読み出しができるようにする。投げた答えは、読めなかった答えと同じに扱う。
-  // 投げたまま返すと、待たずに読み直した呼び出し(`readLogin`)で、誰も受けない拒否になるため。
-  function readAgain(): Promise<void> {
-    login.reading ??= deps.status
-      .login(deps.loginTimeoutMs)
-      .then(
-        (answer) => {
-          failures.succeeded("login");
-          if (answer !== undefined) login.known = answer;
-        },
-        (error: unknown) => {
-          failures.failed(
-            "login",
-            "Failed to read the Claude Code login",
-            error,
-          );
-        },
-      )
-      .finally(() => {
-        login.readAt = deps.clock.now().getTime();
-        login.reading = null;
-      });
-    return login.reading;
-  }
-
-  async function readLogin(): Promise<LoginStatus> {
-    const stale =
-      login.readAt === null ||
-      deps.clock.now().getTime() - login.readAt >= LOGIN_CACHE_MS;
-    const reading = stale ? readAgain() : undefined;
-    if (login.known === null) await reading;
-    return login.known ?? UNREAD_LOGIN;
-  }
+  const readLogin = createLoginReader({
+    name: "Claude Code",
+    read: () => deps.status.login(deps.loginTimeoutMs),
+    clock: deps.clock,
+    failures,
+  });
+  const readCodexLogin = createLoginReader({
+    name: "Codex",
+    read: async () => ({
+      loggedIn: await deps.codexLogin.check(),
+      expiresAt: null,
+    }),
+    clock: deps.clock,
+    failures,
+  });
 
   // サーバーを起こした時刻。起こし直すと設定のファイルの記憶が消えるので、読み直すまでの間も、画面が読み直しを続ける起点にする。
   const startedAtMs = deps.clock.now().getTime();
@@ -566,6 +541,12 @@ export function createGetFactory(deps: {
       ...(await readLogin()),
       command: deps.status.loginCommand(),
     };
+    const codexLogin = choosesCodex(settings)
+      ? {
+          loggedIn: (await readCodexLogin()).loggedIn,
+          command: deps.codexLogin.loginCommand(),
+        }
+      : null;
     // 更新の記録の読み出しも、await を挟むので、ここで済ませる。
     const update = await deps.updates.view();
     const running = activity.running();
@@ -575,6 +556,7 @@ export function createGetFactory(deps: {
     return {
       settings,
       login,
+      codexLogin,
       usage,
       usageBlockingWindow:
         usage === null || idleReason !== "usage_threshold"

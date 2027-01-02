@@ -226,6 +226,22 @@ function countRows(factory: Safe<Factory>): Row[] {
   );
 }
 
+// codex のログインの行。codex のモデルを選んでいなければ、出さない。
+function codexLoginRows(login: Safe<Factory>["codexLogin"]): Row[] {
+  if (login === null) return [];
+  const row = { label: "Codex のログイン" };
+  return [
+    login.loggedIn
+      ? { ...row, value: "ログインしています" }
+      : {
+          ...row,
+          value: "ログインしていません",
+          mark: "failed",
+          command: toOneLine(login.command),
+        },
+  ];
+}
+
 function rows(factory: Safe<Factory>, env: RenderEnv): Row[] {
   const mark = loginMark(factory, env);
   return [
@@ -237,6 +253,7 @@ function rows(factory: Safe<Factory>, env: RenderEnv): Row[] {
         ? {}
         : { mark, command: toOneLine(factory.login.command) }),
     },
+    ...codexLoginRows(factory.codexLogin),
     ...countRows(factory),
   ];
 }

@@ -1236,6 +1236,12 @@ const factoryStatus = createCachedLoginStatus(
   }),
   systemClock,
 );
+const codexLogin = createCodexLogin({
+  command: "codex",
+  loginDir: dirs.codexLogin,
+  env: process.env,
+  registry,
+});
 const git = countReturnedFailures(
   createGitWorkspace({
     reposDir: dirs.repos,
@@ -1996,12 +2002,7 @@ const drawDesignOverviews = createDrawDesignOverviews({
   logError: errorLogOf("design_overview").logError,
 });
 const startNextWorkItem = createStartNextWorkItem({
-  codexLogin: createCodexLogin({
-    command: "codex",
-    loginDir: dirs.codexLogin,
-    env: process.env,
-    registry,
-  }),
+  codexLogin,
   splits: workItemSplitRepository,
   update: updateRun,
   patternJudging: routeWorkItemPatterns,
@@ -2766,6 +2767,7 @@ const getWorkItem = createGetWorkItem({
 // 登録したデバイス。鍵の確かめと、設定の一覧と、人の出番が読む。
 const phoneStore = createSqlitePhoneStore(db);
 const getFactory = createGetFactory({
+  codexLogin,
   ciRepair: currentCiRepair,
   version: serverVersion,
   updates: updateRun,

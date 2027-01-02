@@ -4,6 +4,7 @@ import {
   isAgentEffort,
   isAgentModelAlias,
 } from "@/server/domain/agent-model";
+import { isCodexModel } from "@/server/domain/codex-model";
 import {
   checkCommitSignature,
   COMMIT_TRAILER,
@@ -349,7 +350,7 @@ const LISTED_FIELDS = [
 
 type ListedField = (typeof LISTED_FIELDS)[number];
 
-// モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
+// モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。レビューだけは、codex のモデルも持てる。
 const MODEL_FIELDS = [
   "agentModel",
   "planModel",
@@ -549,6 +550,22 @@ function checkListedFields(
   }
 }
 
+function checkModelFields(
+  input: Partial<Record<keyof FactorySettings, unknown>>,
+  changes: MutableChanges,
+  errors: FactorySettingsFieldError[],
+): void {
+  for (const field of MODEL_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (sent === null || isAgentModelAlias(sent)) changes[field] = sent;
+    // codex が動かせるのは、読むだけの起動だけなので、レビューにだけ選べる。
+    else if (field === "reviewModel" && isCodexModel(sent)) {
+      changes[field] = sent;
+    } else errors.push({ field, code: "invalid_value" });
+  }
+}
+
 /**
  * 設定への変更が、決まりに合うかを確かめる。
  *
@@ -606,12 +623,7 @@ export function validateFactorySettingsChanges(
     } else errors.push({ field, code: "invalid_value" });
   }
 
-  for (const field of MODEL_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (sent === null || isAgentModelAlias(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
+  checkModelFields(input, value, errors);
 
   for (const field of EFFORT_FIELDS) {
     const sent = input[field];

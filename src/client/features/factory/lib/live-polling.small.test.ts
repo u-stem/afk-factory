@@ -57,6 +57,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     limitDefaults: LIMIT_DEFAULTS,
     countLimitDefaults: COUNT_LIMIT_DEFAULTS,
+    codexLogin: null,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,

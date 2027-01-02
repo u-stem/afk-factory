@@ -647,6 +647,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     limitDefaults: LIMIT_DEFAULTS,
     countLimitDefaults: COUNT_LIMIT_DEFAULTS,
+    codexLogin: null,
     login: {
       loggedIn: true,
       expiresAt: "2026-12-27T00:00:00.000Z",
