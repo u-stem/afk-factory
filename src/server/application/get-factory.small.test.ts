@@ -215,7 +215,7 @@ type Options = {
   /** 人の答えを待っている、開いた止まり。 */
   stops?: readonly InputRequest[];
   /** 一時停止の実行。タスクも一時停止にある。 */
-  pausedRuns?: readonly Run[];
+  pausedRuns?: readonly PausedRunFixture[];
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
   /** PR を作った実行の ID ごとの、片づいていない CI の失敗。 */
@@ -2280,6 +2280,22 @@ describe("createGetFactory", () => {
 
     expect((await getFactory()).usageLimitEndsAtMs).toBe(LATER.getTime());
   });
+
+  test.each([
+    ["GPT is chosen", "gpt-6-luna", LATER.getTime()],
+    ["only Claude is used", null, null],
+  ] as const)(
+    "returns the end of the limit of codex only while %s",
+    async (_case, reviewModel, expected) => {
+      const { getFactory } = setUp({
+        usage: null,
+        reviewSettings: { agentModel: "opus", reviewModel },
+        pausedRuns: [{ ...LIMITED, lastRequestedModel: "gpt-6-luna" }],
+      });
+
+      expect((await getFactory()).usageLimitEndsAtMs).toBe(expected);
+    },
+  );
 
   test("tells nothing is running without a running run", async () => {
     const { getFactory } = setUp();

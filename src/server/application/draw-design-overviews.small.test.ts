@@ -31,6 +31,7 @@ const itemOf = (id: string): WorkItem => ({
 
 const runOf = (id: string, changed: Partial<PausedRun> = {}): PausedRun => ({
   autoResumes: 0,
+  lastRequestedModel: null,
   extensionRepository: null,
   extensionSha: null,
   id,

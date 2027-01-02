@@ -48,7 +48,10 @@ import {
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
-import { readCodexUsage } from "@/server/infrastructure/agent/codex-usage";
+import {
+  readCodexUsage,
+  usedUpUntil,
+} from "@/server/infrastructure/agent/codex-usage";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import type { ConfinedAccess } from "@/server/infrastructure/confinement/confinement";
 import { privateTemp } from "@/server/infrastructure/private-temp";
@@ -562,9 +565,15 @@ export function createCodexRunner(options: RunnerOptions): CodexRunner {
 type Used = {
   readonly calls: readonly AgentApiCall[];
   readonly totalCostUsd: number | null;
+  /** 利用の枠を使い切っていれば、戻る時刻。 */
+  readonly resetsAt: Date | undefined;
 };
 
-const NOTHING_USED: Used = { calls: [], totalCostUsd: null };
+const NOTHING_USED: Used = {
+  calls: [],
+  totalCostUsd: null,
+  resetsAt: undefined,
+};
 
 // 起動が知らせた利用の枠を覚え、使った量を返す。読めなくても、起動の結果は変えない。
 async function readUsage(
@@ -577,11 +586,28 @@ async function readUsage(
       launch,
     );
     if (rateLimit !== undefined) options.usage.recordRateLimit(rateLimit);
-    return used;
+    return { ...used, resetsAt: usedUpUntil(rateLimit, launch.startedAt) };
   } catch (error) {
     options.log(`Could not read the usage of codex: ${String(error)}`);
     return NOTHING_USED;
   }
+}
+
+// 終わり方に、使った量を足す。失敗の知らせは、使った量も、利用の枠を使い切ったことも、持たない。
+function withUsage(outcome: AgentOutcome, used: Used): AgentOutcome {
+  const { calls, totalCostUsd, resetsAt } = used;
+  if (outcome.kind === "completed" || outcome.kind === "extension_mismatch") {
+    return { ...outcome, calls };
+  }
+  return outcome.kind === "error" && resetsAt !== undefined
+    ? {
+        ...outcome,
+        kind: "usage_limited",
+        totalCostUsd,
+        calls,
+        usageResetsAt: resetsAt,
+      }
+    : { ...outcome, totalCostUsd, calls };
 }
 
 async function runCodex(
@@ -655,7 +681,7 @@ async function runCodex(
       registry: options.registry,
     });
     const sessionId = reader.sessionId();
-    const { calls, totalCostUsd } =
+    const used =
       sessionId === null
         ? NOTHING_USED
         : await readUsage(options, {
@@ -669,14 +695,7 @@ async function runCodex(
       durationMs: elapsed(),
       timeoutMs: request.timeoutMs,
     });
-    return {
-      // 失敗の知らせは、使った量を持たない。
-      ...(outcome.kind === "completed"
-        ? outcome
-        : { ...outcome, totalCostUsd }),
-      readAudit: reader.audit(),
-      calls,
-    };
+    return { ...withUsage(outcome, used), readAudit: reader.audit() };
   } finally {
     prepared.clean();
   }

@@ -8,6 +8,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { isCodexModel } from "@/server/domain/codex-model";
 import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
@@ -181,20 +182,24 @@ export function resumesByItself(run: PausedRun, now: Date): boolean {
  * 一時停止した実行からも集めるのは、サーバーを起こし直してメモリの知らせが消えても、解除まで着手を控えるため。
  * 利用者の一時停止でも、解除の時刻(`resumeAt`)を持つものは集める。利用の上限の一時停止を、中止して元に戻したものである。
  * 知らせは、`rejected` だけを上限とみなす。`allowed_warning` は、まだ使えるため。
+ * codex の上限で止めた実行は、codex を使う間だけ集める。使わない間は、claude の作業を控える理由がないため。
  *
  * @param rateLimit 最後に記録した利用の上限の知らせ。なければ null。
  * @param paused 生きている一時停止の実行(`livePausedRuns`)。
+ * @param usesCodex これから始める作業が、codex を使いうるか。
  * @returns 解除の時刻(UTC のミリ秒)の並び。上限に達していなければ空。
  */
 export function usageLimitEndsMs(
   rateLimit: RecordedRateLimit,
-  paused: readonly Run[],
+  paused: readonly PausedRun[],
+  usesCodex: boolean,
 ): number[] {
   return [
     ...(rateLimit?.info.status === "rejected"
       ? [usageLimitEndMs(rateLimit.info.resetsAt, rateLimit.recordedAt)]
       : []),
     ...paused.flatMap((run) => {
+      if (!usesCodex && isCodexModel(run.lastRequestedModel)) return [];
       // 利用の上限の一時停止を中止して元に戻した実行は、利用者の一時停止だが、中止が残した解除の時刻を持つ。
       const end = autoResumeAtMs(run) ?? run.resumeAt?.getTime() ?? null;
       return end === null ? [] : [end];

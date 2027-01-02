@@ -15,6 +15,7 @@ import {
   RunFailure,
   type RunWorkItemDeps,
   SessionCapReached,
+  UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
@@ -47,7 +48,10 @@ type Reply = {
   readonly totalCostUsd: number;
   readonly durationMs: number;
   /** 完了せず、この終わり方で止まる。費用は知らせない。 */
-  readonly stop?: "budget_exceeded" | "timed_out" | "sandbox_failed";
+  readonly stop?:
+    "budget_exceeded" | "timed_out" | "sandbox_failed" | "usage_limited";
+  /** 利用の上限で止まったとき、codex が知らせる、枠が戻る時刻。 */
+  readonly usageResetsAt?: Date;
   /** 読むだけの起動が、結果に持たせる、読んだ場所の確かめ。 */
   readonly audit?: ReadAudit;
   /** `system/init` が知らせる claude の版。省くと、知らせない。 */
@@ -155,6 +159,7 @@ function scenario(
           rateLimit: null,
           readAudit: reply.audit,
           usedModels: reply.usedModels ?? null,
+          usageResetsAt: reply.usageResetsAt,
         };
       }
       return {
@@ -1503,6 +1508,30 @@ describe("the call totals of createAgentSessions", () => {
     ]);
   });
 });
+
+// codex は、枠が戻る時刻を、claude の上限の知らせとは別に持つ。
+test.each([
+  ["as codex tells", new Date("2026-12-14T05:00:00.000Z")],
+  ["unknown when nothing tells it", undefined],
+])(
+  "a launch at the usage limit ends with the reset %s",
+  async (_case, usageResetsAt) => {
+    const world = scenario([
+      {
+        ...MAIN,
+        stop: "usage_limited",
+        ...(usageResetsAt === undefined ? {} : { usageResetsAt }),
+      },
+    ]);
+
+    const error = await caught(world.open().session.work("implement", "build"));
+
+    expect([
+      error instanceof UsageLimitReached,
+      error instanceof UsageLimitReached && error.resetsAt,
+    ]).toEqual([true, usageResetsAt ?? null]);
+  },
+);
 
 describe("the telemetry connection of createAgentSessions", () => {
   test("hands the agent the endpoint and the token of the connection", async () => {

@@ -253,7 +253,7 @@ export function isCanceledMidRun(
 /**
  * 実行を一時停止した理由。
  *
- * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったか、流れが終わりを書けなかったこと、`usage_limit` は Claude の利用の上限。
+ * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったか、流れが終わりを書けなかったこと、`usage_limit` は claude か codex の利用の上限。
  * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
  * `requirements_review` と `design_review` は、要件か設計を書いた後に、人がそれを確かめる門で止めたこと(`gateAfter`)。
  * `requirements_redo` と `design_redo` は、人が要件か設計のやり直しを頼み、新しい実行が、まだ始まっていないこと。「再開」を押した時刻を持ち、枠が空いたら、ファクトリーが始める。

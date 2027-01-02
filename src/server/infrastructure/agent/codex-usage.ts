@@ -91,6 +91,29 @@ function rateLimitOf(count: TokenCount): RateLimitInfo | undefined {
   };
 }
 
+/**
+ * 起動が、利用の枠を使い切ったと知らされていれば、枠が戻る時刻を返す。
+ *
+ * @param rateLimit 起動が終わった後に読んだ枠(`readCodexUsage`)。
+ * @param startedAt 起動を始めた時刻。前の起動が受け取った枠は、見ない。
+ * @returns 使い切った枠がすべて戻る時刻。使い切っていなければ undefined。
+ */
+export function usedUpUntil(
+  rateLimit: RateLimitInfo | undefined,
+  startedAt: Date,
+): Date | undefined {
+  if (rateLimit === undefined || rateLimit.observedAt < startedAt) {
+    return undefined;
+  }
+  return rateLimit.windows
+    .filter(({ utilization }) => utilization >= 1)
+    .map(({ resetsAt }) => resetsAt)
+    .reduce<Date | undefined>(
+      (latest, end) => (latest === undefined || end > latest ? end : latest),
+      undefined,
+    );
+}
+
 /** 読む起動。 */
 type Launch = {
   readonly sessionId: string;

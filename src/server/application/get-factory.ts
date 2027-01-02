@@ -579,7 +579,11 @@ export function createGetFactory(deps: {
       inputQueuedCount: deps.inputRequests.countAnswered(),
       configsUnread: configsUnread(),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
-        usageLimitEndsMs(deps.status.lastRateLimit(), paused),
+        usageLimitEndsMs(
+          deps.status.lastRateLimit(),
+          paused,
+          choosesCodex(settings),
+        ),
         deps.clock.now().getTime(),
       ),
       fixLimit: MAX_FIXES,

@@ -265,13 +265,15 @@ export async function judgementRefusal(
     }
   | undefined
 > {
-  const unavailable = await agentUnavailable(deps);
+  const usesCodex = isCodexModel(
+    launchChoiceOf(deps.settings.get(), purpose).model,
+  );
+  const unavailable = await agentUnavailable(deps, usesCodex);
   if (unavailable !== undefined) {
     const { reason } = unavailable;
     return { kind: reason, trace: untracedOutcome(reason) };
   }
-  const { model } = launchChoiceOf(deps.settings.get(), purpose);
-  if (isCodexModel(model) && (await deps.codexLogin.check()) !== "logged_in") {
+  if (usesCodex && (await deps.codexLogin.check()) !== "logged_in") {
     return {
       kind: "not_logged_in",
       trace: untracedOutcome("codex_not_logged_in"),

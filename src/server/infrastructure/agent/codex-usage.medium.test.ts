@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readCodexUsage } from "@/server/infrastructure/agent/codex-usage";
+import {
+  readCodexUsage,
+  usedUpUntil,
+} from "@/server/infrastructure/agent/codex-usage";
 import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 
 const SESSION = "01a2d4ba-91aa-74f2-8c17-1b71e67957db";
@@ -313,6 +316,37 @@ describe("the calls of readCodexUsage", () => {
     ]);
 
     expect((await read()).calls[0]?.inputTokens).toBe(0);
+  });
+});
+
+describe("usedUpUntil", () => {
+  const SOON = new Date("2027-01-02T05:00:00.000Z");
+  const LATE = new Date("2027-01-09T05:00:00.000Z");
+  const limit = (...windows: readonly (readonly [number, Date])[]) => ({
+    status: "allowed" as const,
+    resetsAt: null,
+    limitType: null,
+    observedAt: NOW,
+    windows: windows.map(([utilization, resetsAt]) => ({
+      key: "codex_five_hour",
+      utilization,
+      resetsAt,
+    })),
+  });
+
+  test.each([
+    ["nothing was told", undefined, undefined],
+    ["a window has some left", limit([0.99, SOON]), undefined],
+    ["one is used up", limit([1, SOON], [0.5, LATE]), SOON],
+    ["two are used up", limit([1, LATE], [1, SOON]), LATE],
+  ] as const)("answers when %s", (_case, rateLimit, end) => {
+    expect(usedUpUntil(rateLimit, NOW)).toEqual(end);
+  });
+
+  test("leaves out what an earlier launch was told", () => {
+    expect(
+      usedUpUntil(limit([1, SOON]), new Date(NOW.getTime() + 1)),
+    ).toBeUndefined();
   });
 });
 

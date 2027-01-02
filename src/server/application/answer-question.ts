@@ -134,7 +134,7 @@ export function createAnswerQuestion(deps: Deps): AnswerQuestion {
     received += 1;
     const asked = { conversation: question.conversation, order: received };
     if (deps.hold.active()) return refused({ reason: "held" });
-    const unavailable = await agentUnavailable(deps);
+    const unavailable = await agentUnavailable(deps, false);
     if (unavailable !== undefined) return refused(unavailable);
     // 止めた答えは、エージェントを片付ける間も残る。「止める」の直後に聞いた人を断らないよう、終わりを待つ。
     while (answering !== undefined && givenUp(answering, asked)) {

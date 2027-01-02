@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import {
   automatedWorkIdle,
   automaticStartRoute,
@@ -88,6 +90,34 @@ describe("usageIdle", () => {
       }),
     ).toBe("usage_limited");
   });
+
+  test.each([
+    ["GPT is chosen", "gpt-6-luna", "usage_limited"],
+    ["only Claude is used", null, undefined],
+  ] as const)(
+    "waits for the limit of codex only while %s",
+    (_case, reviewModel, expected) => {
+      const paused = toPausedRuns([
+        {
+          ...createRunFixture(NOW)(),
+          result: "paused",
+          pauseReason: "usage_limit",
+          pausedAt: NOW,
+          resumeAt: LATER,
+          lastRequestedModel: "gpt-6-luna",
+        },
+      ]);
+      expect(
+        usageIdle({
+          rateLimit: null,
+          settings: { ...SETTINGS, agentModel: "opus", reviewModel },
+          paused,
+          human: true,
+          now: NOW,
+        }),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe("automatedWorkIdle", () => {
