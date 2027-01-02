@@ -50,9 +50,23 @@ describe("codexGapsOf", () => {
       { stage: "product", hooks: true },
       "the hooks of the product extension",
     ],
+    [
+      "hooks of skills",
+      { stage: "product", skillsWithHooks: ["deploy"] },
+      "the hooks of the skills deploy",
+    ],
     ["deny rules", { deny: ["Read(./.env)"] }, "the deny rules Read(./.env)"],
   ] as const)("names the %s", (_part, overrides, gap) => {
     expect(codexGapsOf("confined", [stage(overrides)])).toEqual([gap]);
+  });
+
+  test("leaves out the hooks of a skill that the repository replaces", () => {
+    expect(
+      codexGapsOf("confined", [
+        stage({ stage: "product", skillsWithHooks: ["deploy"] }),
+        stage({ skills: named("deploy") }),
+      ]),
+    ).toEqual([]);
   });
 
   test.each([
