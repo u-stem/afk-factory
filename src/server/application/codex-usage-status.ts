@@ -1,4 +1,3 @@
-import type { CodexUsage } from "@/server/application/ports/codex-usage";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { choosesCodex } from "@/server/domain/launch-purpose";
@@ -16,7 +15,7 @@ import { choosesCodex } from "@/server/domain/launch-purpose";
  */
 export function createCodexUsageStatus(
   status: FactoryStatus,
-  codexUsage: Pick<CodexUsage, "last">,
+  codexUsage: Pick<FactoryStatus, "lastRateLimit">,
   settings: Pick<FactorySettingsRepository, "get">,
 ): FactoryStatus {
   return {
@@ -24,25 +23,14 @@ export function createCodexUsageStatus(
     loginCommand: () => status.loginCommand(),
     lastRateLimit() {
       const claude = status.lastRateLimit();
-      const codex = codexUsage.last();
+      const codex = codexUsage.lastRateLimit();
       if (codex === null || !choosesCodex(settings.get())) return claude;
-      if (claude === null) {
-        return {
-          info: {
-            status: "allowed",
-            resetsAt: null,
-            limitType: null,
-            observedAt: codex.recordedAt,
-            windows: codex.windows,
-          },
-          recordedAt: codex.recordedAt,
-        };
-      }
+      if (claude === null) return codex;
       return {
         ...claude,
         info: {
           ...claude.info,
-          windows: [...claude.info.windows, ...codex.windows],
+          windows: [...claude.info.windows, ...codex.info.windows],
         },
       };
     },

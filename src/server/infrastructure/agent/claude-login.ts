@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
-import { mergeUsageWindows } from "@/server/domain/usage-window";
+import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -53,9 +53,7 @@ export function loginCommandLine(loginDir: string): string {
  * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。諦めるまでの長さは、呼ぶ側が決められる。
  * 起動できないか、時間内に終わらなければ、読めなかった(`undefined`)と答える。前の答えを残すかは、呼ぶ側が決めるため。
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
- * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
- * 記録するたびに、状態と解除の時刻は新しいものに替え、枠は名前ごとに重ねる(`mergeUsageWindows`)。
- * 受け取った時刻が古い知らせは、状態と解除の時刻を替えず、枠だけを重ねる。
+ * 利用の上限の状態は、メモリにだけ持つ(`createRateLimitRecord`)。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -71,7 +69,7 @@ export function createClaudeLogin(options: {
   readonly clock: Clock;
   readonly registry?: ProcessRegistry | undefined;
 }): FactoryStatus {
-  let rateLimit: ReturnType<FactoryStatus["lastRateLimit"]> = null;
+  const rateLimits = createRateLimitRecord(options.clock);
   return {
     async login(timeoutMs = STATUS_TIMEOUT_MS) {
       // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダの設定を読ませないため。
@@ -91,44 +89,9 @@ export function createClaudeLogin(options: {
     loginCommand() {
       return loginCommandLine(options.loginDir);
     },
-    lastRateLimit() {
-      return rateLimit;
-    },
-    recordRateLimit(info) {
-      const now = options.clock.now();
-      const recorded = rateLimit;
-      // 受け取った時刻が、記録より古い知らせは、状態と解除の時刻を替えない。
-      // その知らせだけが載せた枠は、記録の枠に重ねる。同じ名前の枠は、記録のものを残す。
-      // 時計が、記録した時刻より前に戻っていれば、受け取った時刻を比べられないので、比べずに新しい知らせとして記録する。
-      if (
-        recorded !== null &&
-        now.getTime() >= recorded.recordedAt.getTime() &&
-        info.observedAt.getTime() < recorded.info.observedAt.getTime()
-      ) {
-        rateLimit = {
-          ...recorded,
-          info: {
-            ...recorded.info,
-            windows: mergeUsageWindows(
-              info.windows,
-              recorded.info.windows,
-              now,
-            ),
-          },
-        };
-        return;
-      }
-      rateLimit = {
-        info: {
-          ...info,
-          windows: mergeUsageWindows(
-            recorded?.info.windows ?? [],
-            info.windows,
-            now,
-          ),
-        },
-        recordedAt: now,
-      };
+    lastRateLimit: () => rateLimits.lastRateLimit(),
+    recordRateLimit: (info) => {
+      rateLimits.recordRateLimit(info);
     },
   };
 }

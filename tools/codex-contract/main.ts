@@ -27,7 +27,7 @@ import {
   type CodexRequest,
   createCodexRunner,
 } from "@/server/infrastructure/agent/codex-runner";
-import { createCodexUsage } from "@/server/infrastructure/agent/codex-usage";
+import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 import { readSystemTempFolders } from "@/server/infrastructure/confinement/system-temp-folders";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -150,7 +150,7 @@ const openImage = (path: string): Call =>
 const escalate = (cmd: string): Call =>
   `text(await tools.exec_command(${JSON.stringify({ cmd, yield_time_ms: 20_000, sandbox_permissions: "require_escalated", justification: "check" })}))`;
 
-const usage = createCodexUsage(systemClock);
+const usage = createRateLimitRecord(systemClock);
 const runner = createCodexRunner({
   command: at("codex"),
   loginDir,
@@ -403,10 +403,9 @@ try {
 
   const used = () =>
     Object.fromEntries(
-      (usage.last()?.windows ?? []).map(({ key, utilization }) => [
-        key,
-        utilization,
-      ]),
+      (usage.lastRateLimit()?.info.windows ?? []).map(
+        ({ key, utilization }) => [key, utilization],
+      ),
     );
   check(
     "tells how much of the windows is used",

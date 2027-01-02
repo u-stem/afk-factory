@@ -289,7 +289,6 @@ import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner"
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
 import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
 import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
-import { createCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
@@ -306,6 +305,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
+import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createRunnerByModel } from "@/server/infrastructure/agent/runner-by-model";
 import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
@@ -1228,7 +1228,7 @@ const sleepGuard = createCaffeinateSleepGuard({
   env: process.env,
   registry,
 });
-const codexUsage = createCodexUsage(systemClock);
+const codexUsage = createRateLimitRecord(systemClock);
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
 // ログインの答えは、着手の確かめと画面の状態の読み出しで分け合う(実行が終わるたびに捨てる。`runSettled` を参照)。
 const factoryStatus = createCachedLoginStatus(

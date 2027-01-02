@@ -16,8 +16,8 @@ import { dirname, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import { ON_MAC } from "@/server/domain/run-place";
-import type { UsageWindow } from "@/server/domain/usage-window";
 import {
   type CodexRequest,
   createCodexRunner,
@@ -50,7 +50,7 @@ const failed = (message: string) => ({
 
 let folder: string;
 let logged: string[];
-let recorded: (readonly UsageWindow[])[];
+let recorded: RateLimitInfo[];
 const at = (path: string) => join(folder, path);
 
 beforeEach(() => {
@@ -154,7 +154,7 @@ const run = (
     env: { ...env, HOME: at("home") },
     clock: { now: () => NOW },
     usage: {
-      record: (windows) => {
+      recordRateLimit: (windows) => {
         recorded.push(windows);
       },
     },
@@ -309,9 +309,11 @@ describe("a finished launch", () => {
 describe("the usage windows", () => {
   const RECORD = `sessions/2027/01/02/rollout-2027-01-02T13-48-47-${SESSION}.jsonl`;
   const LINE = JSON.stringify({
+    timestamp: NOW.toISOString(),
     payload: {
       type: "token_count",
       rate_limits: {
+        limit_id: "codex",
         primary: {
           used_percent: 42,
           window_minutes: 300,
@@ -321,13 +323,19 @@ describe("the usage windows", () => {
       },
     },
   });
-  const WINDOWS = [
-    {
-      key: "codex_five_hour",
-      utilization: 0.42,
-      resetsAt: new Date(1_798_882_832_000),
-    },
-  ];
+  const USAGE: RateLimitInfo = {
+    status: "allowed",
+    resetsAt: null,
+    limitType: null,
+    observedAt: NOW,
+    windows: [
+      {
+        key: "codex_five_hour",
+        utilization: 0.42,
+        resetsAt: new Date(1_798_882_832_000),
+      },
+    ],
+  };
 
   test.each([
     ["finished", [STARTED, TURN, MESSAGE, COMPLETED]],
@@ -342,7 +350,7 @@ describe("the usage windows", () => {
 
     await run();
 
-    expect(recorded).toEqual([WINDOWS]);
+    expect(recorded).toEqual([USAGE]);
   });
 
   test("do not change the outcome when they cannot be read", async () => {

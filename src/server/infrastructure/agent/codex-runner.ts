@@ -19,7 +19,7 @@ import type {
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
-import type { CodexUsage } from "@/server/application/ports/codex-usage";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { codexCostUsd, type CodexModel } from "@/server/domain/codex-model";
 import {
   INSTRUCTION_FILES,
@@ -57,7 +57,7 @@ type RunnerOptions = {
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
-  readonly usage: Pick<CodexUsage, "record">;
+  readonly usage: Pick<FactoryStatus, "recordRateLimit">;
   readonly log: (message: string) => void;
 };
 
@@ -475,7 +475,8 @@ async function recordUsage(
   sessionId: string,
 ): Promise<void> {
   try {
-    options.usage.record(await readCodexUsage(options.loginDir, sessionId));
+    const usage = await readCodexUsage(options.loginDir, sessionId);
+    if (usage !== undefined) options.usage.recordRateLimit(usage);
   } catch (error) {
     options.log(`Could not read the usage of codex: ${String(error)}`);
   }

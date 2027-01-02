@@ -1,12 +1,9 @@
 import { z } from "zod";
 
-import type { Clock } from "@/server/application/ports/clock";
-import type { CodexUsage } from "@/server/application/ports/codex-usage";
+import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import {
   CODEX_FIVE_HOUR_KEY,
   CODEX_WEEKLY_KEY,
-  mergeUsageWindows,
-  type UsageWindow,
 } from "@/server/domain/usage-window";
 
 const windowSchema = z.object({
@@ -18,9 +15,13 @@ const windowSchema = z.object({
 
 // 形が違う枠は、1つずつ捨てる。プランによって、2つ目がないことがある。
 const usageSchema = z.object({
+  // codex が知らせを受け取って、行を書いた時刻。
+  timestamp: z.iso.datetime().transform((text) => new Date(text)),
   payload: z.object({
     type: z.literal("token_count"),
     rate_limits: z.object({
+      // ほかの名前は、別に数える枠である。長さが同じだと混ざるので、読まない。
+      limit_id: z.literal("codex"),
       primary: windowSchema.nullable().catch(null),
       secondary: windowSchema.nullable().catch(null),
     }),
@@ -40,11 +41,10 @@ function keyOf(minutes: number): string {
  * セッションの記録の1行から、利用の枠を読む。
  *
  * @param line `rollout-*.jsonl` の1行。
- * @returns 枠。枠の行でなければ undefined。範囲を外れた時刻の枠は、含めない。
+ * @returns 枠と、知らせを受け取った時刻。枠を1つも読めない行なら undefined。範囲を外れた時刻の枠は、含めない。
+ *   `status` は、いつも `allowed` である。使い切ったことは、枠の使用率で分かる(`createCodexUsageStatus`)。
  */
-export function parseCodexUsageLine(
-  line: string,
-): readonly UsageWindow[] | undefined {
+export function parseCodexUsageLine(line: string): RateLimitInfo | undefined {
   let json: unknown;
   try {
     json = JSON.parse(line);
@@ -54,7 +54,7 @@ export function parseCodexUsageLine(
   const parsed = usageSchema.safeParse(json);
   if (!parsed.success) return undefined;
   const { primary, secondary } = parsed.data.payload.rate_limits;
-  return [primary, secondary].flatMap((window) => {
+  const windows = [primary, secondary].flatMap((window) => {
     if (window === null) return [];
     const resetsAt = new Date(window.resets_at * 1000);
     if (Number.isNaN(resetsAt.getTime())) return [];
@@ -66,6 +66,14 @@ export function parseCodexUsageLine(
       },
     ];
   });
+  if (windows.length === 0) return undefined;
+  return {
+    status: "allowed",
+    resetsAt: null,
+    limitType: null,
+    observedAt: parsed.data.timestamp,
+    windows,
+  };
 }
 
 /**
@@ -75,40 +83,20 @@ export function parseCodexUsageLine(
  *
  * @param loginDir ファクトリー専用の codex のログインのフォルダ(`CODEX_HOME`)。
  * @param sessionId 読むセッション。
- * @returns 枠。記録がないか、枠の行がなければ、空。
+ * @returns 枠。続けた起動が何も知らせなかったときは、前の起動が受け取った、古い枠である。記録がないか、枠の行がなければ undefined。
  */
 export async function readCodexUsage(
   loginDir: string,
   sessionId: string,
-): Promise<readonly UsageWindow[]> {
+): Promise<RateLimitInfo | undefined> {
   const records = new Bun.Glob(`sessions/*/*/*/rollout-*-${sessionId}.jsonl`);
   // 続けたセッションは、始めた日の同じファイルに書き足す。
   for await (const path of records.scan({ cwd: loginDir, absolute: true })) {
     const lines = (await Bun.file(path).text()).split("\n");
     for (const line of lines.toReversed()) {
-      const windows = parseCodexUsageLine(line);
-      if (windows !== undefined) return windows;
+      const usage = parseCodexUsageLine(line);
+      if (usage !== undefined) return usage;
     }
   }
-  return [];
-}
-
-/**
- * codex の利用の枠を、メモリに覚えるものを作る。
- *
- * @param clock 記録した時刻と、解けた枠を忘れる判断に使う時刻。
- */
-export function createCodexUsage(clock: Clock): CodexUsage {
-  let last: ReturnType<CodexUsage["last"]> = null;
-  return {
-    last: () => last,
-    record(windows) {
-      if (windows.length === 0) return;
-      const now = clock.now();
-      last = {
-        windows: mergeUsageWindows(last?.windows ?? [], windows, now),
-        recordedAt: now,
-      };
-    },
-  };
+  return undefined;
 }

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { createCodexUsageStatus } from "@/server/application/codex-usage-status";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { CodexUsage } from "@/server/application/ports/codex-usage";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -29,12 +28,21 @@ const CLAUDE = {
   },
   recordedAt: BEFORE,
 } satisfies ReturnType<FactoryStatus["lastRateLimit"]>;
-const CODEX = { windows: [CODEX_WINDOW], recordedAt: NOW };
+const CODEX = {
+  info: {
+    status: "allowed",
+    resetsAt: null,
+    limitType: null,
+    observedAt: NOW,
+    windows: [CODEX_WINDOW],
+  },
+  recordedAt: NOW,
+};
 const WITH_CODEX = { agentModel: "opus", reviewModel: "gpt-6-luna" } as const;
 
 function setUp(options: {
   claude?: ReturnType<FactoryStatus["lastRateLimit"]>;
-  codex?: ReturnType<CodexUsage["last"]>;
+  codex?: ReturnType<FactoryStatus["lastRateLimit"]>;
   settings?: Partial<FactorySettings>;
 }) {
   const recorded: RateLimitInfo[] = [];
@@ -49,7 +57,7 @@ function setUp(options: {
       lastRateLimit: () => options.claude ?? null,
       recordRateLimit: (info) => recorded.push(info),
     },
-    { last: () => options.codex ?? null },
+    { lastRateLimit: () => options.codex ?? null },
     {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -74,16 +82,7 @@ describe("createCodexUsageStatus", () => {
   test("is not at the limit when only codex used up its window", () => {
     const { status } = setUp({ codex: CODEX });
 
-    expect(status.lastRateLimit()).toEqual({
-      info: {
-        status: "allowed",
-        resetsAt: null,
-        limitType: null,
-        observedAt: NOW,
-        windows: [CODEX_WINDOW],
-      },
-      recordedAt: NOW,
-    });
+    expect(status.lastRateLimit()).toEqual(CODEX);
   });
 
   test.each([
