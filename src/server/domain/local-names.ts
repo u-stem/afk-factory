@@ -39,7 +39,7 @@ export const COMPUTER_PLACEHOLDER = "AFKTORY_COMPUTER";
 
 // 機種の名前だけの、コンピューターの名前。だれのものかが分からないうえ、ふつうの文にも現れる。
 const MODEL_ONLY =
-  /^(?:mac ?book(?: (?:air|neo|pro))?|i?mac(?: (?:mini|pro|studio))?)(?: \(?\d+\)?)?$/i;
+  /^(?:mac ?book(?: (?:air|neo|pro))?|i?mac(?: (?:mini|pro|studio))?)(?: \(?\d+\)?)?(?:\.local)?$/i;
 
 // 英数字と記号だけの名前か。`’` は、macOS がコンピューターの名前に使うので、ほかの字に数えない。
 function isLatin(name: string): boolean {
@@ -55,8 +55,13 @@ function isTellingName(name: string): boolean {
   if (MODEL_ONLY.test(name.replaceAll("-", " "))) return false;
   return isLatin(name)
     ? name.length >= SHORTEST_LATIN_NAME &&
-        /[A-Za-z0-9][ -]+[A-Za-z0-9]/.test(name)
+        /[A-Za-z0-9][ .-]+[A-Za-z0-9]/.test(name)
     : name.replaceAll(/\s/g, "").length >= SHORTEST_OTHER_NAME;
+}
+
+// コンピューターの名前と、その最初の `.` の前。ネットワークの名前が付いた名前は、付けずに書くこともあるため。
+function computerNames(name: string): readonly string[] {
+  return [...new Set([name, name.replace(/\..*$/, "")])];
 }
 
 /**
@@ -69,6 +74,7 @@ function isTellingName(name: string): boolean {
  * @param userName OS のユーザー名。分からなければ空文字で、名前の確かめを掛けない。
  * @param machine `person` は利用者の本名、`computers` はコンピューターの名前。分からなければ空にする。
  *   ほかの語と見分けられない名前(英数字の1語だけ、機種の名前だけ、短い名前)は、使わない(`isTellingName`)。
+ *   `.` を含むコンピューターの名前は、最初の `.` の前だけも使う。
  * @returns 書き換える場所と名前と、ユーザー名を持つ、この Mac の名前。
  */
 export function localNamesOf(
@@ -93,11 +99,14 @@ export function localNamesOf(
     ],
     people: [
       { name: machine.person, placeholder: PERSON_PLACEHOLDER },
-      ...machine.computers.map((name) => ({
+      ...machine.computers.flatMap(computerNames).map((name) => ({
         name,
         placeholder: COMPUTER_PLACEHOLDER,
       })),
-    ].filter(({ name }) => isTellingName(name)),
+    ]
+      // 改行しない空白なども、ふつうの空白と同じに読む。
+      .map((entry) => ({ ...entry, name: entry.name.replaceAll(/\s/g, " ") }))
+      .filter(({ name }) => isTellingName(name)),
     userName,
   };
 }
@@ -255,13 +264,16 @@ const DECODE_ROUNDS = 3;
 // 強調の記号、バッククォート、取り消し線の記号、HTML のタグ。描画した後は、文字に見えない。
 const MARKUP = /<\/?[A-Za-z][^<>\n]*>|[*_`~]/g;
 
+// 引用の印と、コードのコメントの印。行の先頭にあると、折り返した名前の間に挟まる。
+const LINE_MARKS = /\n[ \t]*(?:(?:>|\/\/+|#+)[ \t]*)+/g;
+
 // 文字参照とバックスラッシュを、文字に戻す。
 function unescaped(text: string): string {
   return decodedText(text, { start: 0, end: text.length });
 }
 
 // 文を、GitHub が描画した後と同じ文字に近づける、読み方の一覧。
-// 元の文、パーセントの符号と、バックスラッシュと、文字参照(`&#47;`)を戻した文、それぞれから、強調の記号とタグを除いた文。
+// 元の文、パーセントの符号と、バックスラッシュと、文字参照(`&#47;`)を戻した文、それぞれから、強調の記号とタグと、行の先頭の印を除いた文。
 function readings(text: string): readonly string[] {
   const forms = [text];
   let current = text;
@@ -271,7 +283,12 @@ function readings(text: string): readonly string[] {
     forms.push(next);
     current = next;
   }
-  return [...forms, ...forms.map((form) => form.replaceAll(MARKUP, ""))];
+  return [
+    ...forms,
+    ...forms.map((form) =>
+      form.replaceAll(LINE_MARKS, "\n").replaceAll(MARKUP, ""),
+    ),
+  ];
 }
 
 /**
@@ -279,7 +296,7 @@ function readings(text: string): readonly string[] {
  *
  * パスは大文字と小文字を区別せずに探す。ユーザー名は、パスの部分(`/` か `\` に挟まれた語)としてだけ探す。
  * ほかの語の中の同じ綴りは、当てない。
- * 書き方を変えて隠したパスも見つける。パーセントの符号(`%2FUsers%2F…`)、バックスラッシュ(`\/Users\/…`)、文字参照(`&#47;Users…`)を戻した文と、強調の記号とタグを除いた文でも探す。
+ * 書き方を変えて隠したパスも見つける。パーセントの符号(`%2FUsers%2F…`)、バックスラッシュ(`\/Users\/…`)、文字参照(`&#47;Users…`)を戻した文と、強調の記号とタグと、行の先頭の引用とコメントの印を除いた文でも探す。
  * 空のパスと空のユーザー名は、何にも当たらない。
  *
  * @param text 確かめる文。

@@ -110,7 +110,7 @@ function unknownSentence(post: ReviewPostRecord): string {
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
   local_path:
-    "GitHub への投稿を止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
+    "GitHub への投稿を止めました。レビューに、短い名前に書き換えられないこの Mac のパスか名前があります。",
   mention_found:
     "GitHub への投稿を止めました。レビューにコードの外の `@名前` が残りました。書き換えが落ち着かなかったときも止めます。",
   leak_found:

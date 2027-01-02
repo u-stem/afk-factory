@@ -23,6 +23,6 @@ test("gives an empty name for a command that fails or is missing", () => {
 test("answers on any system without an error", () => {
   expect(readMachineNames()).toEqual({
     person: expect.any(String),
-    computers: [expect.any(String), expect.any(String)],
+    computers: [expect.any(String), expect.any(String), expect.any(String)],
   });
 });

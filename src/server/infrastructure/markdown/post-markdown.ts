@@ -135,16 +135,21 @@ function passEdits(
   });
   edits.push(...urlGlueEdits(text, inlineStarts));
   edits.push(...commandStartEdits(text, code));
-  for (const match of localFolderMatches(text, names)) {
-    if (findOverlap(kept, match.start, match.end) === undefined) {
-      edits.push({
-        start: match.start,
-        end: match.end,
-        text: match.placeholder,
-      });
-    }
-  }
-  return edits;
+  // パスと名前を、ほかの書き換えより先に当てる。`@` の語を包む書き換えなどが、名前の途中で切ると、残りが名前として読めなくなるため。
+  // 重なった書き換えは、次の回で当たる。
+  const local = localFolderMatches(text, names).filter(
+    ({ start, end }) => findOverlap(kept, start, end) === undefined,
+  );
+  return [
+    ...edits.filter(
+      ({ start, end }) => findOverlap(local, start, end) === undefined,
+    ),
+    ...local.map(({ start, end, placeholder }) => ({
+      start,
+      end,
+      text: placeholder,
+    })),
+  ];
 }
 
 // バッククォートの範囲の前に、空白を足す書き換え。

@@ -685,6 +685,26 @@ describe("preparePostText: local folders", () => {
   });
 });
 
+describe("preparePostText: the name of the person", () => {
+  const PERSON: LocalNames = {
+    ...NAMES,
+    people: [{ name: "Alice Example", placeholder: "AFKTORY_USER_NAME" }],
+  };
+
+  test.each([
+    ["by Alice Example", "by AFKTORY_USER_NAME"],
+    ["by @Alice Example", "by `@AFKTORY_USER_NAME`"],
+    ["ssh alice@Alice Example", "ssh `alice@AFKTORY_USER_NAME`"],
+    ["by `Alice Example`", "by `AFKTORY_USER_NAME`"],
+    [
+      lines("```suggestion", "@Alice Example", "```"),
+      lines("```suggestion", "@Alice Example", "```"),
+    ],
+  ])("%p becomes %p", (text, out) => {
+    expect(preparePostText(text, PERSON)).toEqual({ text: out, settled: true });
+  });
+});
+
 describe("preparePostText: one line", () => {
   test("a title that has a fence in it keeps its name wrapped", () => {
     expect(inline(lines("x", "```", "@victim"))).toBe("x \\`\\`\\` `@victim`");

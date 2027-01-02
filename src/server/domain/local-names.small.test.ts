@@ -277,8 +277,37 @@ describe("localNamesOf", () => {
     expect(replaceLocalFolders("/Users/Alice Example/a", names)).toBe("~/a");
   });
 
-  test("finds a name that the markup splits", () => {
-    expect(revealsLocalName("by Alice **Example**", named)).toBe(true);
+  test.each([
+    "by Alice **Example**",
+    "by Alice&nbsp;Example",
+    "> by Alice\n> Example",
+    "// by Alice\n  // Example",
+    "# by Alice\n# Example",
+  ])("finds the name that is split in %p", (text) => {
+    expect(revealsLocalName(text, named)).toBe(true);
+  });
+
+  test.each(["host alice-dev.corp.test", "ssh alice-dev"])(
+    "replaces the name that the network gave to the computer in %p",
+    (text) => {
+      const names = localNamesOf(PLACES, "alice", {
+        person: "",
+        computers: ["alice-dev.corp.test"],
+      });
+      expect(replaceLocalFolders(text, names)).toBe(
+        text.replace(/alice\S+/, COMPUTER_PLACEHOLDER),
+      );
+    },
+  );
+
+  test("replaces a name of one word that the network made longer", () => {
+    const names = localNamesOf(PLACES, "alice", {
+      person: "",
+      computers: ["alice.corp.test"],
+    });
+    expect(replaceLocalFolders("alice.corp.test by alice", names)).toBe(
+      `${COMPUTER_PLACEHOLDER} by alice`,
+    );
   });
 
   test("finds no name in a text whose names were replaced", () => {
@@ -305,7 +334,9 @@ describe("localNamesOf", () => {
     "A-1",
     "太郎",
     "MacBook Pro",
+    "MacBook\u00a0Pro",
     "MacBook-Pro-2",
+    "MacBook-Pro.local",
     "Mac mini (3)",
     "iMac",
   ])("leaves out %p, which other texts also hold", (name) => {

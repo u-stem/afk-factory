@@ -264,7 +264,7 @@ export function createPostPullRequestReviews(deps: {
   readonly leaks: Pick<LeakScanner, "scanText">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
-  /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
+  /** 本文に出してはいけない、この Mac のパスと名前。 */
   readonly local: LocalNames;
   /** エージェントの Markdown を、GitHub に書く文にする。 */
   readonly markdown: PostTextPreparer;

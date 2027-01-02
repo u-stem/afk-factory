@@ -3,6 +3,8 @@ const PERSON = ["/usr/bin/id", "-F"];
 const COMPUTERS = [
   ["/usr/sbin/scutil", "--get", "ComputerName"],
   ["/usr/sbin/scutil", "--get", "LocalHostName"],
+  // 上の2つとは別に設定した名前か、ネットワークが付けた名前を答えることがある。
+  ["/bin/hostname"],
 ];
 
 // コマンドの出力の1行。動かせないか、失敗すれば空文字。

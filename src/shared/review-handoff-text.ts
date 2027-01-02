@@ -44,7 +44,7 @@ const REFUSAL_SENTENCES: Readonly<
   mention_found: (count) =>
     `指摘${count}件は通知の印が残る文を含むので渡していません`,
   local_path: (count) =>
-    `指摘${count}件はこの Mac のパスかユーザー名を含むので渡していません`,
+    `指摘${count}件はこの Mac のパスか名前を含むので渡していません`,
   leak_found: (count) => `指摘${count}件は秘密の値を含むので渡していません`,
   window_expired: (count) =>
     `指摘${count}件はレビューが終わってから3日を過ぎたので渡していません`,

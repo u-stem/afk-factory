@@ -2227,7 +2227,7 @@ const checkLeftoverIssues = createCheckLeftoverIssues({
 });
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
-// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
+// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスと名前は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
   settings: settingsRepository,
   store: replyPostStore,
@@ -2527,7 +2527,7 @@ const hideSupersededReviews = createHideSupersededReviews({
   log: logLine,
 });
 // レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
-// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
+// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスと名前は、返信の投稿と同じ値を渡す。
 const postPullRequestReviews = createPostPullRequestReviews({
   settings: settingsRepository,
   store: reviewPostStore,
