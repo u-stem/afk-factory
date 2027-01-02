@@ -64,9 +64,9 @@ import {
   proseWithoutJson,
 } from "@/server/domain/pr-text-answer";
 import {
-  modelReadOnlyReason,
   type ReadOnlyReason,
   readOnlyReasonOf,
+  readOnlyReasonWith,
   rereviewReadOnlyReason,
   type ReviewChanges,
   reviewModeOf,
@@ -198,10 +198,10 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.trigger,
     rereview.replies,
   );
-  // モデルのために読むだけにするときも、記録には、PR が許す方式を残す。記録の方式は、結果にほかの人の文が混ざりうるかと、次の再レビューに同意を延ばすかを決めるためである。
-  const readOnlyReason =
-    modelReadOnlyReason(launchChoiceOf(flow.settings, "review").model) ??
-    pullRequestReason;
+  const readOnlyReason = readOnlyReasonWith(
+    launchChoiceOf(flow.settings, "review").model,
+    pullRequestReason,
+  );
   const mode = reviewModeOf(readOnlyReason);
   const allowedMode = reviewModeOf(pullRequestReason);
   if (
@@ -262,7 +262,8 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     headSha: pinned.headSha,
     viewerLogin: pinned.viewerLogin,
     configSha,
-    mode: allowedMode,
+    mode,
+    allowedMode,
     trigger: rereview.trigger,
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
@@ -479,7 +480,7 @@ async function pinPullRequest(
  * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
  *
  * CI の結果を入れる頼みを作り直すときだけ、GitHub から、先頭のコミットのチェックを1回読み直し、失敗があればログも読む。読めないときと、停止中に先頭が動いたときは、渡せないものとして頼み、実行は失敗にしない。
- * ほかでは、ネットワークに出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
+ * ほかでは、ネットワークに出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと、PR が許す方式で続ける。
  *
  * @param flow 実行の流れ。
  * @returns レビューの値と、範囲の起点(PR の先頭のコミット)。
@@ -505,20 +506,23 @@ export async function reopenReview(flow: RunFlow): Promise<{
     online: false,
   });
   // 読み始める前に止まっている間に、設定のモデルが変わっていれば、方式も合わせる。読み始めていれば、始めたモデルで続けるので、変わらない。
-  const modelReason = modelReadOnlyReason(
-    sessionChoiceOf(
-      deps.runLaunches,
-      flow.settings,
-      { runId: run.id, sessionId: run.sessionId },
-      "review",
-    ).model,
+  const { allowedMode } = record;
+  const { model } = sessionChoiceOf(
+    deps.runLaunches,
+    flow.settings,
+    { runId: run.id, sessionId: run.sessionId },
+    "review",
   );
-  const mode = modelReason === null ? record.mode : "read_only";
+  // PR が許さない理由は、記録に残していない。
+  const readOnlyReason =
+    allowedMode === "executing" ? readOnlyReasonWith(model, null) : null;
+  const mode = readOnlyReason === null ? allowedMode : "read_only";
+  if (mode !== record.mode) deps.reviews.changeMode(run.id, mode);
   return {
     review: {
       mode,
-      allowedMode: record.mode,
-      readOnlyReason: modelReason,
+      allowedMode,
+      readOnlyReason,
       headSha: record.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,
@@ -566,7 +570,7 @@ export function reviewTargetOf(
  * 動かしてよいかの判断(`triagePrompt`)は、道具を使わせずに答えさせる。判断は、エージェントの判断であり、境界ではない。
  * 判断が「動かさない」か、読めないか、`services` か `setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
  * VM を使えなくなったときも、動かし始めた後でも、そこでやめて報告まで進む。
- * 方式が `read_only` なら、動かさず、`setup` も流さない。
+ * 方式が `read_only` なら、動かさず、`setup` も流さない。動かす段階で止まっていても、読む所からやり直す。
  * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
  *
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、読み直さず、報告だけを頼み直す。
@@ -603,7 +607,12 @@ export async function reviewPullRequest(
     workTexts = [proseWithoutJson(result.text ?? ""), ...workTexts];
     return result.execution;
   };
-  if (phase === "preparing" || phase === "implementing") {
+  // 動かす段階で止まった実行が、読むだけになるのは、セッションがないときだけである。続ける会話がないので、読む所から始める。
+  if (
+    phase === "preparing" ||
+    phase === "implementing" ||
+    (phase === "verifying" && target.mode === "read_only")
+  ) {
     setPhase(context, "implementing");
     sentFirstPrompt =
       phase === "preparing" || context.usage.sessionId() === null;

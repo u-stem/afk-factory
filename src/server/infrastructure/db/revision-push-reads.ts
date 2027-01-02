@@ -14,6 +14,7 @@ import {
   reviewFindingHandoffs,
   runs,
 } from "@/server/infrastructure/db/schema";
+import { ALLOWED_MODE } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 
 /**
  * push した修正の実行の記録を、運んだ中身と一緒に読む(`RunRepository.listRevisionPushes`)。
@@ -40,7 +41,7 @@ export function readRevisionPushes(
       pushedSha: sql<string>`${runs.pushedSha}`,
       kind: changeRequestEntries.kind,
       reviewedHeadSha: reviewFindingHandoffs.reviewedHeadSha,
-      reviewMode: pullRequestReviews.mode,
+      reviewMode: sql<string | null>`${ALLOWED_MODE}`,
     })
     .from(runs)
     .innerJoin(changeRequests, eq(changeRequests.runId, runs.id))

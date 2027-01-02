@@ -222,6 +222,18 @@ describe("judgeHandoffFromRecords", () => {
       "untrusted_chain",
     ],
     [
+      "such a chain when the last review only read because of its model",
+      {
+        trusted: false,
+        report: {
+          ...report(),
+          mode: "read_only",
+          readOnlyReason: "model_only_reads",
+        },
+      },
+      "untrusted_chain",
+    ],
+    [
       "a draft that the person threw away",
       { post: "discarded" },
       "post_discarded",

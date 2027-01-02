@@ -238,16 +238,21 @@ export function rereviewReadOnlyReason(
 }
 
 /**
- * モデルのために、読むだけにする理由を決める。
+ * PR の理由に、モデルの理由を合わせて、読むだけにする理由を決める。
  *
- * PR の理由より先に見る。ラベルを付け直せばコードを動かせる、と書く理由があり、モデルを替えない限り、そうならないためである。
+ * ラベルを付け直せばコードを動かせる、と人に伝える理由は、モデルの理由に替える。モデルを替えない限り、動かせないためである。
+ * モデルを替えても動かせない理由(フォークと、ほかの人の PR)は、そのまま残す。
  *
  * @param model レビューの起動に渡すモデル。渡さないなら null。
+ * @param reason PR のために、読むだけにする理由。なければ null。
  */
-export function modelReadOnlyReason(
+export function readOnlyReasonWith(
   model: LaunchModel | null,
+  reason: ReadOnlyReason | null,
 ): ReadOnlyReason | null {
-  return isCodexModel(model) ? "model_only_reads" : null;
+  return !isCodexModel(model) || reason === "fork" || reason === "other_author"
+    ? reason
+    : "model_only_reads";
 }
 
 /**

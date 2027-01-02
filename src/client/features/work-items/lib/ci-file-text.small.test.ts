@@ -14,6 +14,8 @@ import { APPROVAL_WORKTREE_MISSING_MESSAGE } from "@/shared/gate-review";
 
 const FILE: CiFileEntry = {
   path: ".github/workflows/ci.yml",
+  shownPath: ".github/workflows/ci.yml",
+  hasHiddenCharacters: false,
   change: "modified",
   kind: "file",
   modeChange: null,

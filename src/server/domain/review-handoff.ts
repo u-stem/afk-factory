@@ -230,10 +230,13 @@ export type HandoffVerdict =
 // ほかの人の文が混ざりうるか、投稿を人か関所が止めた文である。渡してよければ null。
 function textRefusal(
   { trusted, post }: Pick<HandoffRecordFacts, "trusted" | "post">,
-  { mode }: Pick<ReviewReport, "mode">,
+  { mode, readOnlyReason }: Pick<ReviewReport, "mode" | "readOnlyReason">,
 ): HandoffRefusal | null {
   if (!trusted) {
-    return mode === "read_only" ? "read_only_review" : "untrusted_chain";
+    // モデルのために読むだけだったことは、渡さない理由ではない。
+    return mode === "read_only" && readOnlyReason !== "model_only_reads"
+      ? "read_only_review"
+      : "untrusted_chain";
   }
   if (post === "discarded") return "post_discarded";
   return post === "held" ? "post_held" : null;

@@ -228,6 +228,7 @@ export function seedFindingFixStart(
     viewerLogin: "kumo-labs",
     configSha: SHA("2"),
     mode: "executing",
+    allowedMode: "executing",
     trigger: "label",
     draftPolicy: "others",
     createdAt: ago(created - 35),
