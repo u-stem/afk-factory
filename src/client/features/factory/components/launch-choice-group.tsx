@@ -8,7 +8,7 @@ import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
 import { WrappedText } from "@/client/components/wrapped-text";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
-  BASE_NOTE,
+  baseNoteOf,
   EFFORT_ROWS,
   effortOptions,
   type LaunchChoices,
@@ -94,11 +94,9 @@ export function LaunchChoiceGroup({
       {base !== undefined && (
         <ChoiceRow
           row={base}
-          options={modelOptions(base)}
+          options={modelOptions(base, choices.agentModel)}
           description="指定しないときは、アカウントの既定のモデルを使います。選ぶと、作業ごとにも変えられます。"
-          below={
-            <BelowNote text={overrides.length > 0 ? BASE_NOTE : undefined} />
-          }
+          below={<BelowNote text={baseNoteOf(choices, codexLoggedOut)} />}
           choices={choices}
           onChoose={onChoose}
         />
@@ -112,7 +110,7 @@ export function LaunchChoiceGroup({
                 <ChoiceRow
                   key={row.key}
                   row={row}
-                  options={modelOptions(row)}
+                  options={modelOptions(row, choices.agentModel)}
                   below={
                     <BelowNote
                       text={modelNoteOf(choices, row.key, codexLoggedOut)}

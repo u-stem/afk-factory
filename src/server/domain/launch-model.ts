@@ -8,6 +8,16 @@ import { type CodexModel, isCodexModel } from "@/server/domain/codex-model";
 export type LaunchModel = AgentModelAlias | CodexModel;
 
 /**
+ * 2つのモデルを、同じ CLI で動かすか。
+ *
+ * @param a 比べるモデル。
+ * @param b 比べるモデル。
+ */
+export function sameCli(a: LaunchModel, b: LaunchModel): boolean {
+  return isCodexModel(a) === isCodexModel(b);
+}
+
+/**
  * 始まっているセッションを続ける起動の、モデルを決める。
  *
  * セッションは、始めた CLI でしか続けられない。一時停止の間に、設定が別の CLI のモデルへ変わっても、始めた CLI で続ける。

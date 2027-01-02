@@ -1195,7 +1195,7 @@ describe("composeReviewBody", () => {
     ],
     [
       "model_only_reads",
-      "レビューに選んだ GPT のモデルでは、まだコードを動かせないためです。",
+      "レビューに使う GPT のモデルでは、まだコードを動かせないためです。",
     ],
   ])(
     "says why a review only read the code, and what helps: %s",
