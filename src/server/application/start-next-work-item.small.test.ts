@@ -263,6 +263,8 @@ type Options = {
   reviewHeld?: readonly string[];
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
+  /** codex にログインしているか。既定は、していない。 */
+  codexLoggedIn?: boolean;
   /** betterleaks を起動できるか。既定は起動できる。 */
   leakScannerAvailable?: boolean;
   running?: Run;
@@ -793,6 +795,7 @@ function setUp(options: Options = {}) {
         return gh.loggedIn;
       },
     },
+    codexLogin: { check: async () => options.codexLoggedIn === true },
     leakScanner: {
       available: async () => {
         leakScanner.checks += 1;
@@ -2603,6 +2606,12 @@ describe("pauses by a stopped factory", () => {
   });
 });
 
+// レビューに codex のモデルを選んだ設定。
+const CODEX_REVIEWS = {
+  agentModel: "opus",
+  reviewModel: "gpt-6-luna",
+} as const;
+
 describe("createStartNextWorkItem", () => {
   // 各行は、次に確かめる条件にも当たる。先に確かめる条件の理由が返ることを示す。
   test.each([
@@ -2625,6 +2634,10 @@ describe("createStartNextWorkItem", () => {
       },
     ],
     [
+      "codex_not_logged_in",
+      { settings: CODEX_REVIEWS, ghLoggedIn: false, inReview: 3 },
+    ],
+    [
       "gh_not_logged_in",
       { ghLoggedIn: false, leakScannerAvailable: false, inReview: 3 },
     ],
@@ -2641,6 +2654,15 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ idle: reason });
     },
   );
+
+  test("starts a work item with a codex model once codex is logged in", async () => {
+    const { startNext } = setUp({
+      settings: CODEX_REVIEWS,
+      codexLoggedIn: true,
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
 
   test("stays idle as not logged in when the login cannot be read", async () => {
     const { startNext } = setUp({ login: null });

@@ -43,6 +43,7 @@ import {
 } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { CodexLogin } from "@/server/application/ports/codex-login";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GhLogin } from "@/server/application/ports/gh-login";
@@ -113,6 +114,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
+import { choosesCodex } from "@/server/domain/launch-purpose";
 import {
   nextWorkItem,
   resumeOrder,
@@ -200,6 +202,8 @@ type StartNextDeps = {
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
+  /** codex のモデルを選んでいるときだけ確かめる、codex のログイン。 */
+  readonly codexLogin: CodexLogin;
   /** push の前の走査に使う betterleaks。着手と再開の前に、起動できるかを確かめる。 */
   readonly leakScanner: Pick<LeakScanner, "available">;
   /** 使うリポジトリを、GitHub で確かめる。`.afktory/config.json` を読む前と、再開の前に使う。 */
@@ -309,6 +313,7 @@ type Memory = {
    * 通らなかった答えも `GH_LOGIN_CACHE_MS` の間使い回す。着手しない回に、15秒ごとに gh を動かさないため。
    */
   readonly sweepGhLoggedIn: () => Promise<boolean>;
+  readonly codexLoggedIn: () => Promise<boolean>;
   readonly leakScannerAvailable: () => Promise<boolean>;
   /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
   readonly checkedAt: Map<string, number>;
@@ -331,13 +336,17 @@ type Memory = {
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
 const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
 
+// codex にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、codex を動かさないため。
+const CODEX_LOGIN_CACHE_MS = 5 * 60 * 1000;
+
 // betterleaks を起動できた答えを使い回す長さ。15秒ごとの確かめのたびに、betterleaks を動かさないため。
 const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
 
 /**
  * 次のタスクに着手するユースケースを作る。
  *
- * ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、betterleaks の起動)を確かめ、当たれば何もしない。
+ * ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、codex のログイン、gh のログイン、betterleaks の起動)を確かめ、当たれば何もしない。
+ * codex のログインは、設定が codex のモデルを選んでいるときだけ確かめる。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
  * 自動進行が切れていれば、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
  * 続けて、再開、入力待ちの続き、並んでいる修正依頼、タスクの着手の順に、1つだけ始める。
@@ -356,7 +365,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 設計で分けたサブタスクは、ブロック元のサブタスクがすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブタスクも、マージされていないとみなす。完全に消した前のサブタスクは、待たない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
- * gh のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
+ * gh と codex のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった着手待ちのタスクを選ぶ。
  * ファクトリーによるパターンの判断を待つタスク(`needsPatternJudgement`)と、判断の途中のタスク(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
  * 開始日時がまだ来ていないタスクは、候補に入れない(`waitsForStartAfter`)。後ろのタスクは、そのまま着手する。来た後の回から、並び順のとおりに着手する。
@@ -422,6 +431,11 @@ export function createStartNextWorkItem(
       () => ghLoggedIn(),
       deps.clock,
       GH_LOGIN_CACHE_MS,
+    ),
+    codexLoggedIn: cachedPass(
+      () => deps.codexLogin.check(),
+      deps.clock,
+      CODEX_LOGIN_CACHE_MS,
     ),
     leakScannerAvailable: cachedPass(
       () => deps.leakScanner.available(),
@@ -1044,11 +1058,14 @@ async function pushToolsIdle(
 // 自動進行と枠の理由は、読まずに決まるので、先に `factoryStopsOf` が決めている。
 async function loginAndToolsIdle(
   deps: StartNextDeps,
-  memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
+  memory: Pick<Memory, "ghLoggedIn" | "codexLoggedIn" | "leakScannerAvailable">,
 ): Promise<StartIdleReason | undefined> {
   const login = await deps.status.login();
   const loginReason = loginIdle({ login, now: deps.clock.now() });
   if (loginReason !== undefined) return loginReason;
+  if (choosesCodex(deps.settings.get()) && !(await memory.codexLoggedIn())) {
+    return "codex_not_logged_in";
+  }
   return pushToolsIdle(memory);
 }
 

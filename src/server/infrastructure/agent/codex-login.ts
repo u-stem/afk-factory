@@ -1,0 +1,36 @@
+import type { CodexLogin } from "@/server/application/ports/codex-login";
+import { privateTemp } from "@/server/infrastructure/private-temp";
+import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { runCommand } from "@/server/infrastructure/process/spawn-command";
+
+// `codex login status` を諦めるまでのミリ秒。手元のファイルを読むだけで、ネットワークを待たない。
+const STATUS_TIMEOUT_MS = 10_000;
+
+/**
+ * ファクトリー専用のフォルダの codex のログインを確かめる部品を作る。
+ *
+ * 呼ぶたびに `codex login status` を流す。ログインしていれば 0 で、していなければ 1 で終わる(0.180.0 で確かめた)。
+ *
+ * @param options `command` は実行する codex のパスか名前。`loginDir` は、ファクトリー専用のログインのフォルダ(`CODEX_HOME`)。
+ *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
+ *   `registry` があれば、動いている codex を登録する。
+ */
+export function createCodexLogin(options: {
+  readonly command: string;
+  readonly loginDir: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly registry?: ProcessRegistry | undefined;
+}): CodexLogin {
+  return {
+    async check() {
+      const outcome = await runCommand([options.command, "login", "status"], {
+        cwd: privateTemp(),
+        env: childEnv(options.env, { CODEX_HOME: options.loginDir }),
+        timeoutMs: STATUS_TIMEOUT_MS,
+        registry: options.registry,
+      });
+      return outcome?.exitCode === 0;
+    },
+  };
+}

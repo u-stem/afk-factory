@@ -1,0 +1,53 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
+import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
+
+const LOGIN_DIR = "/data/codex";
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "codex-login-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// 本物の codex には触れない。ログインのフォルダを指して呼ばれなければ、9 で終わる。
+function check(exitCode: number): Promise<boolean> {
+  const command = join(folder, "codex");
+  placeFakeCommand(
+    command,
+    `[ "$*" = "login status" ] && [ "$CODEX_HOME" = "${LOGIN_DIR}" ] && exit ${exitCode}
+exit 9`,
+  );
+  return createCodexLogin({
+    command,
+    loginDir: LOGIN_DIR,
+    env: { PATH: "/usr/bin:/bin" },
+  }).check();
+}
+
+test("is true when codex is logged in", async () => {
+  expect(await check(0)).toBe(true);
+});
+
+test("is false when codex is logged out", async () => {
+  expect(await check(1)).toBe(false);
+});
+
+test("is false when codex is missing", async () => {
+  expect(
+    await createCodexLogin({
+      command: join(folder, "missing"),
+      loginDir: LOGIN_DIR,
+      env: {},
+    }).check(),
+  ).toBe(false);
+});

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentModelAlias } from "@/server/domain/agent-model";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
+  choosesCodex,
   launchChoiceOf,
   type LaunchPurpose,
 } from "@/server/domain/launch-purpose";
@@ -14,6 +15,18 @@ const PURPOSES: readonly LaunchPurpose[] = [
   "text",
   "readiness",
 ];
+
+describe("choosesCodex", () => {
+  test.each([
+    ["a codex model for one purpose", "gpt-6-luna", true],
+    ["claude models alone", "haiku", false],
+    ["no model for the purpose", null, false],
+  ] as const)("answers for %s", (_, reviewModel, expected) => {
+    const settings = { ...DEFAULT_FACTORY_SETTINGS, reviewModel };
+
+    expect(choosesCodex(settings)).toBe(expected);
+  });
+});
 
 describe("launchChoiceOf", () => {
   test.each(PURPOSES)(

@@ -1,4 +1,5 @@
 import type { GhFailure } from "@/server/domain/gh-failure";
+import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
  * 着手しなかった理由。確かめる順に並べてある。
@@ -6,6 +7,7 @@ import type { GhFailure } from "@/server/domain/gh-failure";
  * `held` は、更新の準備のために、新しい作業の開始を止めていること(`FactoryHold`)。ほかのどの理由よりも先に確かめる。
  * `update_pending` は、実行が動いている間に、自動の更新を予約できるので、合間をつくるために新しい作業を始めないこと。
  * 枠が埋まっているだけのとき(`busy`)と見分けるために分ける。
+ * `codex_not_logged_in` は、設定が codex のモデルを選んでいるのに、codex にログインしていないこと。
  * `gh_missing` から `gh_token_rejected` は、使うリポジトリを GitHub で確かめられず、その回の着手を見送ったこと。
  * gh のログインがないことは、確かめの途中で分かっても `gh_not_logged_in` にする。
  */
@@ -16,6 +18,7 @@ export type StartIdleReason =
   | "update_pending"
   | "not_logged_in"
   | "login_expired"
+  | "codex_not_logged_in"
   | "gh_not_logged_in"
   | "leak_scanner_missing"
   | "review_backlog"
@@ -72,6 +75,37 @@ export function ghFailureIdleReason(failure: GhFailure): StartIdleReason {
   return failure === "gh_unauthenticated" ? "gh_not_logged_in" : failure;
 }
 
+// この Mac の前で誰かが何かをしないと解けない理由。
+const PERSON_REASONS = [
+  "not_logged_in",
+  "login_expired",
+  "codex_not_logged_in",
+  "gh_not_logged_in",
+  "leak_scanner_missing",
+  "gh_missing",
+  "gh_unexpected",
+  "gh_token_rejected",
+] as const;
+
+// ほかの理由の解け方。
+const OTHER_RESOLUTIONS = {
+  usage_limited: "itself",
+  usage_threshold: "itself",
+  review_backlog: "itself",
+  gh_timeout: "itself",
+  gh_network: "itself",
+  gh_rate_limited: "itself",
+  held: "none",
+  auto_run_off: "none",
+  busy: "none",
+  // 実行が動いている間だけの理由なので、`busy` と同じく解くことがない。スリープの防ぎ方を、`busy` のときと変えないため。
+  update_pending: "none",
+  nothing_to_start: "none",
+} as const satisfies Record<
+  Exclude<StartIdleReason, (typeof PERSON_REASONS)[number]>,
+  "itself" | "none"
+>;
+
 /**
  * 着手しなかった理由を、解け方で3つに振り分ける。
  *
@@ -86,28 +120,7 @@ export function ghFailureIdleReason(failure: GhFailure): StartIdleReason {
  * @returns 解け方。
  */
 export function classifyIdleReason(reason: StartIdleReason) {
-  switch (reason) {
-    case "usage_limited":
-    case "usage_threshold":
-    case "review_backlog":
-    case "gh_timeout":
-    case "gh_network":
-    case "gh_rate_limited":
-      return { resolution: "itself" } as const;
-    case "not_logged_in":
-    case "login_expired":
-    case "gh_not_logged_in":
-    case "leak_scanner_missing":
-    case "gh_missing":
-    case "gh_unexpected":
-    case "gh_token_rejected":
-      return { resolution: "person", reason } as const;
-    case "held":
-    case "auto_run_off":
-    case "busy":
-    // 実行が動いている間だけの理由なので、`busy` と同じく解くことがない。スリープの防ぎ方を、`busy` のときと変えないため。
-    case "update_pending":
-    case "nothing_to_start":
-      return { resolution: "none" } as const;
-  }
+  return isOneOf(PERSON_REASONS, reason)
+    ? ({ resolution: "person", reason } as const)
+    : ({ resolution: OTHER_RESOLUTIONS[reason] } as const);
 }

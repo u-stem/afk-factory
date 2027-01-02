@@ -285,6 +285,7 @@ import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
+import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
 import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
@@ -1995,6 +1996,12 @@ const drawDesignOverviews = createDrawDesignOverviews({
   logError: errorLogOf("design_overview").logError,
 });
 const startNextWorkItem = createStartNextWorkItem({
+  codexLogin: createCodexLogin({
+    command: "codex",
+    loginDir: dirs.codexLogin,
+    env: process.env,
+    registry,
+  }),
   splits: workItemSplitRepository,
   update: updateRun,
   patternJudging: routeWorkItemPatterns,

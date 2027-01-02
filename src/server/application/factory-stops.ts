@@ -23,6 +23,7 @@ const REASON_SCOPES = {
   usage_threshold: "usage",
   not_logged_in: "probed",
   login_expired: "probed",
+  codex_not_logged_in: "probed",
   gh_not_logged_in: "probed",
   leak_scanner_missing: "probed",
   gh_missing: "probed",
