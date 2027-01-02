@@ -30,6 +30,8 @@ const HELD: Run = createRunFixture(AT)({
 function entry(overrides: Partial<CiFileEntry> = {}): CiFileEntry {
   return {
     path: PATH,
+    shownPath: PATH,
+    hasHiddenCharacters: false,
     change: "modified",
     kind: "file",
     modeChange: null,

@@ -135,6 +135,8 @@ describe("createListCiFiles", () => {
         files: [
           {
             path: ".github/workflows/ci.yml",
+            shownPath: ".github/workflows/ci.yml",
+            hasHiddenCharacters: false,
             change: "modified",
             kind: "file",
             modeChange: null,
@@ -278,6 +280,33 @@ describe("createListCiFiles", () => {
     expect(result.ok ? result.value.files[0]?.link : undefined).toEqual({
       before: "old-target",
       after: null,
+    });
+  });
+
+  test("marks the characters of a path that cannot be seen", async () => {
+    const path = ".github/workflows/c\u200bi.yml";
+    const { list } = setUp({ entries: [entry(path)] });
+
+    const result = await list("item-1", "run-1");
+
+    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+      path,
+      shownPath: ".github/workflows/c<hidden U+200B>i.yml",
+      hasHiddenCharacters: true,
+    });
+  });
+
+  test("marks the characters of a link target that cannot be seen", async () => {
+    const { list } = setUp({
+      entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
+      blobs: { ["2".repeat(40)]: { kind: "text", text: "a\u200bb" } },
+    });
+
+    const result = await list("item-1", "run-1");
+
+    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+      link: { after: "a<hidden U+200B>b" },
+      hasHiddenCharacters: true,
     });
   });
 

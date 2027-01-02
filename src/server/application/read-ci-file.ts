@@ -9,13 +9,19 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { entryKind } from "@/server/domain/ci-files";
+import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 
-/** 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。 */
+/**
+ * 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。
+ *
+ * 描いても見えない文字は、印に替えてある(`showHiddenCharacters`)。`hasHiddenCharacters` は、どちらかの側に、その文字があったか。
+ */
 type CiFileContent =
   | {
       readonly kind: "text";
       readonly before: string | null;
       readonly after: string | null;
+      readonly hasHiddenCharacters: boolean;
     }
   | { readonly kind: "binary" };
 
@@ -35,8 +41,10 @@ const CONFLICT = { ok: false, reason: "conflict" } as const;
 const NOT_LISTED = { ok: false, reason: "not_listed" } as const;
 const TOO_LARGE = { ok: false, reason: "too_large" } as const;
 
-function textOf(read: BlobRead | null): string | null {
-  return read !== null && read.kind === "text" ? read.text : null;
+function textOf(read: BlobRead | null) {
+  return read !== null && read.kind === "text"
+    ? showHiddenCharacters(read.text)
+    : { text: null, count: 0 };
 }
 
 /**
@@ -45,6 +53,7 @@ function textOf(read: BlobRead | null): string | null {
  * 画面が見せたコミット(`head`)が、止めたコミットと違えば `conflict` にする。見ていない変更を読ませないため。
  * パスが CI のファイルの一覧にないか、どちらかの側がファイルでなければ `not_listed` にする。
  * 中身は、複製から blob を直接読む。`.gitattributes` や textconv で、見え方を偽らせないため。
+ * 人は、画面で見た変更を許す。見えない文字をそのまま渡すと、隠れたコードに気づけないので、印に替えて返す。
  * バイナリかは、中身に NUL があるかで決める。どちらかが `CI_FILE_CONTENT_MAX_BYTES` を超えれば `too_large` にする。
  *
  * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
@@ -82,9 +91,15 @@ export function createReadCiFile(deps: {
     if (reads.some((read) => read?.kind === "binary")) {
       return { ok: true, value: { kind: "binary" } };
     }
+    const [shownBefore, shownAfter] = [textOf(before), textOf(after)];
     return {
       ok: true,
-      value: { kind: "text", before: textOf(before), after: textOf(after) },
+      value: {
+        kind: "text",
+        before: shownBefore.text,
+        after: shownAfter.text,
+        hasHiddenCharacters: shownBefore.count + shownAfter.count > 0,
+      },
     };
   };
 }

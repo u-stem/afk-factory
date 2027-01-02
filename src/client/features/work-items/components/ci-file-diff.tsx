@@ -116,6 +116,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
   return (
     <CiFileCard
       file={file}
+      content={content}
       action={
         diff?.expandable === true && (
           <ExpandAllButton path={file.path} onClick={expandAll} />

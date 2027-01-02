@@ -6,11 +6,14 @@ import {
   PRELOAD_FILES,
   preloadedFiles,
   showsDiff,
+  showsMarks,
   startsCollapsed,
 } from "@/client/features/work-items/lib/ci-file-diff";
 
 const FILE: CiFileEntry = {
   path: ".github/workflows/ci.yml",
+  shownPath: ".github/workflows/ci.yml",
+  hasHiddenCharacters: false,
   change: "modified",
   kind: "file",
   modeChange: null,
@@ -21,6 +24,23 @@ const FILE: CiFileEntry = {
   link: null,
   submodule: null,
 };
+
+describe("showsMarks", () => {
+  const text = { kind: "text", before: null, after: "a" } as const;
+
+  test.each<[string, boolean, Parameters<typeof showsMarks>[1], boolean]>([
+    ["in the path", true, undefined, true],
+    ["in the content", false, { ...text, hasHiddenCharacters: true }, true],
+    ["nowhere", false, { ...text, hasHiddenCharacters: false }, false],
+    ["in a binary file", false, { kind: "binary" }, false],
+    ["in a content not read yet", false, undefined, false],
+  ])(
+    "tells whether a character was marked (%s)",
+    (_case, hasHiddenCharacters, content, expected) => {
+      expect(showsMarks({ hasHiddenCharacters }, content)).toBe(expected);
+    },
+  );
+});
 
 describe("showsDiff", () => {
   test.each<[string, Partial<CiFileEntry>]>([

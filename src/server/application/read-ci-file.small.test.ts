@@ -131,7 +131,12 @@ describe("createReadCiFile", () => {
       await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
     ).toEqual({
       ok: true,
-      value: { kind: "text", before: "text of 1", after: "text of 2" },
+      value: {
+        kind: "text",
+        before: "text of 1",
+        after: "text of 2",
+        hasHiddenCharacters: false,
+      },
     });
   });
 
@@ -155,7 +160,26 @@ describe("createReadCiFile", () => {
         await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
       ).toEqual({
         ok: true,
-        value: { kind: "text", ...sides },
+        value: { kind: "text", ...sides, hasHiddenCharacters: false },
+      });
+    },
+  );
+
+  test.each([
+    ["before", OLD, { before: "a<hidden U+200B>b", after: "text of 2" }],
+    ["after", NEW, { before: "text of 1", after: "a<hidden U+200B>b" }],
+  ])(
+    "marks the characters that cannot be seen (%s)",
+    async (_case, oid, sides) => {
+      const { read } = setUp({
+        blobs: { [oid]: { kind: "text", text: "a\u200bb" } },
+      });
+
+      expect(
+        await read("item-1", "run-1", { path: WORKFLOW, head: HEAD }),
+      ).toEqual({
+        ok: true,
+        value: { kind: "text", ...sides, hasHiddenCharacters: true },
       });
     },
   );
