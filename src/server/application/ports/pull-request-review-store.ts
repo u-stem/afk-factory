@@ -129,6 +129,10 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly viewerLogin: string;
   /** 指示と拡張を読んだ、既定のブランチの先頭のコミット。 */
   readonly configSha: string;
+  /**
+   * PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。
+   * 読むことしかできないモデル(`modelReadOnlyReason`)で読んだだけのときも、PR が許していれば `executing` である。
+   */
   readonly mode: ReviewMode;
   readonly trigger: ReviewTrigger;
   /** 準備のときに読んだ、レビューの投稿方法の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */

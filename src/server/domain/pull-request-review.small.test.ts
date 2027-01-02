@@ -17,6 +17,7 @@ import {
   isFindingLabel,
   isReviewMode,
   isReviewTrigger,
+  modelReadOnlyReason,
   READ_ONLY_REASONS,
   readOnlyReasonOf,
   readsVerdict,
@@ -1190,6 +1191,16 @@ describe("rereviewReadOnlyReason", () => {
 
   test("does not look at replies for the first review", () => {
     expect(rereviewReadOnlyReason(null, "label", [OTHER])).toBeNull();
+  });
+});
+
+describe("modelReadOnlyReason", () => {
+  test.each([
+    ["a codex model", "gpt-6-luna", "model_only_reads"],
+    ["a claude model", "opus", null],
+    ["no model", null, null],
+  ] as const)("answers for %s", (_, model, reason) => {
+    expect(modelReadOnlyReason(model)).toBe(reason);
   });
 });
 

@@ -49,6 +49,7 @@ import {
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { sessionChoiceOf } from "@/server/application/session-choice";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
 import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import {
@@ -56,12 +57,14 @@ import {
   fixConsentedHead,
   fixDiffBase,
 } from "@/server/domain/finding-fix-rereview";
+import { launchChoiceOf } from "@/server/domain/launch-purpose";
 import {
   parseJsonAnswer,
   proseOrNothing,
   proseWithoutJson,
 } from "@/server/domain/pr-text-answer";
 import {
+  modelReadOnlyReason,
   type ReadOnlyReason,
   readOnlyReasonOf,
   rereviewReadOnlyReason,
@@ -190,11 +193,15 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.trigger,
   );
   // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
-  const readOnlyReason = rereviewReadOnlyReason(
+  const pullRequestReason = rereviewReadOnlyReason(
     pinned.readOnlyReason,
     rereview.trigger,
     rereview.replies,
   );
+  // モデルのために読むだけにするときも、記録には、PR が許す方式を残す。記録の方式は、結果にほかの人の文が混ざりうるかと、次の再レビューに同意を延ばすかを決めるためである。
+  const readOnlyReason =
+    modelReadOnlyReason(launchChoiceOf(flow.settings, "review").model) ??
+    pullRequestReason;
   const mode = reviewModeOf(readOnlyReason);
   if (
     !(await deps.git.createWorktree(
@@ -254,7 +261,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     headSha: pinned.headSha,
     viewerLogin: pinned.viewerLogin,
     configSha,
-    mode,
+    mode: reviewModeOf(pullRequestReason),
     trigger: rereview.trigger,
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
@@ -495,10 +502,19 @@ export async function reopenReview(flow: RunFlow): Promise<{
     configSha: record.configSha,
     online: false,
   });
+  // 読み始める前に止まっている間に、設定のモデルが変わっていれば、方式も合わせる。読み始めていれば、始めたモデルで続けるので、変わらない。
+  const modelReason = modelReadOnlyReason(
+    sessionChoiceOf(
+      deps.runLaunches,
+      flow.settings,
+      { runId: run.id, sessionId: run.sessionId },
+      "review",
+    ).model,
+  );
   return {
     review: {
-      mode: record.mode,
-      readOnlyReason: null,
+      mode: modelReason === null ? record.mode : "read_only",
+      readOnlyReason: modelReason,
       headSha: record.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,

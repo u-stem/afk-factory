@@ -15,6 +15,7 @@ import {
   checkIssueLabelPrefix,
   DEFAULT_ISSUE_LABEL_PREFIX,
 } from "@/server/domain/issue-label";
+import type { LaunchModel } from "@/server/domain/launch-model";
 import {
   DEFAULT_LIMIT_SETTINGS,
   type LimitSettings,
@@ -220,7 +221,7 @@ export type FactorySettings = LimitSettings & {
   /** 要件と設計の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly planModel: AgentModelAlias | null;
   /** レビューの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly reviewModel: AgentModelAlias | null;
+  readonly reviewModel: LaunchModel | null;
   /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly textModel: AgentModelAlias | null;
   /** 進め方の判断の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */

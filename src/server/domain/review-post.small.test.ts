@@ -1193,6 +1193,10 @@ describe("composeReviewBody", () => {
       "others_reply",
       "ほかの人の返信を受けて始めたレビューのためです。PR のラベルを付け直すと、コードを動かせるレビューを、もう一度始めます。",
     ],
+    [
+      "model_only_reads",
+      "レビューに選んだ GPT のモデルでは、まだコードを動かせないためです。",
+    ],
   ])(
     "says why a review only read the code, and what helps: %s",
     (readOnlyReason, text) => {

@@ -27,14 +27,14 @@ import {
   type RunImages,
   runImagesPrompt,
 } from "@/server/application/run-work-item-image-prompts";
+import { sessionChoiceOf } from "@/server/application/session-choice";
 import {
   type InstructionAudience,
   readOnlyExpected,
 } from "@/server/domain/extension";
-import {
-  launchChoiceOf,
-  type LaunchChoiceSettings,
-  type RunLaunchPurpose,
+import type {
+  LaunchChoiceSettings,
+  RunLaunchPurpose,
 } from "@/server/domain/launch-purpose";
 import {
   canShareTools,
@@ -217,8 +217,9 @@ function withImages<
  * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
  * 閉じた後に、起動のモデルを呼んだ記録を、モデルと effort の組ごとに足し、足した行に書く(`recordCallTotalsOf`)。書けなくても、起動は止めない。
  * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。送り先を開けなかった起動は、送り先なしで起動し、起動の鍵も書かない。
- * 起動に渡すモデルと effort は、呼ぶ側が渡した起動の目的(`RunLaunchPurpose`)から、`input.settings` で選ぶ(`launchChoiceOf`)。道具の違い(`work`、`read`、`answer`)では選ばない。
+ * 起動に渡すモデルと effort は、呼ぶ側が渡した起動の目的(`RunLaunchPurpose`)から、`input.settings` で選ぶ(`sessionChoiceOf`)。道具の違い(`work`、`read`、`answer`)では選ばない。
  * `input.settings` は、実行が始まったとき、または再開したときに写した設定である。実行の途中で設定を変えても、続きの起動は変わらない。
+ * 再開したときの設定が、別の CLI のモデルを選んでいても、続けるセッションは、始めた CLI のまま続ける。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すためと、PR の文を書く段が上限に達したときに、本文の代わりに使うため(`RunContext.lastMessage`)。
@@ -310,6 +311,13 @@ function createAgentSession(
   },
 ): AgentSession {
   const { usage, extensions, projectNames = [] } = input;
+  const choiceOf = (purpose: RunLaunchPurpose) =>
+    sessionChoiceOf(
+      deps.runLaunches,
+      input.settings,
+      { runId: input.runId, sessionId: usage.sessionId() },
+      purpose,
+    );
   // `label` を渡さない起動は、`input.launchLabel` を、それもなければ、起動する時点の実行の段階を、起動の名前にする。
   const start = async (
     request: Pick<
@@ -348,7 +356,7 @@ function createAgentSession(
     // 起動の印に書く名前と、起動の記録の名前は、同じ値にする。
     const launchLabel = label ?? input.launchLabel ?? input.phase();
     // 渡すモデルと effort。起動の記録にも、頼んだものとして書く。
-    const choice = launchChoiceOf(input.settings, purpose);
+    const choice = choiceOf(purpose);
     // 記録は、起動ごとに1行にする。1回の起動が `system/init` を2回知らせても、行を重ねない。
     // 行を足したら、行を指す印を持つ。起動が終わったときに、呼んだモデルを書くため。
     let launchId: number | undefined;
@@ -447,8 +455,7 @@ function createAgentSession(
     if (input.assumedWorkPurpose === null) return undefined;
     return {
       toolSet: "work",
-      requestedModel: launchChoiceOf(input.settings, input.assumedWorkPurpose)
-        .model,
+      requestedModel: choiceOf(input.assumedWorkPurpose).model,
     };
   };
   // 読むだけの起動に渡す、道具と MCP サーバーの組。
@@ -567,8 +574,7 @@ function createAgentSession(
       return (
         previous !== undefined &&
         previous.toolSet !== "none" &&
-        previous.requestedModel ===
-          launchChoiceOf(input.settings, purpose).model
+        previous.requestedModel === choiceOf(purpose).model
       );
     },
   };

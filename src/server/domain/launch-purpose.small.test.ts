@@ -13,7 +13,6 @@ const PURPOSES: readonly LaunchPurpose[] = [
   "review",
   "text",
   "readiness",
-  "assistant",
 ];
 
 describe("launchChoiceOf", () => {
@@ -67,7 +66,7 @@ describe("launchChoiceOf", () => {
 
     expect(
       PURPOSES.map((purpose) => launchChoiceOf(settings, purpose).effort),
-    ).toEqual(["low", "low", "xhigh", "low", "low", "low"]);
+    ).toEqual(["low", "low", "xhigh", "low", "low"]);
   });
 
   // モデルと違い、基本を決めなくても選べる。レビューの起動は、ほかの目的の起動とセッションを分けるので、続けた起動の間で値が変わらないため。
@@ -83,21 +82,18 @@ describe("launchChoiceOf", () => {
     ]).toEqual(["xhigh", null]);
   });
 
-  test.each<LaunchPurpose>(["build", "assistant"])(
-    "keeps the base model for %s whatever the overrides are",
-    (purpose) => {
-      const settings = {
-        ...DEFAULT_FACTORY_SETTINGS,
-        agentModel: "opus",
-        planModel: "haiku",
-        reviewModel: "haiku",
-        textModel: "haiku",
-        readinessModel: "haiku",
-      } as const;
+  test("keeps the base model for build whatever the overrides are", () => {
+    const settings = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      agentModel: "opus",
+      planModel: "haiku",
+      reviewModel: "haiku",
+      textModel: "haiku",
+      readinessModel: "haiku",
+    } as const;
 
-      expect(launchChoiceOf(settings, purpose).model).toBe("opus");
-    },
-  );
+    expect(launchChoiceOf(settings, "build").model).toBe("opus");
+  });
 
   test("takes the model from the override and the effort from the base", () => {
     const settings = {

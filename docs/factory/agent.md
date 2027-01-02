@@ -37,6 +37,12 @@
     - `src/server/infrastructure/agent/codex-runner.ts`
     - `src/server/infrastructure/agent/codex-config.ts`
 - 動かせるのは、この Mac で動く、読むだけの起動と、道具を渡さない起動だけである
+  - レビューのタスクは、コードを動かさずに読むだけになる
+    - 決まりは、[pipeline.md](./pipeline.md) の「レビューの実行」にある
+- セッションは、始めた CLI のまま続ける（`continuedModelOf`）
+  - 一時停止の間に設定を変えても、別の CLI には渡さない
+  - Codex のセッションは、始めたモデルのまま続ける
+    - 金額を、セッションの合計のトークン数から換算するためである
 - ログインは、`${XDG_DATA_HOME:-~/.local/share}/afktory/codex` を使う（`CODEX_HOME`）
   - 利用者がふだん使う `~/.codex` は、読まず、触らない
   - 次のファイルがあれば、起動を断る
@@ -1898,7 +1904,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - 起動の名前（`LaunchLabel`）でも分けない
     - 1つの名前が、目的の違う起動をまたぐため
   - 値と置き場の SSOT は `src/server/domain/launch-purpose.ts` である
-- 目的は6つである
+- 目的は5つである
   - `build`（基本）は、上書きを持たない
   - `plan`（要件と設計）
   - `review`（レビュー）
@@ -1910,7 +1916,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
       - 入力待ちの要点
       - タスクの説明の要点
     - タスクを足す前の確かめも、この目的で起こす
-  - `assistant`（アシスタント）は、上書きを持たない
+- アシスタントは、目的に含めない
+  - いつも、基本のモデルと effort で動く
 - 起動は、目的ごとに次のように当たる
   - 作業ログの起動の見出しに出る名前（`LaunchLabel`）を、かっこに書く
 
@@ -1921,7 +1928,6 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 | `review`    | 設計の反証、PR 前のレビュー、レビューのタスクの実行                                               |
 | `text`      | PR の題と本文、修正依頼の答え                                                                     |
 | `readiness` | タスクを足す前の確かめ、パターンの判断、CI の失敗の原因の判断、入力待ちの要点、タスクの説明の要点 |
-| `assistant` | 画面の質問への答え                                                                                |
 
 - `build` の起動は、次のとおりである
   - 実装の作業（`implementing`）
@@ -1958,7 +1964,6 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
     - CI の失敗の原因の判断
     - 入力待ちの要点
     - タスクの説明の要点
-  - `assistant` の起動も、同じである
 
 - どの目的にも当たらない起動は、`build` である
   - ただし、目的は、起動を呼ぶ側が、そのつど渡す
@@ -1987,7 +1992,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 
 - モデルは、基本のモデルと、目的ごとの上書きから選ぶ
   - 上書きは、`plan`、`review`、`text`、`readiness` ごとに、モデルだけである
-  - `build` と `assistant` は上書きを持たず、いつも基本のモデルである
+  - `build` は上書きを持たず、いつも基本のモデルである
   - 上書きが空なら、基本のモデルと同じである
   - 基本のモデルが空なら、何も渡さず、Claude Code の既定に任せる
   - 項目の名前は、`src/server/domain/factory-settings.ts` にある

@@ -1212,6 +1212,11 @@ const SANDBOX_LOST: AgentOutcome = {
 };
 const REPORT_ANSWER = completed(ANSWER);
 
+// 読ませることしかできないモデルを、レビューに選んだ設定。
+const READS_ONLY: Options = {
+  settings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+};
+
 // 読むだけの起動に渡す道具。
 const READ_TOOLS = ["Read", "Grep", "Glob"] as const;
 
@@ -1374,6 +1379,29 @@ describe("the preparation of a review", () => {
       await world.start();
 
       expect(world.recorded[0]?.mode).toBe(mode);
+    },
+  );
+
+  test.each([
+    ["the viewer wrote it in the same repository", OWN, "executing"],
+    ["it comes from a fork", { ...OWN, isCrossRepository: true }, "read_only"],
+  ] as const)(
+    "reads only with a model that can only read, and records the mode of the pull request: %s",
+    async (_case, snapshot, mode) => {
+      const world = setUp({
+        ...READS_ONLY,
+        snapshots: [{ ok: true, value: snapshot }],
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      const report = world.latest().reviewReport;
+      expect([
+        world.recorded[0]?.mode,
+        report?.mode,
+        report?.readOnlyReason,
+      ]).toEqual([mode, "read_only", "model_only_reads"]);
     },
   );
 
@@ -4125,6 +4153,41 @@ describe("a review that resumes", () => {
     createdAt: NOW,
     ...NOT_EXECUTED,
     ...overrides,
+  });
+
+  describe("when the settings chose a model that can only read", () => {
+    test("runs no code when the model was chosen before the reading began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", null),
+        record: record(),
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests.map((request) => request.readOnly),
+        world.latest().reviewReport?.mode,
+      ]).toEqual([[true, true], "read_only"]);
+    });
+
+    test("still runs the code of a review that another model began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", "session-1"),
+        record: record(),
+        previousLaunch: { toolSet: "read", requestedModel: "opus" },
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        mode: "executing",
+        executed: true,
+      });
+    });
   });
 
   describe("of a repository that needs Docker", () => {

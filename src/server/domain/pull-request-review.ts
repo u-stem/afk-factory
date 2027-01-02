@@ -1,8 +1,10 @@
+import { isCodexModel } from "@/server/domain/codex-model";
 import {
   type ConsentedPush,
   isLinkedByPushes,
 } from "@/server/domain/consented-push-chain";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { LaunchModel } from "@/server/domain/launch-model";
 import {
   capCount,
   clip,
@@ -80,6 +82,7 @@ export function isReviewMode(value: string): value is ReviewMode {
  * - `label_read_late`: ラベルから読むまでが `REVIEW_CONSENT_WINDOW_MS` を超え、同意した先頭が分からない
  * - `head_moved`: 同意した先頭から、同意を延ばせない push で、先頭が動いた
  * - `others_reply`: ほかの人の返信を受けて始めた
+ * - `model_only_reads`: レビューに選んだモデルが、codex のものである。codex には、まだ読ませることしかできない
  */
 export const READ_ONLY_REASONS = [
   "other_author",
@@ -87,6 +90,7 @@ export const READ_ONLY_REASONS = [
   "label_read_late",
   "head_moved",
   "others_reply",
+  "model_only_reads",
 ] as const;
 
 /** レビューを、読むだけにした理由。 */
@@ -231,6 +235,19 @@ export function rereviewReadOnlyReason(
   return trigger === "reply" && replies.some((reply) => !reply.authorIsViewer)
     ? "others_reply"
     : null;
+}
+
+/**
+ * モデルのために、読むだけにする理由を決める。
+ *
+ * PR の理由より先に見る。ラベルを付け直せばコードを動かせる、と書く理由があり、モデルを替えない限り、そうならないためである。
+ *
+ * @param model レビューの起動に渡すモデル。渡さないなら null。
+ */
+export function modelReadOnlyReason(
+  model: LaunchModel | null,
+): ReadOnlyReason | null {
+  return isCodexModel(model) ? "model_only_reads" : null;
 }
 
 /**
