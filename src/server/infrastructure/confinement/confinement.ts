@@ -1,10 +1,4 @@
-import {
-  chmodSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -20,6 +14,7 @@ import {
   type ConfinementScope,
   SHARED_TEMP,
 } from "@/server/infrastructure/confinement/confinement-profile";
+import { recordOf } from "@/server/infrastructure/git/worktree-record";
 import { makeOwnFolder } from "@/server/infrastructure/own-folder";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
@@ -165,12 +160,6 @@ export type ConfinedAccess = {
   };
 };
 
-// 作業のフォルダの `.git` が指す、複製の中の git の置き場。`.git` は、囲いの中からは書けない。
-function gitDirOf(worktree: string): string {
-  const pointer = readFileSync(join(worktree, ".git"), "utf8");
-  return realPath(pointer.replace(/^gitdir:/, "").trim());
-}
-
 // claude の `CLAUDE_CODE_SHELL_PREFIX` に渡すスクリプト。claude は、コマンドの文を、1つの引数で渡す。
 // 文を書いたシェルに合わせて動かす。フックと MCP サーバーは `/bin/sh` の文で、claude は、この2つにだけ `CLAUDE_PROJECT_DIR` を渡す。
 // 残りは Bash の道具の文で、`/bin/zsh` のものである(`agentShellEnv`)。利用者の設定は、外側のシェルがもう読んだので、`-f` で飛ばす。
@@ -275,7 +264,7 @@ export function createConfinement(options: {
         files: confinementAccess(scope, {
           homeEntries: readdirSync(scope.userHome),
           tempEntries: readdirSync(sharedTemp),
-          gitDir: gitDirOf(scope.worktree),
+          gitDir: recordOf(scope.worktree),
         }),
         env: env(paths),
       };

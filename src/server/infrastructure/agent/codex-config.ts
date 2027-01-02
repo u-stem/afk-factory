@@ -86,7 +86,7 @@ function filesOf(access: CodexAccess): ReadonlyMap<string, FileAccess> {
 
 // 権限プロファイルの、通信の決まり。
 // 作業の起動は、依存を入れ、自分で起こしたサーバーにつなぐ。`allow_local_binding` がないと、この Mac の中で待ち受けることもできない。
-// 代わりに、この Mac のほかのポートにもつながる(0.180.0 で確かめた)。ファクトリーのポートは、アクセスキーが守る。鍵のファイルは、読ませない。
+// 代わりに、ファクトリーのポートにもつながる(0.180.0 で確かめた)。ポートは、アクセスキーが守る。鍵のファイルは、読ませない。
 // ソケットは、名指ししたフォルダの中にだけ作れ、つながる。共有の一時フォルダは、tmux など外のプログラムのソケットもあり、除けないので、名指ししない。
 function networkOf(access: CodexAccess): string {
   const name = `permissions.${CODEX_PERMISSIONS}.network`;

@@ -708,9 +708,10 @@ describe("the home of the commands", () => {
 // 起動のたびに、今あるファイルを見て決める。
 describe("the access for an agent with its own confinement", () => {
   const files = () => {
+    // コマンドが、書かせたくない場所を指すように書き換えたとする。
     writeFileSync(
       at("home/data/runs/r1/worktree/.git"),
-      `gitdir: ${at("home/data/runs/r1/clone.git/worktrees/w")}\n`,
+      `gitdir: ${at("home/.ssh")}\n`,
     );
     mkdirSync(at("shared-temp/tmux-501"), { recursive: true });
     return confinement(undefined, undefined, undefined, {
@@ -719,12 +720,16 @@ describe("the access for an agent with its own confinement", () => {
   };
 
   test.each([
-    ["the git folder that the worktree points to", "w", "write"],
-    ["the file that leads to the clone", "w/commondir", "read"],
+    ["the git folder of the worktree", "worktree", "write"],
+    ["the file that leads to the clone", "worktree/commondir", "read"],
   ] as const)("names %s", (_case, name, expected) => {
     expect(
       files().get(at(`home/data/runs/r1/clone.git/worktrees/${name}`)),
     ).toBe(expected);
+  });
+
+  test("does not follow where the worktree points", () => {
+    expect(files().get(at("home/.ssh"))).toBe("deny");
   });
 
   test("hides the folders that the home has now", () => {
