@@ -338,10 +338,8 @@ export function createGetFactory(deps: {
   });
   const readCodexLogin = createLoginReader({
     name: "Codex",
-    read: async () => {
-      const state = await deps.codexLogin.check(deps.loginTimeoutMs);
-      return state === "unread" ? undefined : state;
-    },
+    // 「読めない」も、そのまま見せる。読めない間は着手も止まるので、前の答えを残すと、止まった理由が見えなくなる。
+    read: () => deps.codexLogin.check(),
     unread: "unread",
     clock: deps.clock,
     failures,

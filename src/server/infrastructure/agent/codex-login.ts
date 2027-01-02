@@ -9,9 +9,6 @@ import {
   runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
 
-// `codex login status` を諦めるまでのミリ秒。手元のファイルを読むだけで、ネットワークを待たない。
-const STATUS_TIMEOUT_MS = 10_000;
-
 const EXIT_LOGGED_IN = 0;
 const EXIT_LOGGED_OUT = 1;
 
@@ -43,6 +40,7 @@ function readingOf(result: CommandResult): {
  *
  * @param options `command` は実行する codex のパスか名前。`loginDir` は、ファクトリー専用のログインのフォルダ(`CODEX_HOME`)。
  *   `env`、`emptyGhConfig`、`runsDir` は、起動(`createCodexRunner`)に渡すものと同じ。違う PATH で確かめると、確かめだけが通り、起動で codex が見つからないことがあるため。
+ *   `timeoutMs` は、読むのを諦めるミリ秒。画面の応答も待つので、応答が切れるより短くする。
  *   `registry` があれば、動いている codex を登録する。
  *   `log` は、ログインの有無を読めなかった原因を書く先。着手の確かめのたびに同じ行を書かないよう、原因が変わったときだけ書く。
  */
@@ -52,18 +50,19 @@ export function createCodexLogin(options: {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly emptyGhConfig: string;
   readonly runsDir: string;
+  readonly timeoutMs: number;
   readonly registry?: ProcessRegistry | undefined;
   readonly log: (message: string) => void;
 }): CodexLogin {
   let written: string | null = null;
   return {
-    async check(timeoutMs = STATUS_TIMEOUT_MS) {
+    async check() {
       const result = await runCommandResult(
         [options.command, "login", "status"],
         {
           cwd: privateTemp(),
           env: codexEnv({ ...options, mcpToken: null }),
-          timeoutMs,
+          timeoutMs: options.timeoutMs,
           registry: options.registry,
         },
       );

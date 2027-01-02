@@ -288,7 +288,8 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
-  const codexTimeouts: (number | undefined)[] = [];
+  // codex のログインを読んだ回数。
+  const codexReads = { count: 0 };
   const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、タスクの ID。
   const waitOfReads: string[] = [];
@@ -454,8 +455,8 @@ function setUp(options: Options = {}) {
   });
   const getFactory = createGetFactory({
     codexLogin: {
-      check: async (timeoutMs) => {
-        codexTimeouts.push(timeoutMs);
+      check: async () => {
+        codexReads.count += 1;
         return options.codexState ?? "logged_out";
       },
       loginCommand: () => "codex login",
@@ -590,7 +591,7 @@ function setUp(options: Options = {}) {
   return {
     getFactory,
     loginTimeouts,
-    codexTimeouts,
+    codexReads,
     clock,
     login,
     reads,
@@ -2463,52 +2464,59 @@ describe("createGetFactory", () => {
       },
     );
 
-    // サーバーは、10秒答えない応答を切る。
-    test("reads the login within the time limit for the answer", async () => {
-      const { getFactory, codexTimeouts } = setUp(WITH_CODEX);
-
-      await getFactory();
-
-      expect(codexTimeouts).toEqual([LOGIN_TIMEOUT_MS]);
-    });
-
+    // 続けて待つと、サーバーが10秒で応答を切る。
     test("does not wait for claude before it reads the login", async () => {
-      const { getFactory, login, codexTimeouts } = setUp(WITH_CODEX);
+      const { getFactory, login, codexReads } = setUp(WITH_CODEX);
       login.hold = true;
 
       void getFactory();
       await settle();
 
-      expect(codexTimeouts).toHaveLength(1);
+      expect(codexReads.count).toBe(1);
     });
 
     test("does not read the login while only models of claude are chosen", async () => {
-      const { getFactory, codexTimeouts } = setUp();
+      const { getFactory, codexReads } = setUp();
 
       await getFactory();
 
-      expect(codexTimeouts).toEqual([]);
+      expect(codexReads.count).toBe(0);
     });
 
-    test.each([
-      ["logged_out", "logged_in", "logged_in"],
-      // 時間切れの1回で、ログインしていないとは言わない。
-      ["logged_in", "unread", "logged_in"],
-    ] as const)(
-      "tells after the cache time what follows %s when codex answers %s",
-      async (before, after, expected) => {
+    test("tells that the user logged in on the first read after the cache time", async () => {
+      const world: { codexState: CodexLoginState } & typeof WITH_CODEX = {
+        ...WITH_CODEX,
+        codexState: "logged_out",
+      };
+      const { getFactory, clock } = setUp(world);
+      await getFactory();
+      world.codexState = "logged_in";
+      clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+      const factory = await getFactory();
+
+      expect(factory.codexLogin?.state).toBe("logged_in");
+    });
+
+    // 着手は、読めない間も止まる。「ログインしています」のままだと、止まった理由がどこにも出ない。
+    test.each(["logged_out", "missing", "unread"] as const)(
+      "tells %s on the second read after the cache time, even after a login",
+      async (codexState) => {
         const world: { codexState: CodexLoginState } & typeof WITH_CODEX = {
           ...WITH_CODEX,
-          codexState: before,
+          codexState: "logged_in",
         };
         const { getFactory, clock } = setUp(world);
         await getFactory();
-        world.codexState = after;
+        world.codexState = codexState;
         clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+        // 1回目は、待たずに前の答えを返し、読み直しを始める。
+        await getFactory();
+        await settle();
 
         const factory = await getFactory();
 
-        expect(factory.codexLogin?.state).toBe(expected);
+        expect(factory.codexLogin?.state).toBe(codexState);
       },
     );
   });

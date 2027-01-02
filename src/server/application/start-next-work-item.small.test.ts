@@ -2890,30 +2890,14 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ idle: "nothing_to_start" });
     });
 
-    test.each([
-      ["reuses a logged-in answer for 5 minutes", FIVE_MINUTES_MS - 1, 1],
-      ["asks codex again after 5 minutes", FIVE_MINUTES_MS, 2],
-    ])("%s", async (_case, laterMs, checks) => {
-      const { startNext, codex, clock } = setUp({
-        ...WITH_CODEX,
-        codexLoggedIn: true,
-      });
-      await startNext();
-      clock.now = new Date(NOW.getTime() + laterMs);
-
-      await startNext();
-
-      expect(codex.checks).toBe(checks);
-    });
-
-    test("notices a logout once the answer has expired", async () => {
-      const { startNext, codex, clock } = setUp({
+    // 答えの使い回しは、画面と分け合う層(`createCachedCodexLogin`)が決める。ここで重ねると、画面と食い違う。
+    test("notices a logout at the next check", async () => {
+      const { startNext, codex } = setUp({
         ...WITH_CODEX,
         codexLoggedIn: true,
       });
       await startNext();
       codex.loggedIn = false;
-      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
 
       expect(await startNext()).toEqual({ idle: "codex_not_logged_in" });
     });

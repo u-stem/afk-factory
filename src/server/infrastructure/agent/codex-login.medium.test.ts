@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 // 本物の codex には触れない。ログインのフォルダを指して `login status` で呼ばれたときだけ、`script` を動かす。
-function setUp(script: string) {
+function setUp(script: string, timeoutMs = 10_000) {
   const command = join(folder, "codex");
   place(script);
   const logs: string[] = [];
@@ -29,6 +29,7 @@ function setUp(script: string) {
     command,
     loginDir: LOGIN_DIR,
     env: { PATH: "/usr/bin:/bin" },
+    timeoutMs,
     log: (message) => logs.push(message),
     ...PLACES,
   });
@@ -61,9 +62,9 @@ test.each([
 ])(
   "is unread and writes the cause when codex %s",
   async (_case, script, timeoutMs, cause) => {
-    const { login, logs } = setUp(script);
+    const { login, logs } = setUp(script, timeoutMs);
 
-    expect([await login.check(timeoutMs), logs]).toEqual([
+    expect([await login.check(), logs]).toEqual([
       "unread",
       [`Could not read the login of codex: ${cause}`],
     ]);
@@ -95,6 +96,7 @@ test("is missing when codex is only where a launch would not find it", async () 
     command: "codex",
     loginDir: LOGIN_DIR,
     env: { PATH: `${installs}:/usr/bin:/bin` },
+    timeoutMs: 10_000,
     log: (message) => logs.push(message),
     ...PLACES,
   });
@@ -110,6 +112,7 @@ test("gives the command that logs in to the folder of the factory", () => {
     command: "codex",
     loginDir: "/data/my codex",
     env: {},
+    timeoutMs: 10_000,
     log: () => {},
     ...PLACES,
   });

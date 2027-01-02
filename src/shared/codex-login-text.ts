@@ -6,8 +6,8 @@ const SENTENCES: Readonly<Record<CodexLoginState, string>> = {
   logged_in: "ログインしています",
   logged_out: "ログインしていません",
   missing:
-    "codex が見つかりません。Codex CLI を入れるか、サーバーの PATH を確認してください。",
-  unread: "ログインを確認できません。原因は、サーバーのログに出ます。",
+    "codex が見つかりません。Codex CLI を入れるか、サーバーの PATH を確認してください",
+  unread: "ログインを確認できません。原因は、サーバーのログに出ます",
 };
 
 /**
