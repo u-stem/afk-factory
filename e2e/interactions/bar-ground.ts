@@ -3,8 +3,8 @@
 import { expect } from "@e2e/fixtures";
 import type { Page } from "@playwright/test";
 
-// 帯の中の、選ばれた地。アイコンも読み上げから外れるが、`svg` である。
-const GROUND = '[data-bottom-bar] span[aria-hidden="true"]';
+// 帯の中の、選ばれた地。項目も `li` だが、読み上げから外れるのは地だけである。
+const GROUND = '[data-bottom-bar] li[aria-hidden="true"]';
 
 // 滑り終わるまで(400ms)より長く見るための、コマの数。
 const FRAMES_AFTER = 40;

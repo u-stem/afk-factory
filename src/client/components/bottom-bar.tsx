@@ -40,9 +40,10 @@ function SelectedGround({
   reduceMotion: boolean;
 }) {
   return (
-    <span
+    <li
+      // 一覧の中に置くので `li` にする。項目ではないので、読み上げから外す。
       aria-hidden="true"
-      // 項目は同じ幅で、間は 0.125rem(ul の gap-0.5)、両端は 0.25rem(帯の p-1)である。
+      // 項目は同じ幅で、間は 0.125rem(帯の gap-0.5)、両端は 0.25rem(帯の p-1)である。
       // 滑る長さと曲線は、ほかの選択の地(`SELECTION_SLIDE`)と、縮む大きさは、項目(`tapMotion`)と同じにする。
       // 位置は `transform` ではなく `translate` に書く。`scale` が、置いた後の場所で縮めるようにするため。
       className={cn(
@@ -152,23 +153,21 @@ export function BottomBar({
       )}
     >
       <div className="mx-auto flex max-w-md items-center gap-2.5">
-        <div
+        <ul
           className={cn(
             FLOATING_SURFACE,
-            "group/bar relative isolate h-(--bottom-bar-height) min-w-0 flex-1 p-1",
+            "group/bar relative isolate flex h-(--bottom-bar-height) min-w-0 flex-1 items-center gap-0.5 p-1 *:min-w-0 *:flex-1",
           )}
         >
           {index >= 0 && (
             <SelectedGround index={index} reduceMotion={reduceMotion} />
           )}
-          <ul className="flex h-full items-center gap-0.5 *:min-w-0 *:flex-1">
-            {items.map(({ screen, ...item }) => (
-              <li key={screen}>
-                <BarLink {...item} isActive={shown === screen} />
-              </li>
-            ))}
-          </ul>
-        </div>
+          {items.map(({ screen, ...item }) => (
+            <li key={screen}>
+              <BarLink {...item} isActive={shown === screen} />
+            </li>
+          ))}
+        </ul>
         {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}
         <m.button
           ref={askButton}

@@ -282,10 +282,7 @@ test("the end of a screen comes out above the bar", async ({ page }) => {
   await expect(last).toBeInViewport({ ratio: 1 });
 
   const lastBox = await last.boundingBox();
-  // 帯の面と、隣のボタンは、上端がそろっている。
-  const barBox = await bar(page)
-    .getByRole("button", { name: "アシスタントに聞く" })
-    .boundingBox();
+  const barBox = await bar(page).getByRole("list").boundingBox();
   expect((lastBox?.y ?? 0) + (lastBox?.height ?? 0)).toBeLessThan(
     barBox?.y ?? 0,
   );
