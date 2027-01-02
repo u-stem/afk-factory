@@ -74,9 +74,10 @@ const FREE_PLAN_VIDEO_BYTES = 10_000_000;
 const VIDEO_NAME = /\.(mp4|mov|webm)$/i;
 
 // 動画の大きさが、添えられなかった理由かもしれないことを伝える文。無料プランの上限を超えた動画でなければ空。
+// 有料プランでも、投稿する人によっては同じ大きさで断られるので、プランだけを理由にしない。
 function videoSizeHint(name: string, bytes: number): string {
   return VIDEO_NAME.test(name) && bytes > FREE_PLAN_VIDEO_BYTES
-    ? ` (${name} is ${bytes} bytes; GitHub may reject a video over 10 MB when the repository owner is on the free plan)`
+    ? ` (${name} is ${bytes} bytes; if nothing above explains the failure, the size may: GitHub can reject a video over 10 MB, depending on the plan of the repository owner and your access)`
     : "";
 }
 
@@ -691,6 +692,7 @@ export function createGhPullRequests(options: {
         // gh は、途中のファイルで失敗すると、それまでのファイルでコメントを書き、0 以外で終わる。
         if (written?.exitCode === 0) return { ok: true, detail: "" };
         // gh が終わらなかったとき(時間切れなど)は、GitHub が断ったのではないので、大きさの手がかりを足さない。
+        // 通信やログインの失敗は、添付のときの gh の文を確かめていないので見分けず、手がかりの文で、ほかの原因もありうると伝える。
         return {
           ok: false,
           detail: `${failureDetail("gh pr comment", written)}${written === undefined ? "" : sizeHint}`,

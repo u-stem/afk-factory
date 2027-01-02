@@ -2120,9 +2120,22 @@ describe("commentWithFiles", () => {
     });
   });
 
+  // 本番の録画と同じに、非同期の `pull` で分けて渡す。
+  const streamOfBytes = (size: number) => {
+    let left = size;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await Bun.sleep(0);
+        const length = Math.min(left, 1024 * 1024);
+        if (length > 0) controller.enqueue(new Uint8Array(length));
+        left -= length;
+        if (left === 0) controller.close();
+      },
+    });
+  };
   const LARGE_VIDEO = {
     name: "recording.webm",
-    open: async () => new Uint8Array(10_000_001),
+    open: async () => streamOfBytes(10_000_001),
   };
 
   test("adds the size of a video over the limit of the free plan when gh fails", async () => {
@@ -2136,7 +2149,7 @@ describe("commentWithFiles", () => {
     ).toEqual({
       ok: false,
       detail:
-        "gh pr comment failed: rejected (recording.webm is 10000001 bytes; GitHub may reject a video over 10 MB when the repository owner is on the free plan)",
+        "gh pr comment failed: rejected (recording.webm is 10000001 bytes; if nothing above explains the failure, the size may: GitHub can reject a video over 10 MB, depending on the plan of the repository owner and your access)",
     });
   });
 
@@ -2149,7 +2162,7 @@ describe("commentWithFiles", () => {
     expect(
       await host({ command: gh }).commentWithFiles({
         ...INPUT,
-        files: [{ name, open: async () => new Uint8Array(size) }],
+        files: [{ name, open: async () => streamOfBytes(size) }],
       }),
     ).toEqual({ ok: false, detail: "gh pr comment failed: rejected" });
   });
