@@ -12,6 +12,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { CloseReason } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -109,6 +110,8 @@ type Options = {
   readonly queued?: ChangeRequestEntryKind[];
   /** 閉じる前から実行にある、閉じた理由。 */
   readonly storedReason?: CloseReason;
+  /** 重なったもう1つの操作が、先に残した入口。 */
+  readonly storedEntry?: DecisionEntry;
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
   readonly hold?: { active: boolean };
   /** PR の状態を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
@@ -152,7 +155,11 @@ function setUp(options: Options = {}) {
         const found = [...inReview, run(id)].find((r) => r.id === id);
         return found === undefined
           ? undefined
-          : { ...found, closeReason: options.storedReason ?? null };
+          : {
+              ...found,
+              closeReason: options.storedReason ?? null,
+              closeEntry: options.storedEntry ?? null,
+            };
       },
       update: (id, changes) => {
         steps.push("update run");
@@ -583,6 +590,18 @@ describe("createCloseAndCancelWorkItem", () => {
       expect(updates).toEqual([
         { id: "run-1", changes: { closeEntry: "mcp" } },
       ]);
+    });
+
+    test("keeps the entry and the reason of the call that was recorded first", async () => {
+      const { closeAndCancel, updates } = setUp({
+        ...sync,
+        storedReason: "defect",
+        storedEntry: "screen",
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([]);
     });
 
     test("leaves the worktree and the branch to the sync, which cleans up after its own finish", async () => {

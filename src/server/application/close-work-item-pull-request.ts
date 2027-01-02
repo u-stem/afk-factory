@@ -9,6 +9,7 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import type {
   InReviewRun,
+  RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -126,7 +127,7 @@ type CloseDeps = {
  * - PR を閉じる直前に、PR を作った実行が同じで、タスクが確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
  * - 閉じた後にも、同じ読み直しをする。同じなら中止にする(`finish`)。
  * - 閉じた後に、タスクが、同期の取り込みによって、この PR の終わり(`pr_closed`)で中止になっていたときは、渡された閉じた理由を、その実行に書く。
- *   すでに理由があれば、上書きしない。閉じた入口は、いつも書く。そのあと、通常の流れと同じく、成功を返す。
+ *   すでに理由か入口があれば、上書きしない。そのあと、通常の流れと同じく、成功を返す。
  * - 閉じた後に、それ以外の形でタスクが終わっていない(修正の実行が始まって進行中か一時停止、など)ときは、`closed_not_finished` を返す。
  *   PR は閉じている。タスクは、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。閉じた入口だけは、ここで書く。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
@@ -278,25 +279,28 @@ function leaveToSync(
 ): CloseWorkItemPullRequestResult {
   if (!canceledByPullRequestOf(deps, origin.workItemId, origin.id)) {
     // タスクは終えられなくても、PR を閉じたのはこの操作なので、入口は残す。
-    deps.runs.update(origin.id, { closeEntry: input.entry });
+    recordCloseOf(deps.runs, origin.id, { entry: input.entry });
     return CLOSED_NOT_FINISHED;
   }
   recordCloseOf(deps.runs, origin.id, input);
   return { ok: true, origin, finishedByThis: false };
 }
 
-// 取り込みが先に中止にした実行に、閉じた理由と入口を残す。理由が既にあれば、上書きしない。入口は、PR を閉じたのがこの操作なので、いつも書く。
+// このユースケースが中止にできなかった実行に、閉じたことの記録を足す。理由と入口は、すでにあれば上書きしない。
+// 入口は、重なったもう1つの閉じる操作が先に残すことがある。後から戻った側が閉じたとは限らない。
 function recordCloseOf(
   runs: Pick<RunRepository, "findById" | "update">,
   runId: string,
-  { closeReason, entry }: ClosePullRequestInput,
+  record: { readonly closeReason?: CloseReason; readonly entry: DecisionEntry },
 ): void {
-  runs.update(
-    runId,
-    runs.findById(runId)?.closeReason === null
-      ? { closeReason, closeEntry: entry }
-      : { closeEntry: entry },
-  );
+  const run = runs.findById(runId);
+  const changes: RunChanges = {
+    ...(run?.closeReason === null && record.closeReason !== undefined
+      ? { closeReason: record.closeReason }
+      : {}),
+    ...(run?.closeEntry === null ? { closeEntry: record.entry } : {}),
+  };
+  if (Object.keys(changes).length > 0) runs.update(runId, changes);
 }
 
 // タスクが、`runId` の PR の終わり(`pr_closed`)で、中止になっているか。
