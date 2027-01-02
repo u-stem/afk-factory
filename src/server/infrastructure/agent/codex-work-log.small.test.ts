@@ -92,6 +92,57 @@ describe("the lines of codex in the work log", () => {
     ]);
   });
 
+  describe("a change of files", () => {
+    const CHANGE = {
+      id: "item_3",
+      type: "file_change",
+      changes: [
+        { path: "/work/new.ts", kind: "add" },
+        { path: "/work/old.ts", kind: "update" },
+      ],
+      status: "completed",
+    };
+    const call = (index: number, name: string, file_path: string) =>
+      ({
+        kind: "tool_use",
+        entryId: "7:0",
+        at: AT,
+        id: `afk-1:item_3:${index}`,
+        name,
+        input: { file_path },
+        parentId: null,
+      }) as const;
+    const result = (index: number, error: boolean) =>
+      ({
+        kind: "tool_result",
+        id: `afk-1:item_3:${index}`,
+        content: "",
+        error,
+      }) as const;
+
+    test("shows each file as a call of the tool of claude", () => {
+      expect(read(completed(CHANGE))).toEqual([
+        call(0, "Write", "/work/new.ts"),
+        result(0, false),
+        call(1, "Edit", "/work/old.ts"),
+        result(1, false),
+      ]);
+    });
+
+    test("marks each file of a change that failed", () => {
+      const lines = read(completed({ ...CHANGE, status: "failed" }));
+
+      expect(lines.filter(({ kind }) => kind === "tool_result")).toEqual([
+        result(0, true),
+        result(1, true),
+      ]);
+    });
+
+    test("waits for the end of the change", () => {
+      expect(read({ type: "item.started", item: CHANGE })).toEqual([]);
+    });
+  });
+
   test("names a call of an MCP server as claude does", () => {
     expect(read({ type: "item.started", item: MCP_CALL })).toEqual([
       expect.objectContaining({

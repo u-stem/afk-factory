@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+import { z } from "zod";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import { ON_MAC } from "@/server/domain/run-place";
@@ -59,6 +60,11 @@ beforeEach(() => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), "codex-runner-")));
   for (const name of ["login", "worktree", "ext", "bin"]) mkdirSync(at(name));
   writeFileSync(at("ext/instructions.read.md"), "Read with care.\n");
+  writeFileSync(at("ext/shell-env.sh"), "FROM_SHELL_ENV=read\n");
+  writeFileSync(
+    at("ext/settings.json"),
+    JSON.stringify({ attribution: { commit: "Co-Authored-By: Probe" } }),
+  );
   writeFileSync(
     at("ext/mcp.read-only.json"),
     JSON.stringify({
@@ -360,6 +366,35 @@ describe("a launch that works", () => {
     );
   });
 
+  test("tells codex the signature of the commits", async () => {
+    await run(working());
+
+    expect(config()).toHaveProperty(
+      "developer_instructions",
+      expect.stringContaining("Co-Authored-By: Probe"),
+    );
+  });
+
+  // 読むのは、初めのシェルだけである。コマンドが起こすほかの zsh では、標準入力を閉じると、パイプで渡した文を読めない。
+  test("has the shell read the settings of the factory once", async () => {
+    await run(working());
+    const { ZDOTDIR } = z
+      .object({
+        shell_environment_policy: z.object({
+          set: z.object({ ZDOTDIR: z.string() }),
+        }),
+      })
+      .parse(config()).shell_environment_policy.set;
+    const show = 'echo "${FROM_SHELL_ENV-none}"';
+
+    const shell = Bun.spawnSync(
+      ["/bin/zsh", "-c", `${show}; /bin/zsh -c '${show}'`],
+      { env: { HOME: at("own-home"), ZDOTDIR } },
+    );
+
+    expect(shell.stdout.toString()).toBe("read\nnone\n");
+  });
+
   // PR の文などを書かせる起動。codex には、道具を渡さない方法がないので、書かせない守りにする。
   test.each([
     ["must not call a tool", () => ({ denyToolCalls: true })],
@@ -383,6 +418,7 @@ describe("the usage windows", () => {
     timestamp: NOW.toISOString(),
     payload: {
       type: "token_count",
+      info: { last_token_usage: { input_tokens: 1000, output_tokens: 100 } },
       rate_limits: {
         limit_id: "codex",
         primary: {
@@ -424,15 +460,40 @@ describe("the usage windows", () => {
     expect(recorded).toEqual([USAGE]);
   });
 
+  test("come with the calls of the launch", async () => {
+    fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]);
+    mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
+    writeFileSync(at(`login/${RECORD}`), LINE);
+
+    const { calls } = await run({ effort: "high" });
+
+    expect(calls).toEqual([
+      expect.objectContaining({
+        model: "gpt-6.2-sol",
+        effort: "high",
+        costUsdMicros: 3000,
+      }),
+    ]);
+  });
+
+  test("come with the price of a launch that failed", async () => {
+    fakeCodex([STARTED, TURN, failed("stream disconnected")]);
+    mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
+    writeFileSync(at(`login/${RECORD}`), LINE);
+
+    expect(await run()).toMatchObject({ kind: "error", totalCostUsd: 0.003 });
+  });
+
   test("do not change the outcome when they cannot be read", async () => {
     fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]);
     mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
     writeFileSync(at(`login/${RECORD}`), LINE, { mode: 0o000 });
 
-    const { kind } = await run();
+    const { kind, calls } = await run();
 
-    expect([kind, recorded, logged]).toEqual([
+    expect([kind, recorded, calls, logged]).toEqual([
       "completed",
+      [],
       [],
       [expect.stringContaining("Could not read the usage of codex: ")],
     ]);

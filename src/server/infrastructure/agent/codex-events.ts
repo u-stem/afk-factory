@@ -25,9 +25,18 @@ const mcpCallSchema = z.object({
   status: z.string().catch(""),
 });
 
+// 1回の書き換えが、いくつものファイルを持つ。
+const fileChangeSchema = z.object({
+  type: z.literal("file_change"),
+  id: z.string(),
+  changes: z.array(z.object({ path: z.string(), kind: z.string() })),
+  status: z.string().catch(""),
+});
+
 const itemSchema = z.discriminatedUnion("type", [
   commandSchema,
   mcpCallSchema,
+  fileChangeSchema,
   z.object({
     type: z.literal("agent_message"),
     id: z.string(),
@@ -44,7 +53,8 @@ const itemSchema = z.discriminatedUnion("type", [
 /** 出力の項目。文、考え、コマンド、MCP の呼び出しなど。 */
 export type CodexItem = z.infer<typeof itemSchema>;
 
-const usageSchema = z
+/** codex が知らせる、使ったトークン数。出力と、セッションの記録が、同じ形で書く。 */
+export const codexTokensSchema = z
   .object({
     input_tokens: z.number(),
     cached_input_tokens: z.number().catch(0),
@@ -62,7 +72,7 @@ const eventSchema = z.discriminatedUnion("type", [
   // 起動の引数に置く値なので、形を確かめる。
   z.object({ type: z.literal("thread.started"), thread_id: z.uuid() }),
   z.object({ type: z.literal("turn.started") }),
-  z.object({ type: z.literal("turn.completed"), usage: usageSchema }),
+  z.object({ type: z.literal("turn.completed"), usage: codexTokensSchema }),
   z.object({
     type: z.literal("turn.failed"),
     error: z.object({ message: z.string() }),

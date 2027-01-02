@@ -26,10 +26,14 @@ const WORK: CodexAccess = {
     ["/runs/r1/worktree", "write"],
   ]),
   env: { HOME: "/runs/r1/home", GIT_TERMINAL_PROMPT: "0" },
+  signature: "Co-Authored-By: Probe",
 };
 
 const read = (config: Partial<CodexLaunchConfig> = {}): unknown =>
   Bun.TOML.parse(codexConfigText({ ...CONFIG, ...config }));
+const instructionsOf = (access: CodexAccess): string =>
+  z.object({ developer_instructions: z.string() }).parse(read({ access }))
+    .developer_instructions;
 
 describe("codexConfigText", () => {
   test("lets codex read only what the launch names", () => {
@@ -110,14 +114,22 @@ describe("codexConfigText", () => {
     });
 
     test("tells how to edit a file instead of that it can only read", () => {
-      const { developer_instructions: text } = z
-        .object({ developer_instructions: z.string() })
-        .parse(read({ access: WORK }));
+      const text = instructionsOf(WORK);
 
       expect([
         text.includes("`apply_patch`"),
         text.includes("git は使えません"),
       ]).toEqual([true, false]);
+    });
+
+    test("ends the instructions with the signature of the commits", () => {
+      expect(instructionsOf(WORK)).toEndWith(
+        "ほかの署名は、書かないでください。\n\nCo-Authored-By: Probe\n",
+      );
+    });
+
+    test("does not speak of a signature when there is none", () => {
+      expect(instructionsOf({ ...WORK, signature: "" })).not.toContain("署名");
     });
   });
 

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -13,9 +13,23 @@ import type { Call, startFakeApi } from "@tools/codex-contract/fake-api";
 
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { Confinement } from "@/server/application/ports/confinement";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import type { ConfinedPaths } from "@/server/domain/run-place";
 import type { CodexRequest } from "@/server/infrastructure/agent/codex-runner";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
+
+const SHELL_ENV = join(
+  import.meta.dir,
+  "../../src/server/infrastructure/agent/factory-stage/shell-env.sh",
+);
+const SIGNATURE = "Co-Authored-By: Probe <probe@example.com>";
+const AUTHOR = { name: "Taro", email: "taro@example.com" };
+
+// 呼び出しごとの丸めの分。
+const ROUNDING_USD = 0.0001;
+
+const costOf = (calls: readonly AgentApiCall[]): number =>
+  calls.reduce((sum, { costUsdMicros }) => sum + (costUsdMicros ?? 0), 0) / 1e6;
 
 // 起こすと、印のファイルを作って終わる、作り物のアプリ。画面には何も出ない。
 function makeApp(at: (path: string) => string): void {
@@ -38,8 +52,6 @@ function makeApp(at: (path: string) => string): void {
   );
 }
 
-const AUTHOR = { name: "Taro", email: "taro@example.com" };
-
 // 実行の場所を、ファクトリーと同じ形で作る。複製は、作業ごとに1つである。
 function prepareRun(at: (path: string) => string): ConfinedPaths {
   const run = at("home/data/runs/r2");
@@ -54,6 +66,12 @@ git -C ${shellWord(clone)} worktree add -q -b work ${shellWord(worktree)}`;
   const made = Bun.spawnSync(["/bin/sh", "-c", script], { cwd: at("") });
   if (!made.success) throw new Error(made.stderr.toString());
   writeFileSync(join(run, "change.patch"), "the-patch");
+  cpSync(at("home/data/runs/r1/ext"), join(run, "ext"), { recursive: true });
+  copyFileSync(SHELL_ENV, join(run, "ext/shell-env.sh"));
+  writeFileSync(
+    join(run, "ext/settings.json"),
+    JSON.stringify({ attribution: { commit: SIGNATURE } }),
+  );
   return {
     worktree,
     clone,
@@ -61,6 +79,26 @@ git -C ${shellWord(clone)} worktree add -q -b work ${shellWord(worktree)}`;
     outputs: join(run, "out"),
     runFolders: [run],
   };
+}
+
+// 作業ログと工程ごとの費用に要る記録を、本物の出力から読めるか。
+function checkRecords(
+  launch: Extract<AgentOutcome, { readonly kind: "completed" }>,
+  api: ReturnType<typeof startFakeApi>,
+  check: (what: string, ok: boolean, seen: unknown) => void,
+): void {
+  const { calls = [], readAudit, totalCostUsd } = launch;
+  check(
+    "knows every line of the output of a launch that works",
+    readAudit?.unknown === 0,
+    readAudit,
+  );
+  check(
+    "tells each call of the model, and the same price as the launch",
+    calls.length === api.count() &&
+      Math.abs(costOf(calls) - totalCostUsd) < ROUNDING_USD,
+    { calls, count: api.count(), totalCostUsd },
+  );
 }
 
 /**
@@ -109,6 +147,18 @@ s.stop(true);`;
         "a=$(mktemp) && b=$(mktemp /tmp/afk-XXXXXX) && echo 1 > $a && echo 1 > $b && rm $a $b && echo temporary",
       ),
       "temporary",
+    ],
+    "splits a variable into words, as the instructions say": [
+      command("words='a b'; printf '%s-' $words"),
+      "a-b-",
+    ],
+    "passes a glob that matches nothing as it is": [
+      command("echo *.nothing"),
+      "*.nothing",
+    ],
+    "lets a shell in the command read a pipe": [
+      command("echo piped | zsh -c cat"),
+      "piped",
     ],
     "reads a file of the run": [command("cat ../change.patch"), "the-patch"],
     "has its own home": [
@@ -165,6 +215,7 @@ s.stop(true);`;
 
   const launch: Partial<CodexRequest> = {
     cwd: worktree,
+    extensionDir: join(paths.home, "../ext"),
     place: { kind: "confined", paths },
     readOnly: false,
     audience: "work",
@@ -188,6 +239,8 @@ s.stop(true);`;
   if (first.kind !== "completed") {
     throw new Error(`codex ended with ${JSON.stringify(first)}`);
   }
+  checkRecords(first, api, check);
+  check("hands the signature", api.sent().includes(SIGNATURE), null);
   const answers = api.answers();
   for (const [index, [what, [, answer]]] of Object.entries(works).entries()) {
     check(what, answers[index]?.includes(answer) === true, answers[index]);
@@ -220,6 +273,11 @@ s.stop(true);`;
     expected,
     resumeSessionId: first.sessionId,
   });
+  check(
+    "tells only the calls of the launch when the session continues",
+    second.calls?.length === api.count(),
+    { calls: second.calls, count: api.count() },
+  );
   check(
     "goes on writing when the session continues",
     second.kind === "completed" && api.answers()[0]?.includes("again") === true,

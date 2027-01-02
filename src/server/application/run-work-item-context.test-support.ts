@@ -955,7 +955,7 @@ export function fakeContext(
       },
       runSessions: createFakeRunSessions(),
       runLaunches: createFakeRunLaunches(),
-      apiCalls: { listByLaunch: () => [] },
+      apiCalls: { addAll: () => {}, listByLaunch: () => [] },
       prePrReviews: createFakePrePrReviews(),
       reviewReaders: createFakeReviewReaders(),
       claimChecks: createFakeClaimChecks(),

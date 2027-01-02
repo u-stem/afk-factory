@@ -1220,6 +1220,7 @@
 - エージェントが送る OpenTelemetry のログから、モデルを呼んだ記録を足す
   - 受けるのは、`api_request` と `api_error` のイベントだけである
   - ほかのイベントは捨てる
+  - Codex の分だけは、Codex のセッションの記録から足す
   - 利用者を示す値、プロンプト、道具の中身は、読まず、残さない
   - 残す列の SSOT は、`src/server/domain/agent-telemetry.ts` である
   - 失敗の文は、残さない

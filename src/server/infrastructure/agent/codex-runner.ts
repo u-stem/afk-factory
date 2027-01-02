@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -20,10 +21,13 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import { codexCostUsd, type CodexModel } from "@/server/domain/codex-model";
 import {
   INSTRUCTION_FILES,
   MCP_READ_ONLY_FILE,
+  SETTINGS_FILE,
+  SHELL_ENV_FILE,
 } from "@/server/domain/extension";
 import {
   codexCommandEnv,
@@ -50,6 +54,7 @@ import type { ConfinedAccess } from "@/server/infrastructure/confinement/confine
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import { realPath } from "@/server/infrastructure/real-path";
 
@@ -207,6 +212,24 @@ function writes(request: CodexRequest): boolean {
   );
 }
 
+// 拡張が書いた設定のうち、codex にも渡すもの。
+const settingsSchema = z.object({
+  attribution: z.object({ commit: z.string() }),
+});
+
+// 作業の起動の、シェルの設定のフォルダ(`ZDOTDIR`)を作る。claude の Bash の道具と、同じ動きにするため。指示の文が、その動きを前提にしている。
+// 書く先は、コマンドからは読むだけの、実行の場所である。
+// 初めに変数を消す。コマンドが起こすほかの zsh には、この設定を読ませないため。
+function prepareShell(extensionDir: string): string {
+  const folder = join(dirname(extensionDir), "codex");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, ".zshenv"),
+    `unset ZDOTDIR\n. ${shellWord(join(extensionDir, SHELL_ENV_FILE))}\n`,
+  );
+  return folder;
+}
+
 // 触れてよい場所。作業の起動の場所は、囲いと同じ決まりから作る。
 function accessOf(
   options: RunnerOptions,
@@ -223,7 +246,16 @@ function accessOf(
         ...ownFiles(command).map((path) => [path, "read"] as const),
         [realPath(options.loginDir), "deny"],
       ]),
-      env: { ...codexCommandEnv(options), ...env },
+      env: {
+        ...codexCommandEnv(options),
+        ...env,
+        ZDOTDIR: prepareShell(request.extensionDir),
+      },
+      signature: settingsSchema.parse(
+        JSON.parse(
+          readFileSync(join(request.extensionDir, SETTINGS_FILE), "utf8"),
+        ),
+      ).attribution.commit,
     };
   }
   return {
@@ -421,7 +453,7 @@ function createReader(
     finish: (): AgentOutcome => ({
       kind,
       sessionId,
-      // 失敗の知らせは、使った量を持たない。同じセッションの次の結果が、合計として持つ。
+      // 終わった後に、セッションの記録から埋める。
       totalCostUsd: null,
       detail,
       durationMs: elapsed(),
@@ -526,16 +558,29 @@ export function createCodexRunner(options: RunnerOptions): CodexRunner {
   return { run: (request) => runCodex(options, request) };
 }
 
-// 起動が知らせた利用の枠を覚える。読めなくても、起動の結果は変えない。
-async function recordUsage(
+// 起動が使った量。
+type Used = {
+  readonly calls: readonly AgentApiCall[];
+  readonly totalCostUsd: number | null;
+};
+
+const NOTHING_USED: Used = { calls: [], totalCostUsd: null };
+
+// 起動が知らせた利用の枠を覚え、使った量を返す。読めなくても、起動の結果は変えない。
+async function readUsage(
   options: RunnerOptions,
-  sessionId: string,
-): Promise<void> {
+  launch: Parameters<typeof readCodexUsage>[1],
+): Promise<Used> {
   try {
-    const usage = await readCodexUsage(options.loginDir, sessionId);
-    if (usage !== undefined) options.usage.recordRateLimit(usage);
+    const { rateLimit, ...used } = await readCodexUsage(
+      options.loginDir,
+      launch,
+    );
+    if (rateLimit !== undefined) options.usage.recordRateLimit(rateLimit);
+    return used;
   } catch (error) {
     options.log(`Could not read the usage of codex: ${String(error)}`);
+    return NOTHING_USED;
   }
 }
 
@@ -585,6 +630,7 @@ async function runCodex(
       );
     }
     if (hole !== undefined) return notStarted(hole.kind, hole.problem);
+    const launchedAt = options.clock.now();
     const started = startAgentProcess({
       argv: lowPriorityArgv(codexArgs(prepared, request)),
       env: prepared.env,
@@ -609,14 +655,29 @@ async function runCodex(
       registry: options.registry,
     });
     const sessionId = reader.sessionId();
-    if (sessionId !== null) await recordUsage(options, sessionId);
+    const { calls, totalCostUsd } =
+      sessionId === null
+        ? NOTHING_USED
+        : await readUsage(options, {
+            sessionId,
+            startedAt: launchedAt,
+            model: request.model,
+            effort: request.effort,
+          });
     const outcome = endedOutcome("codex", ending, {
       sessionId,
       rateLimit: null,
       durationMs: elapsed(),
       timeoutMs: request.timeoutMs,
     });
-    return { ...outcome, readAudit: reader.audit() };
+    return {
+      // 失敗の知らせは、使った量を持たない。
+      ...(outcome.kind === "completed"
+        ? outcome
+        : { ...outcome, totalCostUsd }),
+      readAudit: reader.audit(),
+      calls,
+    };
   } finally {
     prepared.clean();
   }

@@ -3,15 +3,46 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  parseCodexUsageLine,
-  readCodexUsage,
-} from "@/server/infrastructure/agent/codex-usage";
+import { readCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
 
 const SESSION = "01a2d4ba-91aa-74f2-8c17-1b71e67957db";
 const RESET = 1_798_882_832;
 const NOW = new Date("2027-01-02T04:49:00.000Z");
+
+let login: string;
+
+beforeEach(() => {
+  login = mkdtempSync(join(tmpdir(), "codex-usage-"));
+});
+
+afterEach(() => {
+  rmSync(login, { recursive: true, force: true });
+});
+
+function write(session: string, lines: readonly string[]): void {
+  const folder = join(login, "sessions/2027/01/02");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, `rollout-2027-01-02T13-48-47-${session}.jsonl`),
+    lines.map((text) => `${text}\n`).join(""),
+  );
+}
+
+const read = (launch: Partial<Parameters<typeof readCodexUsage>[1]> = {}) =>
+  readCodexUsage(login, {
+    sessionId: SESSION,
+    startedAt: new Date("2027-01-02T04:48:00.000Z"),
+    model: "gpt-6.2-sol",
+    effort: null,
+    ...launch,
+  });
+
+// 記録に1行だけあるときの、利用の枠。
+async function windowsIn(text: string) {
+  write(SESSION, [text]);
+  return (await read()).rateLimit;
+}
 
 const window = (used_percent: number, window_minutes: number) => ({
   used_percent,
@@ -23,23 +54,29 @@ const window = (used_percent: number, window_minutes: number) => ({
 const line = (
   primary: unknown,
   secondary: unknown = null,
-  { timestamp = "2027-01-02T04:48:59.000Z", limit = "codex" } = {},
+  {
+    timestamp = "2027-01-02T04:48:59.000Z",
+    limit = "codex",
+    info = null,
+  }: {
+    readonly timestamp?: string;
+    readonly limit?: string;
+    readonly info?: unknown;
+  } = {},
 ) =>
   JSON.stringify({
     timestamp,
     type: "event_msg",
     payload: {
       type: "token_count",
-      info: null,
+      info,
       rate_limits: { limit_id: limit, primary, secondary },
     },
   });
 
-describe("parseCodexUsageLine", () => {
-  test("reads both windows by their length", () => {
-    expect(
-      parseCodexUsageLine(line(window(1, 300), window(40, 10_080))),
-    ).toEqual({
+describe("the windows of readCodexUsage", () => {
+  test("are read by their length", async () => {
+    expect(await windowsIn(line(window(1, 300), window(40, 10_080)))).toEqual({
       status: "allowed",
       resetsAt: null,
       limitType: null,
@@ -59,8 +96,8 @@ describe("parseCodexUsageLine", () => {
     });
   });
 
-  test("names a window of another length by its minutes", () => {
-    expect(parseCodexUsageLine(line(window(1, 15)))?.windows[0]?.key).toBe(
+  test("of another length are named by their minutes", async () => {
+    expect((await windowsIn(line(window(1, 15))))?.windows[0]?.key).toBe(
       "codex_15_minutes",
     );
   });
@@ -71,9 +108,9 @@ describe("parseCodexUsageLine", () => {
       "with a reset out of range",
       { used_percent: 1, window_minutes: 300, resets_at: 1e20 },
     ],
-  ])("leaves out a window %s", (_case, broken) => {
+  ])("leave out one %s", async (_case, broken) => {
     expect(
-      parseCodexUsageLine(line(broken, window(40, 10_080)))?.windows.map(
+      (await windowsIn(line(broken, window(40, 10_080))))?.windows.map(
         ({ key }) => key,
       ),
     ).toEqual(["codex_seven_day"]);
@@ -83,7 +120,10 @@ describe("parseCodexUsageLine", () => {
     ["another event", JSON.stringify({ payload: { type: "agent_message" } })],
     [
       "a login without windows",
-      JSON.stringify({ payload: { type: "token_count", rate_limits: null } }),
+      JSON.stringify({
+        timestamp: NOW.toISOString(),
+        payload: { type: "token_count", rate_limits: null },
+      }),
     ],
     ["a line without any window", line(null)],
     [
@@ -95,32 +135,11 @@ describe("parseCodexUsageLine", () => {
       line(window(1, 300), null, { timestamp: "" }),
     ],
     ["a broken line", "{"],
-  ])("is no answer for %s", (_case, text) => {
-    expect(parseCodexUsageLine(text)).toBeUndefined();
-  });
-});
-
-describe("readCodexUsage", () => {
-  let login: string;
-
-  beforeEach(() => {
-    login = mkdtempSync(join(tmpdir(), "codex-usage-"));
+  ])("are undefined for %s", async (_case, text) => {
+    expect(await windowsIn(text)).toBeUndefined();
   });
 
-  afterEach(() => {
-    rmSync(login, { recursive: true, force: true });
-  });
-
-  function write(session: string, lines: readonly string[]): void {
-    const folder = join(login, "sessions/2027/01/02");
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(
-      join(folder, `rollout-2027-01-02T13-48-47-${session}.jsonl`),
-      lines.map((text) => `${text}\n`).join(""),
-    );
-  }
-
-  test("reads the last windows of the session", async () => {
+  test("are the last ones of the session", async () => {
     write(SESSION, [
       line(window(1, 300)),
       line(window(2, 300)),
@@ -130,9 +149,7 @@ describe("readCodexUsage", () => {
     write("another", [line(window(99, 300))]);
 
     expect(
-      (await readCodexUsage(login, SESSION))?.windows.map(
-        ({ utilization }) => utilization,
-      ),
+      (await read()).rateLimit?.windows.map(({ utilization }) => utilization),
     ).toEqual([0.02]);
   });
 
@@ -141,7 +158,7 @@ describe("readCodexUsage", () => {
     ["has not come back yet", RESET],
     ["has come back since", 1_798_865_000],
   ])(
-    "does not let a launch that was told nothing replace a newer usage with an old window that %s",
+    "do not let a launch that was told nothing replace a newer usage with an old window that %s",
     async (_case, resetsAt) => {
       write(SESSION, [
         line({ ...window(42, 300), resets_at: resetsAt }, null, {
@@ -150,9 +167,9 @@ describe("readCodexUsage", () => {
       ]);
       write("another", [line(window(90, 300))]);
       const record = createRateLimitRecord({ now: () => NOW });
-      for (const session of ["another", SESSION]) {
-        const usage = await readCodexUsage(login, session);
-        if (usage !== undefined) record.recordRateLimit(usage);
+      for (const sessionId of ["another", SESSION]) {
+        const { rateLimit } = await read({ sessionId });
+        if (rateLimit !== undefined) record.recordRateLimit(rateLimit);
       }
 
       expect(record.lastRateLimit()?.info.windows).toEqual([
@@ -164,14 +181,104 @@ describe("readCodexUsage", () => {
       ]);
     },
   );
+});
 
-  test.each([
-    ["the session told nothing", () => write(SESSION, ["{}"])],
-    ["the session has no record", () => write("another", ["{}"])],
-    ["codex never kept a session", () => {}],
-  ])("is undefined when %s", async (_case, prepare) => {
-    prepare();
+describe("the calls of readCodexUsage", () => {
+  const info = (tokens: object) => ({
+    last_token_usage: {
+      input_tokens: 1000,
+      cached_input_tokens: 600,
+      cache_write_input_tokens: 100,
+      output_tokens: 50,
+      ...tokens,
+    },
+    model_context_window: 400_000,
+  });
+  const call = (timestamp: string, tokens: object = {}) =>
+    line(null, null, { timestamp, info: info(tokens) });
 
-    expect(await readCodexUsage(login, SESSION)).toBeUndefined();
+  test("have the shape of those of claude", async () => {
+    write(SESSION, [call("2027-01-02T04:48:30.000Z")]);
+
+    expect((await read({ effort: "high" })).calls).toEqual([
+      {
+        kind: "request",
+        sequence: 0,
+        occurredAt: new Date("2027-01-02T04:48:30.000Z").getTime(),
+        model: "gpt-6.2-sol",
+        querySource: null,
+        effort: "high",
+        agentId: null,
+        costUsdMicros: 1410,
+        inputTokens: 300,
+        outputTokens: 50,
+        cacheReadTokens: 600,
+        cacheCreationTokens: 100,
+        contextWindowSize: 400_000,
+        durationMs: null,
+        statusCode: null,
+        errorType: null,
+      },
+    ]);
+  });
+
+  // 続けた起動は、前の起動と同じ記録に書き足す。
+  test("are only those of the launch, numbered from 0", async () => {
+    write(SESSION, [
+      call("2027-01-02T04:47:59.000Z", { output_tokens: 1 }),
+      call("2027-01-02T04:48:10.000Z", { output_tokens: 2 }),
+      call("2027-01-02T04:48:20.000Z", { output_tokens: 3 }),
+    ]);
+
+    expect(
+      (await read()).calls.map(({ sequence, outputTokens }) => [
+        sequence,
+        outputTokens,
+      ]),
+    ).toEqual([
+      [0, 2],
+      [1, 3],
+    ]);
+  });
+
+  test("come with the price of the whole session", async () => {
+    write(SESSION, [
+      call("2027-01-02T04:47:59.000Z"),
+      call("2027-01-02T04:48:10.000Z"),
+    ]);
+
+    expect((await read()).totalCostUsd).toBeCloseTo(0.00282);
+  });
+
+  test("leave out a line that only tells the windows", async () => {
+    write(SESSION, [
+      line(window(1, 300)),
+      call("2027-01-02T04:48:30.000Z"),
+      line(window(2, 300), null, { info: { last_token_usage: "?" } }),
+    ]);
+
+    expect((await read()).calls).toHaveLength(1);
+  });
+
+  test("never count fewer than no tokens outside the cache", async () => {
+    write(SESSION, [
+      call("2027-01-02T04:48:30.000Z", { cached_input_tokens: 1000 }),
+    ]);
+
+    expect((await read()).calls[0]?.inputTokens).toBe(0);
+  });
+});
+
+test.each([
+  ["the session told nothing", () => write(SESSION, ["{}"])],
+  ["the session has no record", () => write("another", ["{}"])],
+  ["codex never kept a session", () => {}],
+])("readCodexUsage finds nothing when %s", async (_case, prepare) => {
+  prepare();
+
+  expect(await read()).toEqual({
+    rateLimit: undefined,
+    calls: [],
+    totalCostUsd: null,
   });
 });

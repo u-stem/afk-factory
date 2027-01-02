@@ -24,11 +24,27 @@ const READ_TOOLS_NOTE = `# ツールの読み替え
 const READ_NOTE = `${READ_TOOLS_NOTE}
 - 読めるのは、作業のフォルダと、依頼の文が場所を示したファイルだけです。git は使えません。`;
 
-// 理由と消してよい条件は、`READ_TOOLS_NOTE` と同じ。書ける場所は、書かないと、断られてから別の書き方を探すため。
-const WORK_NOTE = `${READ_TOOLS_NOTE}
+// 道具の読み替えの理由と消してよい条件は、`READ_TOOLS_NOTE` と同じ。書ける場所は、書かないと、断られてから別の書き方を探すため。
+// コミットの2つは、claude では、Claude Code 自身が伝えている。
+// 理由: 書かないと、署名のないコミットを直す起動が1回増え、件名が、リポジトリの言語と形に合わないため(GPT-6.2 Sol で確かめた)。PR の題も、件名に揃えて作る。
+// 消してよい条件: この2つを外した実行で、署名と、履歴に合う件名が付くことを確かめたとき。
+function workNote(signature: string): string {
+  return `${READ_TOOLS_NOTE}
   - \`Bash\`: シェル
   - \`Edit\` と \`Write\`: \`apply_patch\`
-- 書けるのは、作業のフォルダ、一時フォルダ、ホームと、依頼の文が書くよう示した場所だけです。`;
+- 書けるのは、作業のフォルダ、一時フォルダ、ホームと、依頼の文が書くよう示した場所だけです。
+
+# コミットのメッセージ
+
+- 件名の言語と形（種類の付け方など）は、リポジトリの決まりに従ってください。決まりがなければ、\`git log\` の最近のコミットに揃えてください。${
+    signature === ""
+      ? ""
+      : `
+- 末尾に、空行を1つ空けて、次の署名をそのまま書いてください。ほかの署名は、書かないでください。
+
+${signature}`
+  }`;
+}
 
 /** コマンドと、codex の画像を開く道具とファイルを書き換える道具が、触れてよい場所。 */
 export type CodexAccess =
@@ -47,6 +63,8 @@ export type CodexAccess =
       readonly files: ReadonlyMap<string, FileAccess>;
       /** コマンドに足す環境変数。専用のホーム(`HOME`)を含む。 */
       readonly env: Readonly<Record<string, string>>;
+      /** コミットのメッセージの末尾に付けさせる署名。付けさせないなら空。 */
+      readonly signature: string;
     };
 
 /** 起動ごとの設定を作るための値。 */
@@ -128,7 +146,7 @@ export function codexConfigText(config: CodexLaunchConfig): string {
     config.budgetUsd,
   );
   const { access } = config;
-  const note = access.kind === "work" ? WORK_NOTE : READ_NOTE;
+  const note = access.kind === "work" ? workNote(access.signature) : READ_NOTE;
   const env = access.kind === "work" ? access.env : { HOME: EMPTY_HOME };
   const servers = Object.entries(config.mcpServers).flatMap(([name, url]) => [
     `[mcp_servers.${text(name)}]`,

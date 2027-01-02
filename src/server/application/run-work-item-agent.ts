@@ -1,4 +1,5 @@
 import { recordCallTotalsOf } from "@/server/application/fill-call-totals";
+import { NameOnly } from "@/server/application/loggable-error";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -116,6 +117,33 @@ function closeTelemetry(
     deps.logError(
       `Failed to close the telemetry connection of run ${runId}:`,
       error,
+    );
+  }
+}
+
+/**
+ * 起動が終わった後に知らせた、モデルを呼んだ記録を残す。残せなくても、投げない。
+ *
+ * 起動の間に送るエージェント(claude)では、何もしない。記録は、もう届いている。
+ *
+ * @param deps 記録の保存先と、ログ。
+ * @param runId 起動した実行の ID。
+ * @param connection `openTelemetry` が返した値。null なら、起動と結ぶ鍵がないので何もしない。
+ * @param calls 起動が知らせた記録(`AgentOutcome.calls`)。
+ */
+function recordCalls(
+  deps: Pick<RunWorkItemDeps, "apiCalls" | "logError">,
+  runId: string,
+  connection: ReturnType<typeof openTelemetry>,
+  calls: AgentOutcome["calls"],
+): void {
+  if (connection === null || calls === undefined || calls.length === 0) return;
+  try {
+    deps.apiCalls.addAll(runId, connection.launchKey, calls);
+  } catch (error) {
+    deps.logError(
+      `Failed to record the calls of a launch of run ${runId}:`,
+      new NameOnly(error),
     );
   }
 }
@@ -406,6 +434,7 @@ function createAgentSession(
         telemetry: connection?.target ?? null,
         signal: input.stop.signal,
       });
+      recordCalls(deps, input.runId, connection, outcome.calls);
     } finally {
       // 起動が終われば、送り先は使えなくする。どう終わっても閉じる。
       closeTelemetry(deps, input.runId, connection);

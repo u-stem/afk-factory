@@ -399,7 +399,9 @@ try {
   const limited = await run({ budgetUsd: 0.00003 });
   check(
     "stops at the budget",
-    limited.kind === "budget_exceeded" && api.count() < 10,
+    limited.kind === "budget_exceeded" &&
+      api.count() < 10 &&
+      limited.totalCostUsd !== null,
     { limited, calls: api.count() },
   );
   api.ask([]);

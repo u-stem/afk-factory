@@ -166,7 +166,7 @@ export type RunWorkItemDeps = {
     | "findLastOfSession"
   >;
   /** 起動が終わるたびに、その起動のモデルを呼んだ記録を読み、起動の記録に集計を書く。 */
-  readonly apiCalls: Pick<AgentApiCallRepository, "listByLaunch">;
+  readonly apiCalls: Pick<AgentApiCallRepository, "addAll" | "listByLaunch">;
   /**
    * PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。
    * 指摘を直した記録も、同じコミットごとに、1回だけ直すために読み、書く。

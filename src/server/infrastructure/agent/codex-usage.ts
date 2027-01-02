@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
+import { codexCostUsd, type CodexModel } from "@/server/domain/codex-model";
 import {
   CODEX_FIVE_HOUR_KEY,
   CODEX_WEEKLY_KEY,
 } from "@/server/domain/usage-window";
+import { codexTokensSchema } from "@/server/infrastructure/agent/codex-events";
 
 const windowSchema = z.object({
   used_percent: z.number(),
@@ -14,19 +17,31 @@ const windowSchema = z.object({
 });
 
 // 形が違う枠は、1つずつ捨てる。プランによって、2つ目がないことがある。
-const usageSchema = z.object({
+const limitsSchema = z.object({
+  // ほかの名前は、別に数える枠である。長さが同じだと混ざるので、読まない。
+  limit_id: z.literal("codex"),
+  primary: windowSchema.nullable().catch(null),
+  secondary: windowSchema.nullable().catch(null),
+});
+
+// モデルを1回呼ぶたびに書く行。枠と使ったトークン数の、どちらかだけのこともある。
+const countSchema = z.object({
   // codex が知らせを受け取って、行を書いた時刻。
   timestamp: z.iso.datetime().transform((text) => new Date(text)),
   payload: z.object({
     type: z.literal("token_count"),
-    rate_limits: z.object({
-      // ほかの名前は、別に数える枠である。長さが同じだと混ざるので、読まない。
-      limit_id: z.literal("codex"),
-      primary: windowSchema.nullable().catch(null),
-      secondary: windowSchema.nullable().catch(null),
-    }),
+    info: z
+      .object({
+        last_token_usage: codexTokensSchema,
+        model_context_window: z.number().nullable().catch(null),
+      })
+      .nullish()
+      .catch(null),
+    rate_limits: limitsSchema.nullish().catch(null),
   }),
 });
+
+type TokenCount = z.infer<typeof countSchema>;
 
 const FIVE_HOUR_MINUTES = 5 * 60;
 const WEEKLY_MINUTES = 7 * 24 * 60;
@@ -37,25 +52,23 @@ function keyOf(minutes: number): string {
   return `codex_${minutes}_minutes`;
 }
 
-/**
- * セッションの記録の1行から、利用の枠を読む。
- *
- * @param line `rollout-*.jsonl` の1行。
- * @returns 枠と、知らせを受け取った時刻。枠を1つも読めない行なら undefined。範囲を外れた時刻の枠は、含めない。
- *   `status` は、いつも `allowed` である。使い切ったことは、枠の使用率で分かる(`createCodexUsageStatus`)。
- */
-export function parseCodexUsageLine(line: string): RateLimitInfo | undefined {
+// セッションの記録の1行から、モデルを1回呼んだときの知らせを読む。ほかの行と、読めない行なら undefined。
+function parseTokenCount(line: string): TokenCount | undefined {
   let json: unknown;
   try {
     json = JSON.parse(line);
   } catch {
     return undefined;
   }
-  const parsed = usageSchema.safeParse(json);
-  if (!parsed.success) return undefined;
-  const { primary, secondary } = parsed.data.payload.rate_limits;
+  return countSchema.safeParse(json).data;
+}
+
+// 知らせから、利用の枠を読む。枠を1つも読めなければ undefined。範囲を外れた時刻の枠は、含めない。
+// `status` は、いつも `allowed` である。使い切ったことは、枠の使用率で分かる(`createCodexUsageStatus`)。
+function rateLimitOf(count: TokenCount): RateLimitInfo | undefined {
+  const { primary, secondary } = count.payload.rate_limits ?? {};
   const windows = [primary, secondary].flatMap((window) => {
-    if (window === null) return [];
+    if (window === null || window === undefined) return [];
     const resetsAt = new Date(window.resets_at * 1000);
     if (Number.isNaN(resetsAt.getTime())) return [];
     return [
@@ -71,32 +84,100 @@ export function parseCodexUsageLine(line: string): RateLimitInfo | undefined {
     status: "allowed",
     resetsAt: null,
     limitType: null,
-    observedAt: parsed.data.timestamp,
+    observedAt: count.timestamp,
     windows,
   };
 }
 
+/** 読む起動。 */
+type Launch = {
+  readonly sessionId: string;
+  /** 起動を始めた時刻。前の起動の呼び出しを、数えないために使う。 */
+  readonly startedAt: Date;
+  readonly model: CodexModel;
+  /** 渡した effort。渡していなければ null。codex は、自分で決めた値を知らせない。 */
+  readonly effort: string | null;
+};
+
+// この起動が、モデルを呼んだ記録。claude が送る記録と同じ形にする。
+function callsOf(
+  counts: readonly TokenCount[],
+  { startedAt, model, effort }: Launch,
+): readonly AgentApiCall[] {
+  return counts
+    .filter(({ timestamp }) => timestamp.getTime() >= startedAt.getTime())
+    .flatMap(({ timestamp, payload: { info } }) => {
+      if (info === null || info === undefined) return [];
+      const usage = info.last_token_usage;
+      const { cachedInputTokens, cacheWriteInputTokens } = usage;
+      return [
+        {
+          kind: "request",
+          occurredAt: timestamp.getTime(),
+          model,
+          querySource: null,
+          effort,
+          agentId: null,
+          costUsdMicros: Math.round(codexCostUsd(model, usage) * 1_000_000),
+          // claude と同じく、キャッシュの分を除いて数える。
+          inputTokens: Math.max(
+            0,
+            usage.inputTokens - cachedInputTokens - cacheWriteInputTokens,
+          ),
+          outputTokens: usage.outputTokens,
+          cacheReadTokens: cachedInputTokens,
+          cacheCreationTokens: cacheWriteInputTokens,
+          contextWindowSize: info.model_context_window,
+          durationMs: null,
+          statusCode: null,
+          errorType: null,
+        } as const,
+      ];
+    })
+    .map((call, sequence) => ({ ...call, sequence }));
+}
+
 /**
- * codex がセッションの記録に書いた、最後の利用の枠を読む。
+ * codex がセッションの記録に書いた、最後の利用の枠と、この起動がモデルを呼んだ記録を読む。
  *
- * `codex exec --json` の出力には、枠が載らない。記録には、起動が上限に達して失敗したときも、使い切った枠が残る(0.180.0 で確かめた)。
+ * `codex exec --json` の出力には、どちらも載らない。記録には、起動が上限に達して失敗したときも、使い切った枠が残る(0.180.0 で確かめた)。
  *
  * @param loginDir ファクトリー専用の codex のログインのフォルダ(`CODEX_HOME`)。
- * @param sessionId 読むセッション。
- * @returns 枠。続けた起動が何も知らせなかったときは、前の起動が受け取った、古い枠である。記録がないか、枠の行がなければ undefined。
+ * @param launch 読む起動。
+ * @returns `rateLimit` は枠。続けた起動が何も知らせなかったときは、前の起動が受け取った、古い枠である。記録がないか、枠の行がなければ undefined。
+ *   `calls` は、この起動の分だけである。
+ *   `totalCostUsd` は、前の起動の分も足した、セッションの合計(`AgentOutcome.totalCostUsd` と同じ)。モデルを呼んだ記録がなければ null。
  */
 export async function readCodexUsage(
   loginDir: string,
-  sessionId: string,
-): Promise<RateLimitInfo | undefined> {
-  const records = new Bun.Glob(`sessions/*/*/*/rollout-*-${sessionId}.jsonl`);
+  launch: Launch,
+): Promise<{
+  readonly rateLimit: RateLimitInfo | undefined;
+  readonly calls: readonly AgentApiCall[];
+  readonly totalCostUsd: number | null;
+}> {
+  const records = new Bun.Glob(
+    `sessions/*/*/*/rollout-*-${launch.sessionId}.jsonl`,
+  );
+  const counts: TokenCount[] = [];
   // 続けたセッションは、始めた日の同じファイルに書き足す。
   for await (const path of records.scan({ cwd: loginDir, absolute: true })) {
-    const lines = (await Bun.file(path).text()).split("\n");
-    for (const line of lines.toReversed()) {
-      const usage = parseCodexUsageLine(line);
-      if (usage !== undefined) return usage;
+    for (const line of (await Bun.file(path).text()).split("\n")) {
+      const count = parseTokenCount(line);
+      if (count !== undefined) counts.push(count);
     }
   }
-  return undefined;
+  const costs = counts.flatMap(({ payload: { info } }) =>
+    info === null || info === undefined
+      ? []
+      : [codexCostUsd(launch.model, info.last_token_usage)],
+  );
+  return {
+    totalCostUsd:
+      costs.length === 0 ? null : costs.reduce((sum, cost) => sum + cost, 0),
+    rateLimit: counts
+      .map(rateLimitOf)
+      .findLast((rateLimit) => rateLimit !== undefined),
+    calls: callsOf(counts, launch),
+  };
 }
