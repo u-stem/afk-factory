@@ -151,6 +151,7 @@ export function createSqliteIssueLeftoverStore(
           keptEntry: githubIssueLeftovers.keptEntry,
           reason: githubIssueClosures.reason,
           entry: githubIssueClosures.entry,
+          closedAt: githubIssueClosures.closedAt,
           gaveUpAt: githubIssueClosures.gaveUpAt,
         })
         .from(githubIssues)
@@ -168,7 +169,9 @@ export function createSqliteIssueLeftoverStore(
       if (row.keptAt !== null) {
         return { action: "keep", entry: storedDecisionEntry(row.keptEntry) };
       }
-      return row.reason === "left_open_after_merge" && row.gaveUpAt === null
+      // 閉じた後のコメントだけをあきらめた予定は、閉じてあるので、選んだことが効いている。
+      const stands = row.closedAt !== null || row.gaveUpAt === null;
+      return row.reason === "left_open_after_merge" && stands
         ? { action: "close", entry: storedDecisionEntry(row.entry) }
         : undefined;
     },

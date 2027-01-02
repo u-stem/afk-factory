@@ -391,6 +391,14 @@ describe("decisionOf", () => {
     expect(store.decisionOf("a")).toBeUndefined();
   });
 
+  test("still answers who closed the Issue when only its comment was given up", () => {
+    readOpen();
+
+    addClosure({ closedAt: FIRST, gaveUpAt: SECOND });
+
+    expect(store.decisionOf("a")).toEqual({ action: "close", entry: "mcp" });
+  });
+
   test("counts the choice to keep over a plan that gave up", () => {
     readOpen();
     addClosure({ gaveUpAt: SECOND });

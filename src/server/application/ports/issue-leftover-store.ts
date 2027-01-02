@@ -85,7 +85,7 @@ export interface IssueLeftoverStore {
   /**
    * タスクの元の Issue について、マージの後に選んだことを返す。
    *
-   * 残すと決めたときは `keep` である。閉じると選んだ予定(理由が `left_open_after_merge`)が、あきらめられていなければ `close` である。
+   * 残すと決めたときは `keep` である。閉じると選んだ予定(理由が `left_open_after_merge`)が、閉じてあるか、あきらめられていなければ `close` である。
    * 残すと決めた記録が、先に立つ。
    *
    * @param workItemId タスクの ID。
