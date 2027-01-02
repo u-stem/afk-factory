@@ -18,8 +18,8 @@ import { usePhoneWidth } from "@/client/hooks/use-phone-width";
  * 期間は、すべてのタブで共有する。
  * `period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)、
  * `onChangePeriod` は期間を選んだときに呼ぶ関数である。
- * `body` は、タブの本文と、数字を待つ間の骨組みを描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
- * `children` は、見せているタブの本文の代わりに出すもの(読めなかったときの画面)で、ふだんは空である。
+ * `body` は、タブの本文か、その代わりのもの(数字を待つ間の骨組みなど)を描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
+ * `children` は、見せているタブのルートを置く所で、何も描かない。
  */
 export function StatsPage({
   period,
