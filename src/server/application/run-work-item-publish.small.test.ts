@@ -361,6 +361,7 @@ function setUp(options: Options = {}) {
         options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         addLabel: async (input) => {
           labels.push({ ...input });
           return options.labelAnswer ?? { ok: true, detail: "" };

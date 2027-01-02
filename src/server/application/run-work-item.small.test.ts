@@ -564,6 +564,8 @@ type Options = {
   recordings?: readonly RunRecording[];
   /** 録画の台本と録画のファイルの、パスごとの大きさ(バイト)。省くと、どちらもない。 */
   recordingSizes?: Readonly<Record<string, number>>;
+  /** PR に録画と画像を貼った答え。省くと、貼れた。 */
+  captureAnswer?: { ok: boolean; detail: string };
   /** はじめから持つ、画面の撮影の記録。省くと、ない。 */
   screenshots?: readonly RunScreenshots[];
   /** 撮影のコマンドが書いた、使える画像の名前。省くと、画面の一覧だけを書く。 */
@@ -685,6 +687,10 @@ function setUp(options: Options = {}) {
   let elapsedMs = 0;
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
+  const captureComments: {
+    number: number;
+    files: readonly string[];
+  }[] = [];
   const created: {
     title: string;
     body: string;
@@ -851,6 +857,7 @@ function setUp(options: Options = {}) {
         options.mutationReport ?? { kind: "report", mutants: [] },
     },
     mutationTests,
+    recordingVideos: { open: async () => undefined },
     recordingFiles: {
       sizeOf: async (path) => options.recordingSizes?.[path],
     },
@@ -1115,6 +1122,13 @@ function setUp(options: Options = {}) {
     },
     pullRequests: {
       addLabel: async () => ({ ok: true, detail: "" }),
+      commentWithFiles: async ({ number, files }) => {
+        captureComments.push({
+          number,
+          files: files.map(({ name }) => name),
+        });
+        return options.captureAnswer ?? { ok: true, detail: "" };
+      },
       push: async ({ fullName, branch, sha }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
         stopAt("push");
@@ -1456,6 +1470,7 @@ function setUp(options: Options = {}) {
     cleanups,
     rateLimits,
     created,
+    captureComments,
     written,
     openings,
     mcpPlaces,
@@ -7412,6 +7427,63 @@ describe("createRunWorkItem", () => {
             ),
             implementPrompt(ITEM, () => NONCE),
           ]);
+        });
+
+        describe("posting to the pull request", () => {
+          const POSTING = {
+            ...SHOOTING,
+            run: { ...RUN, recording: true },
+            config: {
+              ...CONFIG,
+              recording: {
+                run: "bun record",
+                screenshots: true,
+                comment: true,
+              },
+            },
+          } satisfies Options;
+          const FILES = ["1-wide.png", "1-narrow.png", "recording.webm"];
+
+          test("posts the images and the recording in one comment, and not in the body", async () => {
+            const world = setUp(POSTING);
+
+            await world.start();
+
+            expect([
+              world.captureComments.map(({ files }) => files),
+              world.created[0]?.body.includes("1-wide.png"),
+              world.latest().result,
+              world.latest().failureDetail,
+            ]).toEqual([[FILES], false, "succeeded", undefined]);
+          });
+
+          test("posts nothing when the config does not ask for it", async () => {
+            const world = setUp({ ...POSTING, config: SHOOTS });
+
+            await world.start();
+
+            expect([
+              world.captureComments,
+              world.runScreenshots.rows().length,
+            ]).toEqual([[], 1]);
+          });
+
+          test("succeeds and tells why when it cannot post", async () => {
+            const world = setUp({
+              ...POSTING,
+              captureAnswer: { ok: false, detail: "no access" },
+            });
+
+            await world.start();
+
+            expect([
+              world.latest().result,
+              world.latest().failureDetail,
+            ]).toEqual([
+              "succeeded",
+              "could not post all of the recording and the screenshots to the pull request: no access",
+            ]);
+          });
         });
 
         // PR 前のレビューの指摘を直して、先頭が替わる実行。

@@ -33,7 +33,7 @@ const WIDTH_TEXTS = {
  *
  * @param target `dirs` は、実行の場所を置くフォルダ。`runId` は、レビューの実行の ID。`headSha` は、レビューする PR の先頭のコミット。
  * @param record PR を作った実行の、撮影の記録。なければ undefined。
- * @returns 画像ごとの、写す先と名前。撮ったコミットが `headSha` と違えば空。修正の後は撮り直さないので、直す前の画面を、今の画面と読ませないため。
+ * @returns 画像ごとの、写す先と名前。撮ったコミットが `headSha` と違えば空。修正で先頭が替わった後に、直す前の画面を、今の画面と読ませないため。
  */
 export function reviewScreenPlaces(
   target: {
@@ -58,7 +58,7 @@ export function reviewScreenPlaces(
 }
 
 /**
- * PR を作る直前に撮った画面の画像を、レビューの実行のフォルダに写す。
+ * PR を作った実行が撮った画面の画像を、レビューの実行のフォルダに写す。
  *
  * 元のフォルダは、撮影のコマンドが書ける場所なので、確かめてから写したものだけを読ませる。
  * 写す先は、タスクの画像と同じ `images/` の中である。流れの終わりに消え、公開する文からもパスが除かれる(`runImagesPath`)。

@@ -305,6 +305,7 @@ function setUp() {
       githubBackoff: backoff,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         // 強制しない push は、ほかの人のコミットが先頭にあると、断られる。
         push: async ({ sha }) => {
           if (head === PERSON_HEAD) {

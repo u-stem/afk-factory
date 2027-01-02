@@ -158,6 +158,7 @@ function host(
     log?: (message: string) => void;
     registry?: ProcessRegistry;
     retryDelaysMs?: readonly number[];
+    attachTimeoutMs?: number;
     onUnread?: (failure: string) => void;
   } = {},
 ): PullRequestHost {
@@ -169,6 +170,9 @@ function host(
     pushUrl: options.pushUrl ?? (() => origin),
     // 本物の待ちは、テストを遅くするだけなので、待たずに2回まで試し直す。
     retryDelaysMs: options.retryDelaysMs ?? [0, 0],
+    ...(options.attachTimeoutMs === undefined
+      ? {}
+      : { attachTimeoutMs: options.attachTimeoutMs }),
     ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.registry === undefined ? {} : { registry: options.registry }),
     onUnread: options.onUnread,
@@ -1954,4 +1958,149 @@ describe("addLabel", () => {
       expect(existsSync(join(folder, "args"))).toBe(false);
     },
   );
+});
+
+describe("commentWithFiles", () => {
+  const MARKER = "<!-- marker -->";
+  const VIEWED = (comments: readonly object[]) =>
+    `if [ "$ACTION" = view ]; then echo '${JSON.stringify({ comments })}'; exit 0; fi`;
+  // 添えたファイルを、gh が読む時点の中身で写す。終わると、一時フォルダごと消えるため。
+  const copyFiles = () =>
+    `cp -R "$(dirname "$(cat "${folder}/body-path")")" "${folder}/sent"`;
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const INPUT = {
+    fullName: FULL_NAME,
+    number: 42,
+    body: `${MARKER}\n\n![a](1-wide.png)`,
+    marker: MARKER,
+    files: [
+      { name: "1-wide.png", open: async () => bytes("image") },
+      {
+        name: "recording.webm",
+        open: async () => new Response("video").body ?? undefined,
+      },
+    ],
+  };
+  const wrote = () => existsSync(join(folder, "body"));
+
+  test("writes one comment with the files next to the body", async () => {
+    const gh = fakeGh(`${VIEWED([])}\n${copyFiles()}`);
+
+    expect(await host({ command: gh }).commentWithFiles(INPUT)).toEqual({
+      ok: true,
+      detail: "",
+    });
+
+    const work = join(recorded("body-path"), "..");
+    expect(recorded("args").trimEnd().split("\n")).toEqual([
+      "pr",
+      "comment",
+      "42",
+      "-R",
+      FULL_NAME,
+      "--body-file",
+      join(work, "body.md"),
+      "--attach",
+      join(work, "1-wide.png"),
+      "--attach",
+      join(work, "recording.webm"),
+    ]);
+    expect([
+      recorded("body"),
+      recorded("sent/1-wide.png"),
+      recorded("sent/recording.webm"),
+      existsSync(work),
+    ]).toEqual([INPUT.body, "image", "video", false]);
+  });
+
+  test("does not write again when the user already has a comment with the marker", async () => {
+    const gh = fakeGh(
+      VIEWED([{ body: `a\\n${MARKER}`, viewerDidAuthor: true }]),
+    );
+
+    expect([
+      await host({ command: gh }).commentWithFiles(INPUT),
+      wrote(),
+    ]).toEqual([{ ok: true, detail: "" }, false]);
+  });
+
+  test("writes when only another person has the marker", async () => {
+    const gh = fakeGh(VIEWED([{ body: MARKER, viewerDidAuthor: false }]));
+
+    await host({ command: gh }).commentWithFiles(INPUT);
+
+    expect(wrote()).toBe(true);
+  });
+
+  test.each([
+    [
+      "could not be read",
+      "echo 'no access' >&2; exit 1",
+      "gh pr view failed: no access",
+    ],
+    ["are not JSON", "echo nothing", "gh pr view printed no comments"],
+    ["have another shape", "echo '{}'", "gh pr view printed no comments"],
+  ])("does not write when the comments %s", async (_case, script, detail) => {
+    expect([
+      await host({ command: fakeGh(script) }).commentWithFiles(INPUT),
+      wrote(),
+    ]).toEqual([{ ok: false, detail }, false]);
+  });
+
+  test("does not write when a file cannot be opened", async () => {
+    const files = [
+      ...INPUT.files,
+      { name: "2-wide.png", open: async () => undefined },
+    ];
+
+    expect([
+      await host({ command: fakeGh(VIEWED([])) }).commentWithFiles({
+        ...INPUT,
+        files,
+      }),
+      wrote(),
+    ]).toEqual([{ ok: false, detail: "could not read 2-wide.png" }, false]);
+  });
+
+  test("answers a failure when a file breaks while it is copied", async () => {
+    const files = [
+      {
+        name: "recording.webm",
+        open: async () =>
+          new ReadableStream<Uint8Array>({
+            pull() {
+              throw new Error("became shorter");
+            },
+          }),
+      },
+    ];
+
+    const answer = await host({ command: fakeGh(VIEWED([])) }).commentWithFiles(
+      { ...INPUT, files },
+    );
+
+    expect(answer.ok).toBe(false);
+    expect(answer.detail).toStartWith("could not copy the files to attach: ");
+    expect(wrote()).toBe(false);
+  });
+
+  test("puts the reason gh printed in the detail", async () => {
+    const gh = fakeGh(`${VIEWED([])}\necho 'too large' >&2; exit 1`);
+
+    expect(await host({ command: gh }).commentWithFiles(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr comment failed: too large",
+    });
+  });
+
+  test("gives up the upload at its own limit", async () => {
+    const gh = fakeGh(`${VIEWED([])}\nsleep 30`);
+
+    expect(
+      await host({ command: gh, attachTimeoutMs: 300 }).commentWithFiles(INPUT),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr comment could not run or did not finish",
+    });
+  });
 });

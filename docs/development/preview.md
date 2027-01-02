@@ -152,9 +152,10 @@ pw screenshot --filename="$SHOTS/assistant.png" || exit 1
 
 `bun --no-install tools/recording/main.ts` が、見本の画面で台本の操作を流し、WebM の録画を残す。
 
-- 「録画を残す」が入のタスクで、ファクトリーが PR を作る直前に流す
+- 「録画を残す」が入のタスクで、ファクトリーが PR を作るか更新する直前に流す
   - `.afktory/config.json` の `recording` のコマンドである
   - 流す条件は、[pipeline.md](../factory/pipeline.md) の「操作の録画」にある
+  - 残した録画と画像は、PR のコメントに貼る（`recording.comment`）
 - 上の「Playwright で撮る」の代わりにはならない
   - 見た目は、これまでどおり、画像を撮って見る
 

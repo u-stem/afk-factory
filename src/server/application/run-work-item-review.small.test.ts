@@ -681,6 +681,7 @@ function setUp(options: Options = {}) {
     mutationReport: { read: async () => ({ kind: "missing" }) },
     runOutputs: { prepare: async () => {}, take: async () => {} },
     mutationTests: createFakeMutationTests(),
+    recordingVideos: { open: async () => undefined },
     recordingFiles: {
       sizeOf: () => Promise.reject(new Error("not used")),
     },
@@ -923,6 +924,7 @@ function setUp(options: Options = {}) {
     },
     pullRequests: {
       addLabel: async () => ({ ok: true, detail: "" }),
+      commentWithFiles: async () => ({ ok: true, detail: "" }),
       push: async () => {
         throw new Error("a review pushes nothing");
       },

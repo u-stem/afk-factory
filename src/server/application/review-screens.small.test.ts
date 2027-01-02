@@ -103,7 +103,7 @@ describe("the captured screens that a review reads", () => {
     ]);
   });
 
-  // 修正の後は撮り直さないので、記録は古いコミットのままである。直した所を、直っていないと読ませない。
+  // 修正の後も、読むのは PR を作った実行の記録なので、古いコミットのままである。直した所を、直っていないと読ませない。
   test("are left out when they show another commit", async () => {
     expect((await write(PARTIAL, { headSha: "b".repeat(40) })).screens).toBe(
       undefined,

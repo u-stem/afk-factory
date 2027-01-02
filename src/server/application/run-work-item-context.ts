@@ -59,7 +59,10 @@ import type { ReadProductStage } from "@/server/application/ports/product-stage"
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
-import type { RecordingFiles } from "@/server/application/ports/recording-files";
+import type {
+  RecordingFiles,
+  RecordingVideos,
+} from "@/server/application/ports/recording-files";
 import type {
   RepoConfig,
   RepoConfigRead,
@@ -273,6 +276,8 @@ export type RunWorkItemDeps = {
   readonly mutationTests: MutationTestRepository;
   /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめる。 */
   readonly recordingFiles: RecordingFiles;
+  /** 録画を、PR のコメントに貼るために開く。 */
+  readonly recordingVideos: RecordingVideos;
   /** 録画を録れたか、録れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
   readonly runRecordings: RunRecordingRepository;
   /** 撮影のコマンドが画像を書くフォルダを、作り直し、確かめ、消す。 */
@@ -284,7 +289,13 @@ export type RunWorkItemDeps = {
   readonly agentVersion: AgentVersionSource;
   readonly pullRequests: Pick<
     PullRequestHost,
-    "push" | "create" | "findOpen" | "rewriteBody" | "state" | "addLabel"
+    | "push"
+    | "create"
+    | "findOpen"
+    | "rewriteBody"
+    | "state"
+    | "addLabel"
+    | "commentWithFiles"
   >;
   /** 修正の実行が、始めた依頼の内容を読み、中身ごとの答えを書く。 */
   readonly changeRequests: Pick<

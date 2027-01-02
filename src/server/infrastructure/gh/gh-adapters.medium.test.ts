@@ -104,6 +104,14 @@ const CALLS: {
       port.rewriteBody({ fullName: REPO, number: 1, rewrite: (body) => body }),
     addLabel: (port) =>
       port.addLabel({ fullName: REPO, number: 1, label: "afk" }),
+    commentWithFiles: (port) =>
+      port.commentWithFiles({
+        fullName: REPO,
+        number: 1,
+        body: "Body",
+        marker: "marker",
+        files: [],
+      }),
     close: (port) => port.close({ fullName: REPO, number: 1 }),
     state: (port) => port.state(REPO, 1),
     states: (port) => port.states(REPO, [1]),
@@ -262,6 +270,7 @@ describe("createGhAdapters without a network", () => {
     ["pullRequests", "create"],
     ["pullRequests", "rewriteBody"],
     ["pullRequests", "addLabel"],
+    ["pullRequests", "commentWithFiles"],
     ["pullRequests", "close"],
   ] as const;
 

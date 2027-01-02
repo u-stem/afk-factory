@@ -211,6 +211,7 @@ function setUp({ history, check, fix }: Failure, idleFirst = false) {
       },
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         push: async ({ branch, sha }) => {
           gitOk([
             `--git-dir=${cloneDir()}`,

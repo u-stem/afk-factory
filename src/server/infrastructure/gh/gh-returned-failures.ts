@@ -190,6 +190,7 @@ export function pullRequestHostJudges(
     findOpen: () => undefined,
     rewriteBody: ofDetail,
     addLabel: ofDetail,
+    commentWithFiles: ofDetail,
     close: ofDetail,
     state: () => undefined,
     states: () => undefined,

@@ -661,7 +661,7 @@ export const runMutationTests = sqliteTable(
   ],
 );
 
-// 録画の記録。リポジトリの設定に `recording` があり、「録画を残す」が入の実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
+// 録画の記録。リポジトリの設定に `recording` があり、「録画を残す」が入の実行が、画面のコードを変えた PR を作るか更新する直前に、コマンドを流したか、流せなかったときに書く。
 // 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで録り直したときは、置き換える。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runRecordings = sqliteTable("run_recordings", {
@@ -685,7 +685,7 @@ export const runRecordings = sqliteTable("run_recordings", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 画面の撮影の記録。リポジトリの設定に `recording.screenshots` があり、見本のある設計で実装した実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
+// 画面の撮影の記録。リポジトリの設定に `recording.screenshots` があり、見本のある設計で実装した実行が、画面のコードを変えた PR を作るか更新する直前に、コマンドを流したか、流せなかったときに書く。
 // 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで撮り直したときは、置き換える。
 // 録画の記録(`run_recordings`)とは、有無も、途中の状態も、別々に動くので、表を分ける。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

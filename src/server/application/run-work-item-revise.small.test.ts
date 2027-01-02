@@ -28,7 +28,10 @@ import type {
   LeakScanResult,
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
-import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
   Run,
@@ -47,6 +50,7 @@ import {
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRecordings,
   createFakeRunRequirements,
   fakeContext,
   NO_GIT,
@@ -86,6 +90,7 @@ import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
+import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RunLimit } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
@@ -501,6 +506,10 @@ type Options = {
    * コミットの並び(`commits`)とは別に決める。省くと、次に読むコミットの並びの最後。
    */
   branchHeads?: readonly (string | undefined)[];
+  /** PR に録画を貼った答え。省くと、貼れた。 */
+  captureAnswer?: { ok: boolean; detail: string };
+  /** 前の流れが残した、操作の録画の記録。 */
+  recordings?: readonly RunRecording[];
   /**
    * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
    * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
@@ -624,6 +633,12 @@ function setUp(options: Options = {}) {
   // 中身の ID ごとの、今の答え。消した答えは null。
   const savedReplies = new Map<string, ChangeRequestReply | null>();
   let prChangesFailed = 0;
+  const captureComments: {
+    number: number;
+    body: string;
+    files: readonly string[];
+  }[] = [];
+  const runRecordings = createFakeRunRecordings(options.recordings);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
@@ -822,6 +837,8 @@ function setUp(options: Options = {}) {
   const deps = {
     ...base,
     claimChecks,
+    runRecordings,
+    recordingFiles: { sizeOf: async () => 10 },
     prePrReviews:
       options.prePrReviews ??
       (options.priorFix === undefined
@@ -1013,6 +1030,19 @@ function setUp(options: Options = {}) {
     },
     pullRequests: {
       addLabel: async () => ({ ok: true, detail: "" }),
+      commentWithFiles: async ({
+        number,
+        body,
+        files,
+      }: Parameters<PullRequestHost["commentWithFiles"]>[0]) => {
+        publishOrder.push("comment");
+        captureComments.push({
+          number,
+          body,
+          files: files.map(({ name }) => name),
+        });
+        return options.captureAnswer ?? { ok: true, detail: "" };
+      },
       push: async ({
         fullName,
         branch,
@@ -1292,6 +1322,8 @@ function setUp(options: Options = {}) {
     rewritten,
     sectionScans,
     publishOrder,
+    captureComments,
+    runRecordings,
     bodyScans,
     copyReads,
     control,
@@ -9759,5 +9791,150 @@ describe("the material that a revision run hands to the agent", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).not.toContain("守る条件");
+  });
+});
+
+describe("the recording of a revision run", () => {
+  const UI_CHANGE = [fileChange("src/search.tsx")];
+  const RECORDS = {
+    ...CONFIG,
+    recording: { run: "bun record", comment: true },
+  };
+  const RECORDING = {
+    run: { ...REVISION, recording: true },
+    config: RECORDS,
+    addedChanges: UI_CHANGE,
+  } satisfies Options;
+  const recordedAt = (headSha: string): RunRecording => ({
+    runId: REVISION.id,
+    headSha,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "recorded",
+    reason: null,
+  });
+
+  test("records the revised commit and posts it after the push, before the run ends", async () => {
+    const world = setUp(RECORDING);
+
+    await world.start();
+
+    expect([
+      world.runRecordings.rows(),
+      world.captureComments.map(({ number, files }) => [number, files]),
+      world.captureComments[0]?.body.includes(
+        `captures:${REVISION.id}:${NEW_COMMIT}`,
+      ),
+      world.publishOrder.slice(-3),
+      world.latest().result,
+    ]).toEqual([
+      [recordedAt(NEW_COMMIT)],
+      [[7, ["recording.webm"]]],
+      true,
+      ["rewrite", "comment", "finish"],
+      "succeeded",
+    ]);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the config does not post it",
+      { config: { ...CONFIG, recording: { run: "bun record" } } },
+    ],
+    [
+      "the run changed no UI code",
+      { addedChanges: [fileChange("src/search.ts")] },
+    ],
+    ["the recording is turned off", { run: REVISION }],
+  ])("neither records nor posts when %s", async (_case, options) => {
+    const world = setUp({ ...RECORDING, ...options });
+
+    await world.start();
+
+    expect([
+      world.commands.includes("bun record"),
+      world.captureComments,
+      world.latest().result,
+    ]).toEqual([false, [], "succeeded"]);
+  });
+
+  test("succeeds and tells why when it cannot post", async () => {
+    const world = setUp({
+      ...RECORDING,
+      captureAnswer: { ok: false, detail: "no access" },
+    });
+
+    await world.start();
+
+    expect(world.latest().result).toBe("succeeded");
+    expect(world.latest().failureDetail).toContain(
+      "could not post all of the recording and the screenshots to the pull request: no access",
+    );
+  });
+
+  test("does not push when the pull request was closed while it recorded", async () => {
+    const open: PullRequestStatus = {
+      state: "open",
+      mergeable: "mergeable",
+      baseRefName: "main",
+      headSha: null,
+      approved: false,
+      autoMerge: false,
+    };
+    const reads = setUp(RECORDING);
+    await reads.start();
+    // 録った後の読み直しだけが、閉じた PR を見る。
+    const world = setUp({
+      ...RECORDING,
+      prStatuses: [
+        ...reads.stateReads.slice(1).map(() => open),
+        { state: "closed" },
+      ],
+    });
+
+    await world.start();
+
+    expect([
+      world.commands.includes("bun record"),
+      world.pushes,
+      world.captureComments,
+      world.latest().failureKind,
+    ]).toEqual([true, [], [], "publish_failed"]);
+  });
+
+  test("tells the agent where the script is only when it posts", async () => {
+    const script = "/out/recording-script.ts";
+    const on = setUp(RECORDING);
+    const off = setUp({
+      ...RECORDING,
+      config: { ...CONFIG, recording: { run: "bun record" } },
+    });
+    await on.start();
+    await off.start();
+
+    expect([
+      on.requests[0]?.prompt.includes(script),
+      off.requests[0]?.prompt.includes(script),
+    ]).toEqual([true, false]);
+  });
+
+  test("cleans up a recording that stopped on the way before it verifies", async () => {
+    const world = setUp({
+      ...RECORDING,
+      run: { ...PUBLISHING, recording: true },
+      recordings: [
+        {
+          runId: REVISION.id,
+          headSha: NEW_COMMIT,
+          createdAt: NOW,
+          state: "started",
+        },
+      ],
+      clean: false,
+    });
+
+    await world.start();
+
+    expect(world.restores[0]?.[2]).toBe(NEW_COMMIT);
   });
 });

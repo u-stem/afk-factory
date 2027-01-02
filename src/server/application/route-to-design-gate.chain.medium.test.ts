@@ -411,6 +411,7 @@ function world(setup: Setup = {}) {
       reviewReport: REVIEW_REPORT_FORMAT,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         push: async () => ({ ok: true, detail: "" }),
         create: async () => ({
           ok: true,

@@ -988,6 +988,7 @@ export function fakeContext(
       runOutputs: { prepare: async () => {}, take: async () => {} },
       mutationTests: createFakeMutationTests(),
       recordingFiles: { sizeOf: unused },
+      recordingVideos: { open: unused },
       runRecordings: createFakeRunRecordings(),
       screenshotFiles: createFakeScreenshotFiles(),
       runScreenshots: createFakeRunScreenshots(),
@@ -995,6 +996,7 @@ export function fakeContext(
       agentVersion: { read: unused },
       pullRequests: {
         addLabel: unused,
+        commentWithFiles: unused,
         push: unused,
         create: unused,
         findOpen: unused,

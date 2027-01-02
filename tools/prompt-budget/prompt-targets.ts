@@ -672,6 +672,7 @@ function* revisions(sample: Sample): Iterable<string> {
           current: sample.body,
           since: { head: word, paths: [word] },
         },
+        screenScript: { path: word, screens: true },
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>

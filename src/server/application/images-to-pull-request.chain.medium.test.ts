@@ -135,6 +135,7 @@ function setUp() {
       imageFiles: createRunImageFiles(),
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         push: async ({ sha }) => {
           pullRequest.head = sha;
           return { ok: true, detail: "" };
