@@ -1228,9 +1228,9 @@ const sleepGuard = createCaffeinateSleepGuard({
   env: process.env,
   registry,
 });
+const codexUsage = createCodexUsage(systemClock);
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
 // ログインの答えは、着手の確かめと画面の状態の読み出しで分け合う(実行が終わるたびに捨てる。`runSettled` を参照)。
-const codexUsage = createCodexUsage(systemClock);
 const factoryStatus = createCachedLoginStatus(
   createCodexUsageStatus(
     createClaudeLogin({
