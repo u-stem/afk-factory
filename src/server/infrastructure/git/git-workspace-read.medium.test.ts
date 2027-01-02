@@ -1192,6 +1192,60 @@ describe("readBlob", () => {
       kind: "too_large",
     });
   });
+
+  // 中身を、複製のオブジェクトに直に置く。
+  async function storedOidOf(text: string): Promise<string> {
+    commitTreeChanges();
+    await synced();
+    writeFileSync(join(folder, "stored"), text);
+    return gitOk([
+      `--git-dir=${cloneDir()}`,
+      "hash-object",
+      "-w",
+      join(folder, "stored"),
+    ]).trim();
+  }
+
+  test.each([
+    ["drops the byte order mark", undefined, "on: push\n"],
+    [
+      "keeps the byte order mark on request",
+      { keepBom: true },
+      "\ufeffon: push\n",
+    ],
+  ])("%s", async (_case, options, text) => {
+    const oid = await storedOidOf("\ufeffon: push\n");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024, options)).toEqual({
+      kind: "text",
+      text,
+    });
+  });
+
+  test.each([
+    ["a text without a line feed at its end", "on: push"],
+    ["an empty text", ""],
+  ])("reads %s as it is with the byte order mark", async (_case, text) => {
+    const oid = await storedOidOf(text);
+
+    expect(
+      await workspace().readBlob(FULL_NAME, oid, 1024, { keepBom: true }),
+    ).toEqual({ kind: "text", text });
+  });
+
+  test("refuses an object that is not a file", async () => {
+    const { to } = commitTreeChanges();
+    await synced();
+    const tree = gitOk([
+      `--git-dir=${cloneDir()}`,
+      "rev-parse",
+      `${to}^{tree}`,
+    ]).trim();
+
+    await expect(
+      workspace().readBlob(FULL_NAME, tree, 1024, { keepBom: true }),
+    ).rejects.toThrow("not a blob");
+  });
 });
 
 describe("readTreeFile", () => {

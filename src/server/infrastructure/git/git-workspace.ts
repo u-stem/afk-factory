@@ -510,17 +510,34 @@ export function createGitWorkspace(options: {
     return result.stdout;
   }
 
+  // blob の中身を、BOM を残して読む。
+  // 出力の復号は、先頭の BOM だけを落とす。`--batch` は、中身の前に1行を書き、後ろに改行を足すので、中身の BOM が残る。
+  async function blobWithBom(gitDir: string, oid: string): Promise<string> {
+    const stdout = await must("cat-file", ["--batch"], {
+      gitDir,
+      stdin: batchCheckInput([oid]),
+    });
+    // `blob` を名指しする読み方と違い、ほかの種類も読めてしまうので、確かめる。
+    if (!stdout.startsWith(`${oid} blob `)) {
+      throw new Error(`not a blob: ${oid}`);
+    }
+    return stdout.slice(stdout.indexOf("\n") + 1, -1);
+  }
+
   // blob を、バイト数の上限を確かめてから読む。NUL を含めばバイナリ。
   async function readBlobAt(
     gitDir: string,
     oid: string,
     maxBytes: number,
+    keepBom = false,
   ): Promise<BlobRead> {
     const size = Number(
       (await must("cat-file", ["-s", oid], { gitDir })).trim(),
     );
     if (size > maxBytes) return { kind: "too_large" };
-    const text = await must("cat-file", ["blob", oid], { gitDir });
+    const text = keepBom
+      ? await blobWithBom(gitDir, oid)
+      : await must("cat-file", ["blob", oid], { gitDir });
     return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
   }
 
@@ -1929,8 +1946,8 @@ export function createGitWorkspace(options: {
       });
     },
 
-    async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {
-      return readBlobAt(clonePath(fullName), oid, maxBytes);
+    async readBlob(fullName, oid, maxBytes, options): Promise<BlobRead> {
+      return readBlobAt(clonePath(fullName), oid, maxBytes, options?.keepBom);
     },
 
     async readTreeFile(fullName, sha, path, maxBytes): Promise<TreeFileRead> {

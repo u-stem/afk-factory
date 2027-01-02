@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { expectForAll } from "@tools/test-support/property.test-support";
+import { array, constantFrom, tuple } from "fast-check";
+
 import {
   hiddenCharacterRuns,
   showHiddenCharacters,
+  showHiddenCharactersOfSides,
 } from "@/server/domain/hidden-characters";
 
 describe("hiddenCharacterRuns", () => {
@@ -87,5 +91,96 @@ describe("showHiddenCharacters", () => {
       text: "値 \u2764\ufe0f\r\n",
       count: 0,
     });
+  });
+});
+
+describe("showHiddenCharactersOfSides", () => {
+  test("writes the characters of both sides as marks", () => {
+    expect(showHiddenCharactersOfSides("a\u200b", "a\u202e")).toEqual({
+      before: "a<hidden U+200B>",
+      after: "a<hidden U+202E>",
+      hiddenAfter: true,
+    });
+  });
+
+  test("numbers long runs that begin with the same characters", () => {
+    const start = "\u{e0100}".repeat(4);
+
+    expect(
+      showHiddenCharactersOfSides(`${start}\u{e0101}`, `${start}\u{e0102}`),
+    ).toEqual({
+      before: "<hidden U+E0100 U+E0100 U+E0100 U+E0100 and 1 more, #1>",
+      after: "<hidden U+E0100 U+E0100 U+E0100 U+E0100 and 1 more, #2>",
+      hiddenAfter: true,
+    });
+  });
+
+  test("gives the same long run the same number on both sides", () => {
+    const run = "\u{e0100}".repeat(5);
+    const { before, after } = showHiddenCharactersOfSides(run, run);
+
+    expect(after).toBe(before);
+  });
+
+  test("keeps a text that looks like a mark apart from a real one", () => {
+    expect(showHiddenCharactersOfSides("a<hidden U+200B>", "a\u200b")).toEqual({
+      before: "a<literal hidden U+200B>",
+      after: "a<hidden U+200B>",
+      hiddenAfter: true,
+    });
+  });
+
+  test("returns the sides without hidden characters as they are", () => {
+    expect(
+      showHiddenCharactersOfSides("a<hidden U+200B>", "a<hidden U+202E>"),
+    ).toEqual({
+      before: "a<hidden U+200B>",
+      after: "a<hidden U+202E>",
+      hiddenAfter: false,
+    });
+  });
+
+  test("tells no hidden character when the change takes it away", () => {
+    expect(showHiddenCharactersOfSides("a\u200b", "a")).toEqual({
+      before: "a<hidden U+200B>",
+      after: "a",
+      hiddenAfter: false,
+    });
+  });
+
+  test.each([
+    ["before", null, "a", { before: null, after: "a", hiddenAfter: false }],
+    ["after", "a", null, { before: "a", after: null, hiddenAfter: false }],
+  ])("leaves the missing side empty (%s)", (_case, before, after, shown) => {
+    expect(showHiddenCharactersOfSides(before, after)).toEqual(shown);
+  });
+
+  test("never makes two different texts look the same", async () => {
+    const piece = constantFrom(
+      "a",
+      "<",
+      "hidden ",
+      "<hidden U+200B>",
+      "<literal hidden U+200B>",
+      "\u200b",
+      "\u202e",
+      "\u200b".repeat(4),
+      "\u{1f468}",
+      "\u200d",
+    );
+    const text = array(piece, { maxLength: 4 }).map((pieces) =>
+      pieces.join(""),
+    );
+
+    // 別々に作った2つの文は、ほとんど似ないので、1か所だけが違う文を比べる。
+    await expectForAll(
+      tuple(text, piece, piece, text),
+      ([start, old, now, end]) => {
+        const before = start + old + end;
+        const after = start + now + end;
+        const shown = showHiddenCharactersOfSides(before, after);
+        return (shown.before === shown.after) === (before === after);
+      },
+    );
   });
 });

@@ -1,4 +1,7 @@
-import type { CiFileEntry } from "@/client/features/work-items/api/work-items-api";
+import type {
+  CiFileContentAnswer,
+  CiFileEntry,
+} from "@/client/features/work-items/api/work-items-api";
 
 /** 足した行と消した行の合計がこれを超えたら、最初は畳む。 */
 export const COLLAPSE_LINES = 400;
@@ -20,6 +23,22 @@ export function showsDiff(file: CiFileEntry): boolean {
     file.added === null ||
     file.deleted === null ||
     file.added + file.deleted > 0
+  );
+}
+
+/**
+ * 変更の後のファイルに、見えない文字が残るか。残るファイルには、注意の文を添える。
+ *
+ * @param file 一覧の1つのファイル。パスとリンク先に残るかを答える。
+ * @param content 中身を読んだ答え。まだ読んでいなければ undefined。
+ */
+export function leavesHiddenCharacters(
+  file: Pick<CiFileEntry, "hasHiddenCharacters">,
+  content: CiFileContentAnswer | undefined,
+): boolean {
+  return (
+    file.hasHiddenCharacters ||
+    (content?.kind === "text" && content.hasHiddenCharacters)
   );
 }
 
