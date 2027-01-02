@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { AddWindowPage } from "@/client/app/add-window-page";
 import { AppShell } from "@/client/app/app-shell";
 import {
   LoadFailurePage,
@@ -274,7 +275,7 @@ const rootRoute = createRootRoute({
       savedFilters: savedFilters.value ?? [],
     };
   }),
-  component: AppShell,
+  component: RootScreen,
   notFoundComponent: NotFoundPage,
   // 枠そのものの例外では、枠の外に出すので、画面全体の中央に置く版を使う。
   errorComponent: ShellErrorPage,
@@ -287,6 +288,20 @@ function useIsDrawn(routeId: string): boolean {
     select: (state) => state.matches.some((match) => match.routeId === routeId),
   });
 }
+
+// 入力だけの画面は、アプリの枠を出さずに描く。ほかの画面は、枠の中に描く。
+function RootScreen() {
+  return useIsDrawn("/add-item") ? <Outlet /> : <AppShell />;
+}
+
+// タスクの追加の入力だけを出す画面。読むものは、ルートの loader だけで足りる。
+const addItemRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/add-item",
+  component: AddWindowPage,
+  // 枠がないので、画面全体の中央に置く版を使う。
+  errorComponent: ShellErrorPage,
+});
 
 // フィルターの、URL の問い合わせ。`filter` は条件で、省くと画面の初めの絞り方(`defaultFilterOf`)になる。
 // `saved` は、選んだ、保存したフィルターの ID。条件を変えても残し、上書きできるようにする。
@@ -1844,6 +1859,7 @@ function ProductSettingsRoute() {
 
 const routeTree = rootRoute.addChildren([
   workItemsRoute,
+  addItemRoute,
   historyRoute,
   ...oldListRoutes,
   oldHistoryRoute,

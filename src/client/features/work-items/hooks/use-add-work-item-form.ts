@@ -8,7 +8,10 @@ import {
   addWorkItemWithImages,
   type RepositorySetup,
 } from "@/client/features/work-items/api/work-items-api";
-import { useAttachedImages } from "@/client/features/work-items/hooks/use-attached-images";
+import {
+  type AttachedImages,
+  useAttachedImages,
+} from "@/client/features/work-items/hooks/use-attached-images";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   addedMessage,
@@ -45,6 +48,11 @@ import {
   kindRestrictionParts,
   setupTargetOf,
 } from "@/client/features/work-items/lib/kind-availability";
+import {
+  restoreUnconfirmed,
+  sendMarked,
+  type SentDraftStore,
+} from "@/client/features/work-items/lib/sending-draft";
 import { startAfterToSend } from "@/client/features/work-items/lib/start-after-input";
 import {
   type CauseChoice,
@@ -75,6 +83,15 @@ import { ADDABLE_KINDS, isWorkItemKind } from "@/shared/work-item-labels";
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
+// 送信の印を置く localStorage のキー。値は、下書きと同じ文字列(`serializeDraft`)。
+const SENT_DRAFT_STORAGE_KEY = "work-item-draft-sending";
+
+const sentDraftStore: SentDraftStore = {
+  read: () =>
+    readStoredDraft(SENT_DRAFT_STORAGE_KEY, (saved) => saved ?? undefined),
+  write: (sent) => writeStoredDraft(SENT_DRAFT_STORAGE_KEY, sent),
+};
+
 function readDraft(): DraftRead<AddFormValues> {
   return readStoredDraft(DRAFT_STORAGE_KEY, parseDraft);
 }
@@ -100,6 +117,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * トーストも閉じた後に出すのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
  * 保存の途中に閉じて開き直されたら、前の開き方で始めた保存の結果は、開き直した後の入力、エラー、知らせ、下書き、開閉に触れない。
  * ただし追加の成功は、開き直した後も追加した入力のままなら、二重に追加しないよう、続けて追加の成功と同じく空に戻して知らせる(`judgeEarlierAdd`)。
+ * 結果が分からないまま画面を閉じた追加の下書きを戻したときは、そのことを `unconfirmed` で伝える(`restoreUnconfirmed`)。
  * 画像は下書きに入れず、ページを開いている間だけ持つ(`useAttachedImages`)。入力を空に戻すときは、画像も空にする。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
@@ -110,6 +128,8 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定のタスクの有無と、録画のコマンドの有無。選べる種別を絞ることと、録画の欄を出すかを決めることに使う。
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
+ * @param marksSending 送る直前に送信の印を書き、結果を受けたら消すか。送信中にウィンドウごと閉じられる画面(`AddWorkItemWindow`)だけが真にする。
+ *   真なら、追加に成功したときに、一覧の読み直しを待たずに、入力を空に戻して知らせる。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -123,9 +143,11 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   初期設定に替わったとき、タイトルが空なら初めの文を入れる(`reconcileKind`)。
  *   `showsRecording` は、「録画を残す」の欄を出すか(`showsRecordingField`)。出さない間も、入力の値は残し、そのまま送る。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
- *   `emptied` は、「続けて追加」で入力を空に戻した回数。開いたまま次のタスクへ移ったときに、作り直したい部品の `key` に使う。
+ *   `emptied` は、「続けて追加」か `discardInPlace` で、開いたまま入力を空に戻した回数。開いたまま次のタスクへ移ったときに、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
+ *   `discardInPlace` は、閉じない画面で、下書きを捨ててすぐ空に戻し、タイトルへフォーカスを移す。
+ *   `unconfirmed` は、戻した下書きが、結果の分からない追加のものか。入力を変えるか、追加か破棄をすると偽になる。
  *   `attached` は、付けている画像と、付ける、外す関数。`blank` は、画像も含めて、まだ何も入れていないか。
  */
 export function useAddWorkItemForm(
@@ -134,6 +156,7 @@ export function useAddWorkItemForm(
   products: readonly ProductOption[],
   pageProductId: string | undefined,
   setups: readonly RepositorySetup[] | null,
+  marksSending: boolean,
 ) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
@@ -174,7 +197,10 @@ export function useAddWorkItemForm(
   const attached = useAttachedImages();
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
-  // 「続けて追加」で、入力を空に戻した回数。
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  // 今ある送信の印が、この画面の下書きのものか。知らせを出している間と、印を書いて送っている間だけ真にする。
+  const ownsMark = useRef(false);
+  // 開いたまま、入力を空に戻した回数。
   const [emptied, setEmptied] = useState(0);
   const saveState = useSaveState(open);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
@@ -195,6 +221,8 @@ export function useAddWorkItemForm(
     // 破棄した後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
     writeFailed.current = !writeDraft(values);
+    // 印は下書きと比べるので、送信中の入力や、開いたときの整えで下書きが変わったら、印もそろえる。
+    if (ownsMark.current) sentDraftStore.write(serializeDraft(values));
   }, [values]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
@@ -208,6 +236,7 @@ export function useAddWorkItemForm(
     attached.clear();
     setErrors(NO_ERRORS);
     setNotice(undefined);
+    setUnconfirmed(false);
   };
 
   const requestFocus = useFocusAfterRender(focusField);
@@ -225,6 +254,8 @@ export function useAddWorkItemForm(
     const read: DraftRead<AddFormValues> = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
+    ownsMark.current = restoreUnconfirmed(sentDraftStore, read);
+    setUnconfirmed(ownsMark.current);
     setValues((current) =>
       settleProductOnOpen(
         resolveOnOpen(read, current),
@@ -264,23 +295,51 @@ export function useAddWorkItemForm(
     attached.dismissMessages();
   };
 
+  const eraseDraft = () => {
+    attached.forgetCount();
+    writeFailed.current = !writeDraft(createEmptyForm());
+  };
+
   // 下書きをすぐ消す。閉じる動きの途中で再読み込みされても、復元されないようにする。
   // 入力と画像は、閉じる動きが終わるまで残す。
   const markDiscarding = () => {
     discarding.current = true;
-    attached.forgetCount();
-    writeFailed.current = !writeDraft(createEmptyForm());
+    eraseDraft();
+  };
+
+  // 伝え終えた印を消す。この画面の下書きのものでなければ、ほかのウィンドウが送信中の印かもしれないので、触れない。
+  const forgetSent = () => {
+    if (ownsMark.current) sentDraftStore.write(null);
+    ownsMark.current = false;
+  };
+
+  // 入力を変えたときに、前の追加の結果が分からないことの知らせを消す。
+  const dismissUnconfirmed = () => {
+    // 保存の途中は、印がその保存のものに替わっている。知らせは、結果が出たときに消える。
+    if (saveState.isSaving()) return;
+    forgetSent();
+    setUnconfirmed(false);
   };
 
   // 保存の途中は何もしない。
   const discard = () => {
     if (saveState.isSaving()) return;
+    forgetSent();
     markDiscarding();
+  };
+
+  const discardInPlace = () => {
+    if (saveState.isSaving()) return;
+    discard();
+    resetInputs();
+    setEmptied((count) => count + 1);
+    requestFocus("title");
   };
 
   const change = (next: Partial<AddFormValues>) => {
     setValues((current) => ({ ...current, ...next }));
     setNotice(undefined);
+    dismissUnconfirmed();
   };
 
   // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
@@ -301,6 +360,14 @@ export function useAddWorkItemForm(
           });
         });
     };
+  };
+
+  // 開いたまま空に戻す前に、一覧を読み直す。後ろの一覧に、追加した行が入ってから知らせるため、終わるまで待つ。
+  // 読み直しに失敗しても、追加はできているので、失敗は伝えない。
+  const reloadAfterAdd = async () => {
+    const reloaded = router.invalidate().catch(() => undefined);
+    // 入力だけの画面は、後ろに一覧がないので、待たない。待つ間に書くと、追加済みの入力が、印のない下書きとして残るため。
+    if (!marksSending) await reloaded;
   };
 
   // エラーを欄とフォームに出し、最初の欄へフォーカスを移す。
@@ -354,6 +421,7 @@ export function useAddWorkItemForm(
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じタスクが二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
     const sessionOf = saveState.startSaving();
+    forgetSent();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
     const submitted = values;
@@ -379,9 +447,18 @@ export function useAddWorkItemForm(
         recording: submitted.recording,
         docker: submitted.docker,
       };
-      const result = await (files.length === 0
-        ? addWorkItem(body)
-        : addWorkItemWithImages(body, files));
+      ownsMark.current = marksSending;
+      const result = await sendMarked({
+        store: marksSending ? sentDraftStore : undefined,
+        // 画像を待つ間に入力が変わっていることがある。送る入力ではなく、今の下書きを印にする。
+        draft: serializeDraft(latestValues.current),
+        eraseDraft,
+        send: () =>
+          files.length === 0
+            ? addWorkItem(body)
+            : addWorkItemWithImages(body, files),
+      });
+      ownsMark.current = false;
       if (result.ok) {
         const title = submitted.title.trim();
         // 開き直されていたら、「続けて追加」でなくても閉じない。下の「続けて追加」と同じく、一覧の読み直しを待ってから決める。
@@ -397,9 +474,7 @@ export function useAddWorkItemForm(
           saveState.closeAfterSuccess(close, resetInputs);
           return;
         }
-        // 後ろの一覧に、追加した行が入ってから知らせる。
-        // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
-        await router.invalidate().catch(() => undefined);
+        await reloadAfterAdd();
         const state = sessionOf();
         // 開き直されていたら、追加した入力のまま出ているときだけ、今の開き方での成功と同じに扱う。
         // 手を入れた入力には触れない。下書きが追加した入力のままなら、次に開いたときに戻らないよう、下書きだけを消す。
@@ -442,8 +517,24 @@ export function useAddWorkItemForm(
       await showSaveFailure(result, files, sessionOf);
     } finally {
       // 閉じた後に終わった保存は、保存中の状態を、閉じる動きの終わりまで残す。
-      if (!closing && !saveState.holdIfClosed()) saveState.stopSaving();
+      if (!closing && !saveState.holdIfClosed()) {
+        saveState.stopSaving();
+        setUnconfirmed(false);
+      }
     }
+  };
+
+  // 画像を足すか外したときも、入力を変えたとみなす。
+  const editedImages: AttachedImages = {
+    ...attached,
+    attach: (files) => {
+      dismissUnconfirmed();
+      attached.attach(files);
+    },
+    remove: (id) => {
+      dismissUnconfirmed();
+      attached.remove(id);
+    },
   };
 
   return {
@@ -452,9 +543,10 @@ export function useAddWorkItemForm(
     productId,
     repository,
     errors,
-    attached,
+    attached: editedImages,
     blank: isBlankAdd(values, attached.images.length),
     notice,
+    unconfirmed,
     failures: saveState.failures,
     session: saveState.session,
     emptied,
@@ -468,6 +560,7 @@ export function useAddWorkItemForm(
       if (!isWorkItemKind(kind)) return;
       setValues((current) => changeKind(current, kind, usedRepositoryName));
       setNotice(undefined);
+      dismissUnconfirmed();
     },
     kindChoices: kindChoices(availability.choosable, ADDABLE_KINDS),
     kindNote:
@@ -504,6 +597,7 @@ export function useAddWorkItemForm(
     focusTitle,
     save,
     discard,
+    discardInPlace,
     resetAfterClose,
   };
 }
