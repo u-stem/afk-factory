@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { waitForPid } from "@/server/infrastructure/process/pid-file.test-support";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
 import {
@@ -162,7 +163,7 @@ describe("closing a command in a sandbox", () => {
     const pidFile = join(folder, "inside");
     const inside = enter(`echo $$ > "${pidFile}"; exec sleep 60`);
     const running = run(inside);
-    while (!existsSync(pidFile)) await Bun.sleep(5);
+    await waitForPid(pidFile);
 
     const ended = await inside.close();
 
