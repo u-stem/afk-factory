@@ -79,8 +79,11 @@ async function waitingChanges(
   const read = await useCases.readWorkflowChanges(id, run.id);
   if (!read.ok) return read.reason === "not_found" ? "missing" : "none";
   const { head, files, omitted } = read.value;
+  // 止めた実行には、変えたファイルが必ずある。1つもなければ、読めていないので、承認させない。
   const approvable =
-    omitted === 0 && files.every((file) => file.unread === null);
+    files.length > 0 &&
+    omitted === 0 &&
+    files.every((file) => file.unread === null);
   return sealed(
     workflowChangesContent.parse({
       runId: run.id,

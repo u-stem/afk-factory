@@ -298,8 +298,15 @@ describe("approve_workflow_changes", () => {
     expect([await approve(useCases, OLD_DIGEST), calls]).toEqual([reason, []]);
   });
 
-  test("does not approve what cannot be read in full", async () => {
-    const { useCases, calls } = setUp({ omitted: 1 });
+  test.each<[string, Setup]>([
+    ["a file is not listed", { omitted: 1 }],
+    [
+      "a file has no diff",
+      { files: [FILE, { ...FILE, diff: null, unread: "binary" }] },
+    ],
+    ["there is no file to read", { files: [] }],
+  ])("does not approve when %s", async (_case, setup) => {
+    const { useCases, calls } = setUp(setup);
 
     expect([await approve(useCases), calls]).toEqual([
       "not_approvable_here",

@@ -56,8 +56,9 @@ export type ReadWorkflowChanges = (
 const CONFLICT = { ok: false, reason: "conflict" } as const;
 
 // git に頼む前に分かる、差分を返さないわけ。
+// リンクとサブモジュールの間で変わった項目は、種類がリンクになる。種類ではなく、どちらかの側がサブモジュールかで見る。
 function unreadByList(file: CiFileEntry): WorkflowUnreadReason | null {
-  if (file.kind === "submodule") return "submodule";
+  if (file.submodule !== null) return "submodule";
   if (file.large) return "too_large";
   return file.added === null || file.deleted === null ? "binary" : null;
 }

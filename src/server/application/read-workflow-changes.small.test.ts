@@ -145,7 +145,24 @@ describe("createReadWorkflowChanges", () => {
   });
 
   test.each<[string, Partial<CiFileEntry>, string]>([
-    ["a submodule", { kind: "submodule", binary: null }, "submodule"],
+    [
+      "a submodule",
+      {
+        kind: "submodule",
+        binary: null,
+        submodule: { before: START, after: HEAD },
+      },
+      "submodule",
+    ],
+    [
+      "a link that became a submodule",
+      {
+        kind: "symlink",
+        binary: null,
+        submodule: { before: null, after: HEAD },
+      },
+      "submodule",
+    ],
     ["a large file", { large: true, binary: null }, "too_large"],
     ["a binary file", { added: null, deleted: null, binary: true }, "binary"],
   ])("does not ask git for %s", async (_case, overrides, unread) => {
