@@ -17,7 +17,8 @@ export type RateLimitInfo = {
   /** この知らせの元になった枠の名前。知らされていなければ null。 */
   readonly limitType: string | null;
   /**
-   * ファクトリーがこの知らせを受け取った時刻。エージェントの出力の行を読んだときの、サーバーの時計の時刻。
+   * エージェントがこの知らせを受け取った時刻。claude では、出力の行を読んだときの、サーバーの時計の時刻である。
+   * codex では、codex がセッションの記録に書いた時刻である。続けた起動が、前の起動の古い知らせを読むことがあるため。
    * 複数の実行が同時に知らせても、古い知らせが新しい知らせを置き換えないために、記録が比べる(`FactoryStatus.recordRateLimit`)。
    */
   readonly observedAt: Date;
