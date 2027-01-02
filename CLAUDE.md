@@ -175,6 +175,7 @@
     - 読んだ節が、ほかの文書の節を指していたら、その節も読む
 - 画面の文言を書く前に、`docs/development/writing.md` の「画面の文言」を読む
   - CLI の文言も同じである
+- 新しい名前を付ける前に、`docs/development/writing.md` の「名前を決めるとき」を読む
 - `Bun.serve()` の HTML imports を使う
   - `vite` は使わない
 - スタイルは Tailwind CSS を使う
