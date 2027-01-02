@@ -86,7 +86,7 @@ export function agentEnv(options: {
 /**
  * codex に渡す環境変数を組み立てる。
  *
- * 読むだけの起動に使う。コマンドには、codex がシェルに要るものだけを渡す(`codexConfigText`)ので、ここの値の多くは届かない。
+ * コマンドには、codex がシェルに要るものだけを渡す(`codexConfigText`)ので、ここの値の多くは届かない。作業の起動のコマンドに要るものは、`codexCommandEnv` が別に渡す。
  *
  * @param options `env`、`emptyGhConfig`、`runsDir` は `agentEnv` と同じ。
  *   `loginDir` は、ファクトリー専用の codex のログインのフォルダ(`CODEX_HOME`)。
@@ -132,6 +132,45 @@ export function sandboxedAgentEnv(options: {
   return { ...placeIndependentEnv(options), GH_TOKEN: "" };
 }
 
+// エージェントの種類によらず、コマンドに渡すもの。1つずつの理由は、`agentEnv` にある。
+function commandEnv(disableGitHooks: boolean): Record<string, string> {
+  return {
+    GIT_TERMINAL_PROMPT: "0",
+    TURBO_CACHE_DIR: ".turbo/cache",
+    GIT_CONFIG_COUNT: disableGitHooks ? "4" : "1",
+    GIT_CONFIG_KEY_0: "credential.helper",
+    GIT_CONFIG_VALUE_0: "",
+    ...(disableGitHooks
+      ? {
+          GIT_CONFIG_KEY_1: "core.hooksPath",
+          GIT_CONFIG_VALUE_1: "/dev/null",
+          GIT_CONFIG_KEY_2: "gc.auto",
+          GIT_CONFIG_VALUE_2: "0",
+          GIT_CONFIG_KEY_3: "maintenance.auto",
+          GIT_CONFIG_VALUE_3: "false",
+        }
+      : {}),
+  };
+}
+
+/**
+ * 作業の起動で、codex が動かすコマンドに渡す環境変数。
+ *
+ * claude と違い、codex 自身の環境変数は、コマンドに渡らない(`codexConfigText`)。要るものは、ここで全部渡す。
+ *
+ * @param options `emptyGhConfig` と `runsDir` は、`agentEnv` と同じ。
+ */
+export function codexCommandEnv(options: {
+  readonly emptyGhConfig: string;
+  readonly runsDir: string;
+}): Record<string, string> {
+  return {
+    ...commandEnv(true),
+    GH_CONFIG_DIR: options.emptyGhConfig,
+    MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
+  };
+}
+
 // 動かす場所によらず、同じ値を渡すもの。1つずつの理由は、`agentEnv` にある。
 function placeIndependentEnv(options: {
   readonly runsDir: string;
@@ -145,21 +184,7 @@ function placeIndependentEnv(options: {
     CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
     BASH_DEFAULT_TIMEOUT_MS: String(BASH_DEFAULT_TIMEOUT_MS),
     BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS),
-    GIT_TERMINAL_PROMPT: "0",
-    TURBO_CACHE_DIR: ".turbo/cache",
-    GIT_CONFIG_COUNT: options.disableGitHooks ? "4" : "1",
-    GIT_CONFIG_KEY_0: "credential.helper",
-    GIT_CONFIG_VALUE_0: "",
-    ...(options.disableGitHooks
-      ? {
-          GIT_CONFIG_KEY_1: "core.hooksPath",
-          GIT_CONFIG_VALUE_1: "/dev/null",
-          GIT_CONFIG_KEY_2: "gc.auto",
-          GIT_CONFIG_VALUE_2: "0",
-          GIT_CONFIG_KEY_3: "maintenance.auto",
-          GIT_CONFIG_VALUE_3: "false",
-        }
-      : {}),
+    ...commandEnv(options.disableGitHooks),
     [options.readsMiseConfig
       ? "MISE_TRUSTED_CONFIG_PATHS"
       : "MISE_IGNORED_CONFIG_PATHS"]: options.runsDir,

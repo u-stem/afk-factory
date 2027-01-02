@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -6,9 +6,15 @@ import type { Confinement } from "@/server/application/ports/confinement";
 import type { ConfinedPaths } from "@/server/domain/run-place";
 import { prepareHomeArgv } from "@/server/infrastructure/confinement/confined-home";
 import {
+  confinementAccess,
+  type FileAccess,
+} from "@/server/infrastructure/confinement/confinement-access";
+import {
   confinementProfile,
   type ConfinementScope,
+  SHARED_TEMP,
 } from "@/server/infrastructure/confinement/confinement-profile";
+import { recordOf } from "@/server/infrastructure/git/worktree-record";
 import { makeOwnFolder } from "@/server/infrastructure/own-folder";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
@@ -140,6 +146,20 @@ export type ConfinedAgent = {
   ): Record<string, string>;
 };
 
+/** 自分で囲いを持つエージェント(codex)に、同じ守りを、パスごとの権限で渡すもの。 */
+export type ConfinedAccess = {
+  /**
+   * コマンドが触れてよい場所を答える。今あるファイルを見て決めるので、起動のたびに呼ぶ。
+   *
+   * @param paths コマンドが使う場所。
+   * @returns `files` は、パスごとの権限(`confinementAccess`)。`env` は、コマンドに足す環境変数。
+   */
+  access(paths: ConfinedPaths): {
+    readonly files: ReadonlyMap<string, FileAccess>;
+    readonly env: Readonly<Record<string, string>>;
+  };
+};
+
 // claude の `CLAUDE_CODE_SHELL_PREFIX` に渡すスクリプト。claude は、コマンドの文を、1つの引数で渡す。
 // 文を書いたシェルに合わせて動かす。フックと MCP サーバーは `/bin/sh` の文で、claude は、この2つにだけ `CLAUDE_PROJECT_DIR` を渡す。
 // 残りは Bash の道具の文で、`/bin/zsh` のものである(`agentShellEnv`)。利用者の設定は、外側のシェルがもう読んだので、`-f` で飛ばす。
@@ -171,8 +191,9 @@ exec ${argv.map(shellWord).join(" ")} "$@"
  * @param options `command` は `sandbox-exec` のパス。`home` は利用者のホーム。`dataFolders` は、ファクトリーのデータの置き場で、先頭に確かめの目印を書く。
  *   `databasePath` は、ファクトリーの DB のファイル。`readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
  *   `systemTempFolders` は、macOS が決めた一時フォルダとキャッシュのフォルダ。
+ *   `sharedTemp` は、共用の一時フォルダに今あるものの名前を読む場所。省くと、本物(`/private/tmp`)で、テストだけが替える。macOS でない CI には、本物がないため。
  *   `deniedPorts` は、つながせないポート。待ち受けを始めた後に決まるので、使うときに読む。
- * @returns 囲いの確かめと、コマンドの包み方と、claude が動かすコマンドの包ませ方。
+ * @returns 囲いの確かめと、コマンドの包み方と、claude が動かすコマンドの包ませ方と、codex に渡す権限。
  */
 export function createConfinement(options: {
   readonly command: string;
@@ -182,43 +203,46 @@ export function createConfinement(options: {
   readonly readableFolders: readonly string[];
   readonly cacheDir: string;
   readonly systemTempFolders: readonly string[];
+  readonly sharedTemp?: string;
   readonly deniedPorts: () => ConfinementScope["deniedPorts"];
-}): Confinement & ConfinedCommands & ConfinedAgent {
-  const { cacheDir } = options;
+}): Confinement & ConfinedCommands & ConfinedAgent & ConfinedAccess {
+  const { cacheDir, sharedTemp = SHARED_TEMP } = options;
   const canary = join(options.dataFolders[0], CANARY);
-  const enter = (
+  const scopeOf = (
     paths: ConfinedPaths,
     claude: Pick<ConfinementScope, "claudeTemp" | "readableFolders">,
-  ) => [
+  ): ConfinementScope => ({
+    userHome: realPath(options.home),
+    privatePaths: PRIVATE_PATHS.map((name) =>
+      realPath(join(options.home, name)),
+    ),
+    dataFolders: options.dataFolders.map(realPath),
+    worktree: realPath(paths.worktree),
+    clone: realPath(paths.clone),
+    home: realPath(paths.home),
+    outputs: realPath(paths.outputs),
+    runFolders: paths.runFolders.map(realPath),
+    cacheDir: realPath(cacheDir),
+    databaseFiles: [
+      realFile(options.databasePath),
+      realPath(options.databasePath),
+    ],
+    readableFolders: [
+      ...options.readableFolders.map(realPath),
+      ...claude.readableFolders,
+    ],
+    systemTempFolders: options.systemTempFolders.map(realPath),
+    claudeTemp: claude.claudeTemp,
+    deniedPorts: options.deniedPorts(),
+  });
+  const enter = (scope: ConfinementScope) => [
     options.command,
     "-p",
-    confinementProfile({
-      userHome: realPath(options.home),
-      privatePaths: PRIVATE_PATHS.map((name) =>
-        realPath(join(options.home, name)),
-      ),
-      dataFolders: options.dataFolders.map(realPath),
-      worktree: realPath(paths.worktree),
-      clone: realPath(paths.clone),
-      home: realPath(paths.home),
-      outputs: realPath(paths.outputs),
-      runFolders: paths.runFolders.map(realPath),
-      cacheDir: realPath(cacheDir),
-      databaseFiles: [
-        realFile(options.databasePath),
-        realPath(options.databasePath),
-      ],
-      readableFolders: [
-        ...options.readableFolders.map(realPath),
-        ...claude.readableFolders,
-      ],
-      systemTempFolders: options.systemTempFolders.map(realPath),
-      claudeTemp: claude.claudeTemp,
-      deniedPorts: options.deniedPorts(),
-    }),
+    confinementProfile(scope),
   ];
+  const withoutClaude = { claudeTemp: null, readableFolders: [] };
   const wrap = (paths: ConfinedPaths, argv: readonly string[]) => [
-    ...enter(paths, { claudeTemp: null, readableFolders: [] }),
+    ...enter(scopeOf(paths, withoutClaude)),
     ...argv,
   ];
   const env = ({ home }: ConfinedPaths) => ({
@@ -234,17 +258,30 @@ export function createConfinement(options: {
   return {
     wrap,
     env,
+    access(paths) {
+      const scope = scopeOf(paths, withoutClaude);
+      return {
+        files: confinementAccess(scope, {
+          homeEntries: readdirSync(scope.userHome),
+          tempEntries: readdirSync(sharedTemp),
+          gitDir: recordOf(scope.worktree),
+        }),
+        env: env(paths),
+      };
+    },
     wrapAgent(paths, launch) {
       const temp = join(launch.dir, "tmp");
       const prefix = join(launch.dir, "confine.sh");
       mkdirSync(temp, { recursive: true });
-      const argv = enter(paths, {
-        claudeTemp: realPath(temp),
-        readableFolders: [
-          SHELL_SNAPSHOTS,
-          ownSessions(realPath(paths.worktree)),
-        ].map((name) => join(realPath(launch.loginDir), name)),
-      });
+      const argv = enter(
+        scopeOf(paths, {
+          claudeTemp: realPath(temp),
+          readableFolders: [
+            SHELL_SNAPSHOTS,
+            ownSessions(realPath(paths.worktree)),
+          ].map((name) => join(realPath(launch.loginDir), name)),
+        }),
+      );
       writeFileSync(
         prefix,
         prefixScript(argv, { ...env(paths), ...launch.env }),

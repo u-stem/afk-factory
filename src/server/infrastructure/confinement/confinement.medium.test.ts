@@ -83,6 +83,7 @@ function confinement(
   command = SANDBOX_EXEC,
   deniedPort = UNUSED_PORT,
   databasePath = "home/.moved/live.db",
+  overrides: Partial<Parameters<typeof createConfinement>[0]> = {},
 ) {
   return createConfinement({
     command,
@@ -93,6 +94,7 @@ function confinement(
     cacheDir: at("home/data/cache"),
     systemTempFolders: [at("temp")],
     deniedPorts: () => [deniedPort],
+    ...overrides,
   });
 }
 
@@ -701,6 +703,42 @@ describe("the home of the commands", () => {
       expect(works("echo 1 > ../home/.rustup/settings.toml")).toBe(false);
     },
   );
+});
+
+// 起動のたびに、今あるファイルを見て決める。
+describe("the access for an agent with its own confinement", () => {
+  const files = () => {
+    // コマンドが、書かせたくない場所を指すように書き換えたとする。
+    writeFileSync(
+      at("home/data/runs/r1/worktree/.git"),
+      `gitdir: ${at("home/.ssh")}\n`,
+    );
+    mkdirSync(at("shared-temp/tmux-501"), { recursive: true });
+    return confinement(undefined, undefined, undefined, {
+      sharedTemp: at("shared-temp"),
+    }).access(paths()).files;
+  };
+
+  test.each([
+    ["the git folder of the worktree", "worktree", "write"],
+    ["the file that leads to the clone", "worktree/commondir", "read"],
+  ] as const)("names %s", (_case, name, expected) => {
+    expect(
+      files().get(at(`home/data/runs/r1/clone.git/worktrees/${name}`)),
+    ).toBe(expected);
+  });
+
+  test("does not follow where the worktree points", () => {
+    expect(files().get(at("home/.ssh"))).toBe("deny");
+  });
+
+  test("hides the folders that the home has now", () => {
+    expect(files().get(at("home/ws"))).toBe("deny");
+  });
+
+  test("does not let it write what other programs keep in the shared temporary folder now", () => {
+    expect(files().get("/private/tmp/tmux-501")).toBe("read");
+  });
 });
 
 test("gives the commands their own home, and shares the caches between the runs", () => {

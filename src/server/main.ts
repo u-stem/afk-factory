@@ -1567,6 +1567,7 @@ const agentRunner = createRunnerByModel({
     ...agentDirs,
     loginDir: dirs.codexLogin,
     privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
+    confinement,
     port: () => server.port ?? PRODUCTION_PORT,
     registry,
     clock: systemClock,

@@ -148,6 +148,12 @@ const run = (
     command: at("bin/codex"),
     loginDir: at("login"),
     privateFolders: [at("home"), at("data")],
+    confinement: {
+      access: (paths) => ({
+        files: new Map([[paths.worktree, "write"]]),
+        env: { HOME: paths.home },
+      }),
+    },
     port: () => 23_500,
     emptyGhConfig: at("gh-empty"),
     runsDir: at("runs"),
@@ -163,6 +169,21 @@ const run = (
     },
     ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
   }).run(request(overrides));
+
+// ファイルを書き換えてよい、作業の起動。
+const working = (): Partial<CodexRequest> => ({
+  readOnly: false,
+  place: {
+    kind: "confined",
+    paths: {
+      worktree: at("worktree"),
+      clone: at("clone.git"),
+      home: at("own-home"),
+      outputs: at("out"),
+      runFolders: [folder],
+    },
+  },
+});
 
 const args = () => readFileSync(at("args"), "utf8").split("\0").slice(0, -1);
 const config = (): unknown =>
@@ -303,6 +324,56 @@ describe("a finished launch", () => {
         launch_id: expect.stringMatching(/^afk-/),
       },
     ]);
+  });
+});
+
+describe("a launch that works", () => {
+  beforeEach(() => fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]));
+
+  test("gives the commands the places of the confinement and the files of codex, and never the login", async () => {
+    await run(working());
+    const codex = realpathSync(at("bin/codex"));
+
+    expect(config()).toHaveProperty(["permissions", "afk", "filesystem"], {
+      ":root": "read",
+      ":minimal": "read",
+      ":slash_tmp": "write",
+      "/private/var/tmp": "deny",
+      [at("worktree")]: "write",
+      [codex]: "read",
+      [join(dirname(dirname(codex)), "codex-path")]: "read",
+      [at("login")]: "deny",
+    });
+  });
+
+  test("gives the commands their own home, and no login of git or gh", async () => {
+    await run(working());
+
+    expect(config()).toHaveProperty(
+      ["shell_environment_policy", "set"],
+      expect.objectContaining({
+        HOME: at("own-home"),
+        GH_CONFIG_DIR: at("gh-empty"),
+        GIT_CONFIG_KEY_0: "credential.helper",
+        GIT_CONFIG_VALUE_0: "",
+      }),
+    );
+  });
+
+  // PR の文などを書かせる起動。codex には、道具を渡さない方法がないので、書かせない守りにする。
+  test.each([
+    ["must not call a tool", () => ({ denyToolCalls: true })],
+    [
+      "has no tools",
+      () => ({ expected: { ...request().expected, tools: [] } }),
+    ],
+  ])("only reads when it %s", async (_case, overrides) => {
+    await run({ ...working(), ...overrides() });
+
+    expect(config()).toHaveProperty(
+      ["permissions", "afk", "filesystem", at("worktree")],
+      "read",
+    );
   });
 });
 
@@ -500,10 +571,11 @@ describe("a failed launch", () => {
 describe("the check before the launch", () => {
   test.each([
     [3, "the commands could still read outside the working folder"],
-    [4, "the commands could still write"],
+    [4, "the commands could still write where they must not"],
     [5, "the commands could not read the working folder"],
     [6, "the commands could not run rg"],
     [7, "the commands could still reach a port of this Mac"],
+    [8, "the commands could not write in the working folder"],
     [9, "codex sandbox failed with exit code 9: odd"],
   ])("does not start codex after the exit code %p", async (code, detail) => {
     fakeCodex([], { check: `echo odd >&2; exit ${code}` });
@@ -511,6 +583,19 @@ describe("the check before the launch", () => {
       expect.objectContaining({ kind: "sandbox_failed", detail }),
       false,
     ]);
+  });
+
+  // 守りの外で流せば、どちらの確かめも、ログインのフォルダを読めてしまう。
+  test.each([
+    ["a launch that reads", () => ({})],
+    ["a launch that works", working],
+  ])("sees that the permissions do not work for %s", async (_case, launch) => {
+    fakeCodex([], { check: 'shift 4; exec "$@"' });
+
+    expect(await run(launch())).toMatchObject({
+      kind: "sandbox_failed",
+      detail: "the commands could still read outside the working folder",
+    });
   });
 
   test("does not call a check that was stopped a hole", async () => {
@@ -544,23 +629,16 @@ describe("the check before the launch", () => {
     });
   });
 
-  test("refuses a launch that may write", async () => {
-    fakeCodex([]);
-    expect(await run({ readOnly: false })).toMatchObject({
-      kind: "error",
-      detail: "codex can only read, and only on this Mac",
-    });
-  });
-
-  test("does not start on this Mac what belongs in a VM", async () => {
+  test.each([
+    ["works without the confinement", { readOnly: false }],
+    ["belongs in a VM", { place: { kind: "sandbox", name: "afk-1" } }],
+  ] as const)("does not start a launch that %s", async (_case, launch) => {
     fakeCodex([STARTED, MESSAGE, COMPLETED]);
-    expect([
-      await run({ place: { kind: "sandbox", name: "afk-1" } }),
-      existsSync(at("args")),
-    ]).toEqual([
+    expect([await run(launch), existsSync(at("args"))]).toEqual([
       expect.objectContaining({
         kind: "error",
-        detail: "codex can only read, and only on this Mac",
+        detail:
+          "codex can only work on this Mac, and only write where the commands are confined",
       }),
       false,
     ]);
@@ -600,13 +678,18 @@ describe("the check before the launch", () => {
     });
   });
 
-  test("refuses an MCP server that the extension did not write", async () => {
+  // 足りないまま作業させると、リポジトリが頼ることを、黙って飛ばす。
+  test("refuses an MCP server that the extension of the repository adds", async () => {
     fakeCodex([]);
-    expect(
-      await run({ expected: { ...request().expected, mcpServers: ["other"] } }),
-    ).toMatchObject({
+    const expected = {
+      ...request().expected,
+      mcpServers: ["afk-github", "docs"],
+    };
+    expect(await run({ ...working(), expected })).toMatchObject({
       kind: "error",
-      detail: expect.stringContaining("no MCP server named other"),
+      detail: expect.stringContaining(
+        "codex cannot use an MCP server that the extension adds: docs",
+      ),
     });
   });
 

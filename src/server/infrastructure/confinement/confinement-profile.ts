@@ -24,15 +24,41 @@ export type ConfinementScope = ConfinedPaths & {
   readonly deniedPorts: readonly [number, ...number[]];
 };
 
-// ホームの直下の、見えるフォルダのうち、道具が使うもの。ほか(書類、ほかのリポジトリなど)は読ませない。
-const TOOL_FOLDERS = ["Applications", "Library", "go"];
+/** ホームの直下の、見えるフォルダのうち、道具が使うもの。ほか(書類、ほかのリポジトリなど)は読ませない。 */
+export const TOOL_FOLDERS: readonly string[] = [
+  "Applications",
+  "Library",
+  "go",
+];
 
-// 共用の一時フォルダ。`/tmp` と書いたスクリプトが使う。
-const SHARED_TEMP = "/private/tmp";
+/** 共用の一時フォルダ。`/tmp` と書いたスクリプトが使う。 */
+export const SHARED_TEMP = "/private/tmp";
 
-// 共用の一時フォルダのうち、囲いの外で動くプログラムが使うもの。
-// 書き換えるか、ソケットにつなぐと、外でコマンドを動かせる(tmux、SSH のエージェント、Claude Code のセッションなど)。
-const OUTSIDE_TEMP = String.raw`^/private/tmp/(\.|cc-socks|claude-|com\.apple\.|tmux-)`;
+/**
+ * 共用の一時フォルダのうち、囲いの外で動くプログラムが使うもの。正規表現の文で、パスの先頭に当てる。
+ *
+ * 書き換えるか、ソケットにつなぐと、外でコマンドを動かせる(tmux、SSH のエージェント、Claude Code のセッションなど)。
+ */
+export const OUTSIDE_TEMP = String.raw`^/private/tmp/(\.|cc-socks|claude-|com\.apple\.|tmux-)`;
+
+/** 囲いの外の git が、コマンドを動かす設定として読むもの。複製からの相対パス。書かせると、囲いの中から、外でコードを動かせる。 */
+export const GIT_SETTINGS = [
+  // 複製の設定の置き場を、丸ごと差し替えられる。
+  "commondir",
+  "config",
+  "config.worktree",
+  "info",
+  "info/attributes",
+  // ほかのリポジトリのオブジェクトを、囲いの外の git に読ませられる。
+  "objects/info/alternates",
+] as const;
+
+/** `GIT_SETTINGS` と同じもの。作業のフォルダごとの git の置き場からの相対パス。 */
+export const GIT_WORKTREE_SETTINGS = [
+  "commondir",
+  "config.worktree",
+  "gitdir",
+] as const;
 
 // 名前の解決と、システムの記録に要るソケット。
 const SYSTEM_SOCKETS = [
@@ -72,25 +98,18 @@ function ancestorsOf(folder: string): readonly string[] {
   return parent === folder ? [] : [parent, ...ancestorsOf(parent)];
 }
 
-// 囲いの外の git が、コマンドを動かす設定として読むもの。書かせると、囲いの中から、外でコードを動かせる。
+// git の設定を、書かせない決まり。
 // フックは断らない。ファクトリーとエージェントの git は、フックを動かさないため。
 function gitSettings({ worktree, clone }: ConfinedPaths): string {
   const files = [
     join(worktree, ".git"),
-    ...[
-      // 複製の設定の置き場を、丸ごと差し替えられる。
-      "commondir",
-      "config",
-      "config.worktree",
-      "info",
-      "info/attributes",
-      // ほかのリポジトリのオブジェクトを、囲いの外の git に読ませられる。
-      "objects",
-      "objects/info",
-      "objects/info/alternates",
-    ].map((name) => join(clone, name)),
+    // 途中のフォルダも、差し替えさせない。
+    ...[...GIT_SETTINGS, "objects", "objects/info"].map((name) =>
+      join(clone, name),
+    ),
   ];
-  const pointers = String.raw`/worktrees(/[^/]+(/(commondir|config\.worktree|gitdir))?)?$`;
+  const names = GIT_WORKTREE_SETTINGS.map(inPattern).join("|");
+  const pointers = `/worktrees(/[^/]+(/(${names}))?)?$`;
   return `${each("literal", files)} (regex #"^${inPattern(clone)}${pointers}")`;
 }
 
