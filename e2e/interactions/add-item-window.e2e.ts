@@ -463,12 +463,16 @@ test("an add refused for a key that stopped working is told as unknown after sig
 }) => {
   await openWindow(page, factory.url);
   await page.keyboard.type(TITLE);
-  const storeKey = (key: string) =>
-    page.evaluate(([name, value]) => localStorage.setItem(name, value), [
-      ACCESS_KEY_STORAGE_KEY,
-      key,
-    ] as const);
-  await storeKey("x".repeat(43));
+  // ブラウザの鍵は替えず、追加の要求だけを使えない鍵で送る。
+  // 鍵を替えると、Ctrl を押したときの `/api/presence` などが先に 401 を受け、追加を送る前にフォームが外れることがある。
+  await page.route(ADD_API, (route) =>
+    route.continue({
+      headers: {
+        ...route.request().headers(),
+        authorization: `Bearer ${"x".repeat(43)}`,
+      },
+    }),
+  );
   const refused = page.waitForResponse(ADD_API);
   await page.keyboard.press("Control+Enter");
   expect((await refused).status()).toBe(401);
@@ -476,7 +480,10 @@ test("an add refused for a key that stopped working is told as unknown after sig
     page.getByRole("heading", { level: 1, name: "サインインしてください" }),
   ).toBeVisible();
 
-  await storeKey(factory.accessKey);
+  await page.evaluate(([name, key]) => localStorage.setItem(name, key), [
+    ACCESS_KEY_STORAGE_KEY,
+    factory.accessKey,
+  ] as const);
   await openWindow(page, factory.url);
 
   await expect(titleOf(page)).toHaveValue(TITLE);
