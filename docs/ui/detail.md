@@ -3608,6 +3608,8 @@
   - 部品は、`src/client/features/work-items/components/log-run-bar.tsx` である
 - 作業ログは、このタブを開いたときだけ読む
   - 説明と状況のタブは、読まない
+    - スマホの幅でだけ、隣の「状況」に着いたときにも、1回読む
+      - 指で払ったときに、待たせないため（[principles.md](./principles.md) の「タブ」）
   - loader が読む（[frontend.md](../development/frontend.md) の「画面のデータ」）
   - 進行中のタスクは、短い間隔の読み直しで、ログが伸びる（[principles.md](./principles.md) の「画面のデータ」）
   - 読み直しに失敗したら、最後に読めたログを出し続ける

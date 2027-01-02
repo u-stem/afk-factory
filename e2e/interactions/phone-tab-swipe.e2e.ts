@@ -6,7 +6,7 @@
 
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { misreportBar, watchGround } from "./bar-ground";
 import { drawFinger } from "./finger";
@@ -89,32 +89,115 @@ test("the mark in the bottom bar stays where it is during a swipe", async ({
   );
 });
 
-test("a swipe from far down a tab shows the next one from its top at once", async ({
+// 隣に用意している本文。画面には見えない。
+const beside = (page: Page) => page.locator('[data-tab-body="beside"]');
+const shown = (page: Page) => page.locator('[data-tab-body="shown"]');
+
+test("the next tab comes in beside the finger, and the page stays until it lifts", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 480 });
   await openScreen(page, showcasePath("/items/:review"), /./);
+  await expect(beside(page)).toHaveCount(1);
+
+  await drawFinger(page, RIGHT, LEFT, 16, async () => {
+    const box = await beside(page).boundingBox();
+    // 幅 390px の画面の右端から、指が動いた分だけ入っている。
+    expect(box?.x).toBeGreaterThan(150);
+    expect(box?.x).toBeLessThan(260);
+    await expect(beside(page)).toBeVisible();
+    await expect(page).not.toHaveURL(/\/runs$/);
+  });
+
+  await expectTab(page, "状況");
+});
+
+test("the name of the tab lights up when the finger lifts, before the tab is read", async ({
+  page,
+}) => {
+  // ログの読み終わりを止めておく。先に読んだものも、使えない。
+  const gate = Promise.withResolvers<void>();
+  await page.route(/\/api\/.*\/log\b/, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await openScreen(page, showcasePath("/items/:review/runs"), /./);
+  const name = (text: string) =>
+    page.getByRole("main").locator("nav a", { hasText: text });
+  const color = (text: string) =>
+    name(text).evaluate((element) => getComputedStyle(element).color);
+  const chosenColor = await color("状況");
+
+  await drawFinger(page, RIGHT, LEFT);
+
+  await expect.poll(() => color("作業ログ")).toBe(chosenColor);
+  // 本文は、まだ「状況」のままである。
+  await expect(shown(page)).toContainText("1回目");
+  gate.resolve();
+  await expectTab(page, "作業ログ");
+});
+
+test("a swipe from far down a tab starts the next one under the bar, without a jump", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
+  // 開いた直後に、画面全体が下からせり上がる動きが、終わるのを待つ。
+  await expect
+    .poll(() =>
+      page.getByRole("main").evaluate((main) => main.getAnimations().length),
+    )
+    .toBe(0);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect
     .poll(() => page.evaluate(() => window.scrollY))
-    .toBeGreaterThan(0);
-  // 本文が替わった、その描画での位置を残す。後から先頭へ戻すと、iPhone では、見出しがちらつき、下の帯の地が降ってくる。
-  // 着くタブの印は、本文より先に付く。前のタブの印は、本文と同時に外れる。
-  await page.evaluate(() => {
-    const { dataset } = document.documentElement;
-    const tabs = document.querySelector("main nav");
-    if (tabs === null) throw new Error("no tabs");
-    new MutationObserver(() => {
-      const [chosen, ...others] = tabs.querySelectorAll("[aria-current]");
-      if (others.length > 0 || chosen?.textContent !== "状況") return;
-      dataset["arrivedAt"] ??= String(window.scrollY);
-    }).observe(tabs, { subtree: true, attributeFilter: ["aria-current"] });
+    .toBeGreaterThan(1000);
+  await expect(beside(page)).toHaveCount(2);
+  const topOf = async (body: Locator) => (await body.boundingBox())?.y ?? 0;
+
+  let before = 0;
+  await drawFinger(
+    page,
+    { x: 80, y: 300 },
+    { x: 320, y: 300 },
+    16,
+    async () => {
+      before = await topOf(beside(page).first());
+    },
+  );
+  await expectTab(page, "説明");
+
+  const header = await page.getByRole("main").locator("header").boundingBox();
+  expect(before).toBeCloseTo((header?.y ?? 0) + (header?.height ?? 0), 0);
+  expect(await topOf(shown(page))).toBeCloseTo(before, 0);
+});
+
+test("the log is read before its tab opens", async ({ page }) => {
+  const read = page.waitForResponse((response) =>
+    /\/log\b/.test(response.url()),
+  );
+  await openScreen(page, showcasePath("/items/:review/runs"), /./);
+  await read;
+
+  await drawFinger(page, RIGHT, LEFT, 16, async () => {
+    await expect(beside(page).last()).toContainText(/\S/);
   });
 
-  await drawFinger(page, { x: 320, y: 300 }, { x: 80, y: 300 });
-  await expectTab(page, "状況");
+  await expectTab(page, "作業ログ");
+});
 
-  await expect(page.locator("html")).toHaveAttribute("data-arrived-at", "0");
+test("a tab that is only prepared changes nothing around it", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate"), /./);
+  const actions = page.getByRole("region", { name: "このタスクの操作" });
+  await expect(actions).toBeVisible();
+
+  // 隣の「状況」には、決める操作の帯がある。出ていれば、浮かせた操作を隠す。
+  await expect(beside(page).locator("[data-decision-bar]")).toHaveCount(1);
+
+  await expect(actions).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "この設計で進める" }),
+  ).toHaveCount(0);
 });
 
 test("the last tab stays when there is nothing after it", async ({ page }) => {

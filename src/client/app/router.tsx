@@ -77,7 +77,10 @@ import {
   type SettingsView,
 } from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
-import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
+import {
+  fetchStatsCached,
+  type Stats,
+} from "@/client/features/stats/api/stats-api";
 import { CostSections } from "@/client/features/stats/components/cost-sections";
 import { FailureSections } from "@/client/features/stats/components/failure-sections";
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
@@ -114,7 +117,10 @@ import {
   fetchWorkItems,
 } from "@/client/features/work-items/api/work-items-api";
 import { HistoryPage } from "@/client/features/work-items/components/history-page";
-import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
+import {
+  WorkItemDetailPage,
+  type WorkLogData,
+} from "@/client/features/work-items/components/work-item-detail-page";
 import { WorkListPage } from "@/client/features/work-items/components/work-list-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
 import { leavesResult } from "@/client/features/work-items/lib/investigation-result";
@@ -139,18 +145,23 @@ import {
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
+import { useLoadedAhead } from "@/client/hooks/use-loaded-ahead";
 import { PENDING_DELAY_MS } from "@/client/hooks/use-pending-delay";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { apiChanges } from "@/client/lib/api-fetch";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
-import { createKeptScreens } from "@/client/lib/kept-screens";
+import {
+  createKeptScreens,
+  READ_AHEAD_MAX_AGE_MS,
+} from "@/client/lib/kept-screens";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
   type LoadCause,
 } from "@/client/lib/last-good-loader";
 import type { ListView } from "@/client/lib/list-paths";
+import { createLoadedAhead } from "@/client/lib/loaded-ahead";
 import { startSurfaceHistory } from "@/client/lib/phone-back";
 import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
@@ -603,6 +614,7 @@ const ciFilesLoader = createCiFilesLoader({
 // 説明のタブは、レビューと監査のタスクだけが持たない。開いたときは、別のタブへ移る(`workItemDescriptionRoute`)。
 // 子のルートは、どのタブかを URL で表すだけで、描くものは持たない。説明、結果、状況のタブは、この枠が読んだタスクと実行を使うため、読むものも持たない。
 // 作業ログのタブだけは、実行1つ分のログを、自分の loader で読む(`workItemLogRoute`)。ほかのタブを開いたときは、読まない。
+// スマホの幅でだけ、隣の「状況」に着いたときに、先に1回読む(`logsAhead`)。
 // タスクと実行は、並べて読む。
 const loadItemAndRuns = reloadSafe(
   (id: string) => Promise.all([fetchWorkItem(id), fetchRuns(id)]),
@@ -630,6 +642,13 @@ const workItemRoute = createRoute({
   component: WorkItemRoute,
 });
 
+const AHEAD = { now: Date.now, maxAgeMs: READ_AHEAD_MAX_AGE_MS };
+
+// 実行がまだない、作業ログのタブに出すもの。
+const NO_LOG: WorkLogData = { runId: null, log: null };
+// 隣の「状況」を開いている間に、先に読んだ作業ログ。鍵は、実行の ID である。
+const logsAhead = createLoadedAhead<WorkLogData>(AHEAD);
+
 function WorkItemRoute() {
   const { item, runs, ciFiles } = workItemRoute.useLoaderData<typeof router>();
   const { products, factory, setups } =
@@ -644,6 +663,17 @@ function WorkItemRoute() {
     select: ({ loaderData, search }) => ({ loaderData, at: search.at }),
   });
   // この枠は、子のルートを描かない(`Outlet` を置かない)ので、ログを読めなかったことも、ここで伝える。伝えないと、「ログがない」に見えるため。
+  // 作業ログのタブが初めに見せるのは、いちばん新しい実行である。新しい実行が始まったら、読み直す。
+  const latestRunId = runs[0]?.id;
+  const logAhead = useLoadedAhead(
+    usePhoneWidth() && onRuns ? latestRunId : undefined,
+    (runId) =>
+      logsAhead.read(runId, async () => {
+        const log = await fetchRunLog(item.id, runId);
+        if (log === undefined) throw notFound();
+        return { runId, log };
+      }),
+  );
   const logError = useRouterState({
     select: ({ matches }) =>
       matches.find(({ routeId }) => routeId === workItemLogRoute.id)?.error,
@@ -669,7 +699,10 @@ function WorkItemRoute() {
       setups={setups}
       fixLimit={factory?.fixLimit}
       ciFiles={ciFiles}
-      workLog={logMatch?.loaderData ?? null}
+      workLog={
+        logMatch?.loaderData ??
+        (latestRunId === undefined ? NO_LOG : (logAhead ?? null))
+      }
       focusLastStatement={logMatch?.at === "last"}
       // 回を選ぶと、実行の ID を問い合わせに置く。選んだ回へ移るだけなので、スクロールの位置は保つ。
       onSelectLogRun={(runId) => {
@@ -746,14 +779,16 @@ const workItemLogRoute = createRoute({
     }
     const selection = selectLogRun(parent.loaderData.runs, deps.run);
     if (selection.kind === "unknown") throw notFound();
-    if (selection.kind === "none") return { runId: null, log: null };
-    const log = await loadWorkLog(
-      { id: params.id, runId: selection.run.id },
-      context,
-    );
+    if (selection.kind === "none") return NO_LOG;
+    const runId = selection.run.id;
+    if (context.cause === "enter") {
+      const ahead = logsAhead.take(runId);
+      if (ahead !== undefined) return ahead;
+    }
+    const log = await loadWorkLog({ id: params.id, runId }, context);
     // 読む間に、タスクか実行が消されたときも、同じにする。
     if (log === undefined) throw notFound();
-    return { runId: selection.run.id, log };
+    return { runId, log };
   },
 });
 
@@ -770,7 +805,9 @@ type PeriodLoad = ScreenLoad & {
 
 const periodOf = ({ deps }: PeriodLoad): string => deps.period;
 
-// 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
+// 統計の画面の枠。見出し、期間の選択欄、タブと、タブの本文を描く。
+// 本文を枠が描くのは、スマホの幅で、隣のタブの分も用意するためである(`TabBodies`)。タブのルートは、どのタブかを URL で表し、要るものを読むだけで、描くものは持たない。
+// `Outlet` には、数字を待つ間の骨組みと、読めなかったときの画面だけが出る。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
@@ -845,6 +882,22 @@ function StatsRoute() {
           match.routeId === statsDataRoute.id && match.status === "error",
       ),
   });
+  const stats = useMatch({
+    from: statsDataRoute.id,
+    shouldThrow: false,
+    select: ({ loaderData }) => loaderData,
+  });
+  const audits = useMatch({
+    from: statsQualityRoute.id,
+    shouldThrow: false,
+    select: ({ loaderData }) => loaderData,
+  });
+  const nextAudits = useLoadedAhead(
+    usePhoneWidth() && (tab === "overview" || tab === "costs")
+      ? period
+      : undefined,
+    (wanted) => auditsAhead.read(wanted, () => readAudits(period)),
+  );
   if (failed) return <Outlet />;
   return (
     <StatsPage
@@ -854,6 +907,15 @@ function StatsRoute() {
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
       }}
+      body={(name, shown) => (
+        <StatsTabBody
+          tab={name}
+          period={period}
+          stats={stats}
+          audits={audits ?? nextAudits}
+          shown={shown}
+        />
+      )}
     >
       <Outlet />
     </StatsPage>
@@ -885,55 +947,97 @@ const statsIndexRoute = createRoute({
   },
 });
 
-function StatsOverviewRoute() {
-  const { period } = statsRoute.useLoaderDeps<typeof router>();
-  const stats = statsDataRoute.useLoaderData<typeof router>();
-  return (
-    <StatsBody tab="overview" stats={stats}>
-      <OverviewSummaries metrics={stats.metrics} links={statsLinks(period)} />
-    </StatsBody>
-  );
+type AuditCounts = Awaited<ReturnType<typeof fetchAuditCounts>>;
+
+// 統計のタブの本文。数字を読めるまでは、何も描かない。代わりの骨組みは、`Outlet` に出る(`StatsLoading`)。
+// `shown` が偽なら、隣のタブとして用意しているだけである。
+function StatsTabBody({
+  tab,
+  period,
+  stats,
+  audits,
+  shown,
+}: {
+  tab: StatsTab;
+  period: StatsPeriod;
+  stats: Stats | undefined;
+  audits: AuditCounts | undefined;
+  shown: boolean;
+}) {
+  const { factory } = rootRoute.useLoaderData<typeof router>();
+  if (stats === undefined) return null;
+  const { metrics } = stats;
+  switch (tab) {
+    case "overview":
+      return (
+        <StatsBody tab={tab} stats={stats}>
+          <OverviewSummaries metrics={metrics} links={statsLinks(period)} />
+        </StatsBody>
+      );
+    case "quality":
+      // 隣で待っている間は、骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
+      if (audits === undefined) {
+        return shown ? null : <StatsSkeleton tab={tab} period={period} />;
+      }
+      return (
+        <StatsBody tab={tab} stats={stats}>
+          <QualitySections
+            metrics={metrics}
+            audits={audits}
+            // ファクトリーの状態を読めていないときは、切とは言わない。
+            auditsEnabled={factory?.settings.mergedAudit !== false}
+            proposalsLink={
+              // 提案は、期間で絞らないので、期間は引き継がない。
+              <SectionLink
+                link={linkOptions({ to: "/proposals" })}
+                text="監査の提案を見る"
+                arrivalFocus="/proposals"
+              />
+            }
+          />
+        </StatsBody>
+      );
+    case "costs":
+      return (
+        <StatsBody tab={tab} stats={stats}>
+          <CostSections metrics={metrics} />
+        </StatsBody>
+      );
+    case "failures":
+      return (
+        <>
+          <StatsSurgeNotice />
+          <StatsBody tab={tab} stats={stats}>
+            <FailureSections
+              metrics={metrics}
+              now={new Date()}
+              ReasonRows={StopReasonRows}
+            />
+          </StatsBody>
+        </>
+      );
+  }
 }
+
+// タブのルートの描くもの。本文は枠が描くので、何も出さない。
+const drawnByFrame = () => null;
 
 const statsOverviewRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "overview",
-  component: StatsOverviewRoute,
+  component: drawnByFrame,
 });
 
 // 監査の数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
-// 読むのは、「品質」のタブを開いている間だけで、1回の問い合わせである。
+// 読むのは、「品質」のタブを開いている間と、スマホの幅で隣のタブに着いたときだけで、1回の問い合わせである。
 // デバイスでは、前に読めた数で先に開き、裏で読み直す(`keptScreens`)。
 // 範囲は、統計の数字と同じ両端の日付で決める。
-const loadAudits = reloadSafe(
-  (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
-  (period) => period,
-);
+const readAudits = (period: StatsPeriod) =>
+  fetchAuditCounts(statsRange(period, Date.now()));
+const loadAudits = reloadSafe(readAudits, (period) => period);
 
-function StatsQualityRoute() {
-  const stats = statsDataRoute.useLoaderData<typeof router>();
-  return (
-    <StatsBody tab="quality" stats={stats}>
-      <QualitySections
-        metrics={stats.metrics}
-        audits={statsQualityRoute.useLoaderData<typeof router>()}
-        // ファクトリーの状態を読めていないときは、切とは言わない。
-        auditsEnabled={
-          rootRoute.useLoaderData<typeof router>().factory?.settings
-            .mergedAudit !== false
-        }
-        proposalsLink={
-          // 提案は、期間で絞らないので、期間は引き継がない。
-          <SectionLink
-            link={linkOptions({ to: "/proposals" })}
-            text="監査の提案を見る"
-            arrivalFocus="/proposals"
-          />
-        }
-      />
-    </StatsBody>
-  );
-}
+// 隣のタブを開いている間に、先に読んだ監査の数。鍵は、期間である。
+const auditsAhead = createLoadedAhead<AuditCounts>(AHEAD);
 
 const statsQualityRoute = createRoute({
   getParentRoute: () => statsDataRoute,
@@ -942,27 +1046,23 @@ const statsQualityRoute = createRoute({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
   loader: keptScreens.keep(
-    (context: PeriodLoad) => loadAudits(context.deps.period, context),
+    async (context: PeriodLoad) => {
+      const { period } = context.deps;
+      const ahead =
+        context.cause === "enter" ? auditsAhead.take(period) : undefined;
+      return ahead ?? loadAudits(period, context);
+    },
     { keyOf: periodOf },
   ),
-  component: StatsQualityRoute,
+  component: drawnByFrame,
   pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
 });
 
-function StatsCostsRoute() {
-  const stats = statsDataRoute.useLoaderData<typeof router>();
-  return (
-    <StatsBody tab="costs" stats={stats}>
-      <CostSections metrics={stats.metrics} />
-    </StatsBody>
-  );
-}
-
 const statsCostsRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "costs",
-  component: StatsCostsRoute,
+  component: drawnByFrame,
 });
 
 // 内部エラーが急に増えたときの知らせ。最上位のルートが読んだものなので、数字を待つ間も出せる。
@@ -976,26 +1076,10 @@ function StatsSurgeNotice() {
   );
 }
 
-function StatsFailuresRoute() {
-  const stats = statsDataRoute.useLoaderData<typeof router>();
-  return (
-    <>
-      <StatsSurgeNotice />
-      <StatsBody tab="failures" stats={stats}>
-        <FailureSections
-          metrics={stats.metrics}
-          now={new Date()}
-          ReasonRows={StopReasonRows}
-        />
-      </StatsBody>
-    </>
-  );
-}
-
 const statsFailuresRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "failures",
-  component: StatsFailuresRoute,
+  component: drawnByFrame,
 });
 
 // 提案の画面。期間で絞らず、すべての期間の案を読む。
