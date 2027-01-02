@@ -129,7 +129,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 設計の、やらないことと、人がすることを、抜けにさせない文を足したので、さらに上げた。書かないと、しないと決めたことを指摘することがある。その欄のある設計だけに足す。
   // 見本で仮に決めたことを、見本の一部とする文を、`implementPrompt` と同じに足したので、さらに上げた。
   // 任せたエージェントの注文の区切りと説明を、`requirementsPrompt` と同じに足したので、さらに上げた。
-  preReviewPrompt: 7_700,
+  // 外部のサービスの上限と照らさせる文を、`methods/afk-review-acceptance.md` に足したので、さらに上げた。
+  preReviewPrompt: 7_800,
   // 指摘に、気づいた観点を付けさせる行を足したので上げた。書かないと、どの観点が不具合を見つけているかを数えられない。
   // いちばん小さい直し方を先に書かせる文を足したので、さらに上げた。書かないと、小さく直せる指摘にも、新しい仕組みを勧めることがある。
   preReviewReportPrompt: 3_600,
@@ -179,7 +180,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 撮った画面の画像を開かせ、見本と違う所と、使う人に要らないものを見させる行を足したので、さらに上げた。書かないと、崩れていないことだけを確かめて終える。先頭のコミットで撮った画像がある PR だけに足す。
   // 設計の、やらないことと、人がすることを、抜けにさせない文を、`preReviewPrompt` と同じに足したので、さらに上げた。
   // 承認した文書に添える注文の、書いた側の区切りと説明を足したので、さらに上げた。MCP の注文がある流れだけに足す。
-  reviewPrompt: 10_300,
+  // 外部のサービスの上限と照らさせる文を、`preReviewPrompt` と同じに足したので、さらに上げた。
+  reviewPrompt: 10_500,
   REVIEW_CONTINUE_PROMPT: 100,
   // 大きさを理由にした見送りの扱いを足したので上げた。書かないと、同じ理由で見送った指摘を、また挙げることがある。修正の実行の答えを渡すときだけに足す。
   rereviewPrompt: 1_300,
@@ -248,7 +250,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design.md": 300,
   "methods/afk-implement.md": 400,
   "methods/afk-requirements.md": 500,
-  "methods/afk-review-acceptance.md": 100,
+  // 外部のサービスへ送る処理で、自分の上限と相手の上限を照らさせる文を足したので上げた。書かないと、相手がもっと小さい上限で断ることを見落とすことがある。
+  "methods/afk-review-acceptance.md": 300,
   "methods/afk-review-design.md": 100,
   "methods/afk-review-interface.md": 100,
   "methods/afk-review-migration.md": 100,

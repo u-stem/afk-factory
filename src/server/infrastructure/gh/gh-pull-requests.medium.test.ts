@@ -2120,6 +2120,65 @@ describe("commentWithFiles", () => {
     });
   });
 
+  const LARGE_VIDEO = {
+    name: "recording.webm",
+    open: async () => new Uint8Array(10_000_001),
+  };
+
+  test("adds the size of a video over the limit of the free plan when gh fails", async () => {
+    const gh = fakeGh(`${VIEWED([])}\necho 'rejected' >&2; exit 1`);
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({
+      ok: false,
+      detail:
+        "gh pr comment failed: rejected (recording.webm is 10000001 bytes; GitHub may reject a video over 10 MB when the repository owner is on the free plan)",
+    });
+  });
+
+  test.each([
+    ["a video at the limit", "recording.webm", 10_000_000],
+    ["a large image", "1-wide.png", 10_000_001],
+  ])("does not blame the size of %s", async (_case, name, size) => {
+    const gh = fakeGh(`${VIEWED([])}\necho 'rejected' >&2; exit 1`);
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [{ name, open: async () => new Uint8Array(size) }],
+      }),
+    ).toEqual({ ok: false, detail: "gh pr comment failed: rejected" });
+  });
+
+  test("posts a large video when GitHub accepts it", async () => {
+    const gh = fakeGh(VIEWED([]));
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({ ok: true, detail: "" });
+  });
+
+  test("does not blame the size when gh did not finish", async () => {
+    const gh = fakeGh(`${VIEWED([])}\nsleep 30`);
+
+    expect(
+      await host({ command: gh, attachTimeoutMs: 300 }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr comment could not run or did not finish",
+    });
+  });
+
   test("gives up the upload at its own limit", async () => {
     const gh = fakeGh(`${VIEWED([])}\nsleep 30`);
 
