@@ -1207,6 +1207,14 @@ describe("showsResultSection", () => {
     ["a waiting submission", "submit", { kind: "pending" }, false],
     ["no result of a submission", "submit", { kind: "missing" }, false],
     ["a result of a submission", "submit", present, true],
+    ["a result of the web", "web", present, true],
+    [
+      "an empty result of the web",
+      "web",
+      { kind: "empty", error: false },
+      false,
+    ],
+    ["an empty error of the web", "web", { kind: "empty", error: true }, true],
   ])("%s", (_case, kind, view, shown) => {
     expect(showsResultSection(kind, view)).toBe(shown);
   });

@@ -536,6 +536,7 @@ export function toolResultView(
  * 開いた道具の行に、結果の欄を出すか。
  *
  * 待っている間は出さない。答えを出す道具は、結果が続かないことがあるので、結果がないときは、欄も「結果はありません。」も出さない。
+ * Web の道具の空の結果も、出さない。Codex は、検索の結果の中身も、失敗したかも、記録に残さない。「出力はありません。」と書くと、見つからなかったと読めるため。
  *
  * @param kind 道具の種類。
  * @param view 結果の見せ方。
@@ -545,6 +546,7 @@ export function showsResultSection(
   view: ToolResultView,
 ): boolean {
   if (view.kind === "pending") return false;
+  if (kind === "web" && view.kind === "empty") return view.error;
   return !(kind === "submit" && view.kind === "missing");
 }
 

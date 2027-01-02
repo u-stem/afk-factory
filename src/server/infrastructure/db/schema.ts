@@ -1465,7 +1465,7 @@ export const pullRequestReviews = sqliteTable(
     // 方式。`executing`(コードを動かしてよい)、`read_only`(読むだけ)。値は domain が決め(`ReviewMode`)、CHECK を付けない。
     mode: text("mode").notNull(),
     // PR が許す方式。`read_only` なら、結果にほかの人の文が混ざりうる。
-    // `mode` と違うのは、PR は許しているのに、読むことしかできないモデルで読んだときだけである。
+    // `mode` と違うのは、PR は許しているのに、選んだモデルで、リポジトリのコードを動かせなかったときだけである。
     // NULL は、この列を足す前の行で、`mode` と同じとみなす。
     allowedMode: text("allowed_mode"),
     // この実行のきっかけ。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。今は `label` だけ。

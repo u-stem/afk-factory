@@ -87,6 +87,7 @@ function fileChangeLines(
 }
 
 // Web の検索。言葉は、終わったときに届く。結果の中身は届かないので、空にする。
+// 失敗した検索の項目も、成功と同じ形で届く(0.180.0 で確かめた)。`error: false` は、成功したという意味ではない。
 function searchLines(
   item: Extract<CodexItem, { type: "web_search" }>,
   place: Place,

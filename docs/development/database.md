@@ -2298,7 +2298,7 @@
   - 一時停止から再開しても、同じ決まりで読ませるため
 - `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
   - CHECK 制約は付けない（「列と制約の決まり」）
-- `allowed_mode` が `mode` と違うのは、読むことしかできないモデルで読んだときだけである
+- `allowed_mode` が `mode` と違うのは、選んだモデルで、リポジトリのコードを動かせなかったときだけである
   - 決まりは、[pipeline.md](../factory/pipeline.md) の「レビューの実行」にある
   - NULL の行は、`mode` と同じとみなして読む
 - `trigger` は、準備が、受け取り待ちの再レビュー（`github_pull_requests.rereview_trigger`）から決める
