@@ -316,7 +316,7 @@ function StatsLink() {
   const isActive = useRouterState({
     select: (state) => belongsToStats(drawnLocation(state).pathname),
   });
-  // 統計のどのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
+  // 統計のどのタブにいても、押して根へ移らない。開いているタブ、期間、絞り込みを、失わないため。
   const stayOnStats = useStayOn(staysOnStats);
 
   return (

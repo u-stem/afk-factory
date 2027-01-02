@@ -7,7 +7,10 @@ import {
   periodSearchValue,
   readStatsSearch,
   STATS_PERIODS,
+  statsConditionKey,
+  statsConditionOf,
   statsRange,
+  statsSearchOf,
 } from "@/client/features/stats/lib/stats-period";
 
 // 2026-12-13 12:00 JST。
@@ -89,6 +92,48 @@ describe("readStatsSearch", () => {
 
   test("keeps the key even when it is undefined so that the router drops the raw value", () => {
     expect("period" in readStatsSearch({ period: "bogus" })).toBe(true);
+  });
+});
+
+describe("statsConditionOf", () => {
+  test("opens the default period without narrowing when nothing is written", () => {
+    expect(statsConditionOf(readStatsSearch({}))).toEqual({
+      period: "4w",
+      product: undefined,
+      repository: undefined,
+    });
+  });
+
+  test.each([
+    { period: "7d" },
+    { product: "none" },
+    { period: "12w", product: "none", repository: "a/b" },
+  ])("comes back to the same search (%j)", (search) => {
+    const read = readStatsSearch(search);
+    expect(statsSearchOf(statsConditionOf(read))).toEqual(read);
+  });
+});
+
+describe("statsConditionKey", () => {
+  test("does not tell a missing value from undefined", () => {
+    expect(statsConditionKey({ period: "4w" })).toBe(
+      statsConditionKey({
+        period: "4w",
+        product: undefined,
+        repository: undefined,
+      }),
+    );
+  });
+
+  test("differs for every part of the condition", () => {
+    const keys = [
+      { period: "4w" as const },
+      { period: "7d" as const },
+      { period: "4w" as const, product: "none" },
+      { period: "4w" as const, repository: "none" },
+      { period: "4w" as const, product: "none", repository: "none" },
+    ].map(statsConditionKey);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

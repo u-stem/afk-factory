@@ -5,13 +5,18 @@ import {
 import { StatTilesSkeleton } from "@/client/features/stats/components/stat-tiles";
 import { StatsSection } from "@/client/features/stats/components/stats-section";
 import { TrendChartSkeleton } from "@/client/features/stats/components/trend-chart-skeleton";
-import { OVERVIEW_OUTLINE } from "@/client/features/stats/lib/overview-summary";
-import { trendTitle } from "@/client/features/stats/lib/stats-chart";
+import { overviewOutline } from "@/client/features/stats/lib/overview-summary";
+import {
+  type TrendMetricId,
+  trendTitle,
+} from "@/client/features/stats/lib/stats-chart";
 import {
   statsBuckets,
-  type StatsPeriod,
+  type StatsCondition,
 } from "@/client/features/stats/lib/stats-period";
+import { factoryWideNote } from "@/client/features/stats/lib/stats-scope";
 import {
+  resolveTrendMetric,
   type StatsTab,
   statsTabLabels,
 } from "@/client/features/stats/lib/stats-tabs";
@@ -25,30 +30,32 @@ import {
  * 読み上げには、上端の線(`NavigationProgress`)と同じく、値を持たない進み具合として伝える。
  *
  * @param tab 開くタブ。
- * @param period 選んでいる期間。
+ * @param condition 選んでいる期間と絞り込み。
+ * @param chosen 選んだ推移の数。選んでいなければ undefined。見出しを、読み終えた後と同じにするために使う。
  */
 export function StatsSkeleton({
   tab,
-  period,
+  condition,
+  chosen,
 }: {
   tab: StatsTab;
-  period: StatsPeriod;
+  condition: StatsCondition;
+  chosen: TrendMetricId | undefined;
 }) {
-  const { by, count } = statsBuckets(period);
+  const { by, count } = statsBuckets(condition.period);
+  const outline = overviewOutline(condition);
+  const note = factoryWideNote(resolveTrendMetric(tab, chosen), condition);
   return (
     <div role="progressbar" aria-label="読み込み中">
       <StatTilesSkeleton labels={statsTabLabels(tab)} />
-      <StatsSection title={trendTitle(by)}>
+      <StatsSection title={trendTitle(by, note)}>
         <TrendChartSkeleton by={by} count={count} />
       </StatsSection>
       {tab === "overview" && (
         <div className="mt-9 grid gap-x-6 gap-y-9 @3xl:grid-cols-3">
-          {OVERVIEW_OUTLINE.map(({ tab: other, title, rows }, index) => (
+          {outline.map(({ tab: other, title, rows }, index) => (
             <BoxedSection key={other} title={title}>
-              <BoxedRowsSkeleton
-                rows={rows}
-                x={index / (OVERVIEW_OUTLINE.length - 1)}
-              />
+              <BoxedRowsSkeleton rows={rows} x={index / (outline.length - 1)} />
             </BoxedSection>
           ))}
         </div>

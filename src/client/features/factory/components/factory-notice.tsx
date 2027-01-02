@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useMatch } from "@tanstack/react-router";
 import {
   CircleAlertIcon,
   Clock3Icon,
@@ -75,6 +75,12 @@ function NoticeLink({ link }: { link: StatusLink }) {
         );
     }
   });
+  // 統計の中で押したときは、今の期間と絞り込みを残す。中身は知らないので、統計のルートの問い合わせを、そのまま渡す。ほかの画面では undefined で、問い合わせなしで開く。
+  const statsSearch = useMatch({
+    from: "/stats",
+    shouldThrow: false,
+    select: ({ search }) => search,
+  });
   const onPhone = useOnPhone();
   if (isThere) return null;
   if (onPhone && leadsToSettings(link)) return null;
@@ -101,7 +107,11 @@ function NoticeLink({ link }: { link: StatusLink }) {
       return (
         <>
           {" "}
-          <Link to="/stats/failures" className={LINK_CLASS_NAME}>
+          <Link
+            to="/stats/failures"
+            search={statsSearch ?? {}}
+            className={LINK_CLASS_NAME}
+          >
             内訳を開く
           </Link>
         </>

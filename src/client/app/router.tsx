@@ -82,6 +82,7 @@ import {
   type SettingsView,
 } from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
+import { fetchRunRepositories } from "@/client/features/stats/api/run-repositories-api";
 import {
   fetchStatsCached,
   type Stats,
@@ -91,6 +92,7 @@ import { FailureSections } from "@/client/features/stats/components/failure-sect
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
 import { QualitySections } from "@/client/features/stats/components/quality-sections";
+import { ScopeSelects } from "@/client/features/stats/components/scope-selects";
 import { SectionLink } from "@/client/features/stats/components/section-link";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
@@ -99,14 +101,20 @@ import { StopReasonRows } from "@/client/features/stats/components/stop-reason-r
 import type { ChangeSplit } from "@/client/features/stats/lib/change-breakdown";
 import type { TrendMetricId } from "@/client/features/stats/lib/stats-chart";
 import {
-  DEFAULT_STATS_PERIOD,
+  DEFAULT_STATS_CONDITION,
   readStatsSearch,
-  type StatsPeriod,
+  type StatsCondition,
+  statsConditionKey,
+  statsConditionOf,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
 import {
+  productOptions,
+  repositoryOptions,
+} from "@/client/features/stats/lib/stats-scope";
+import {
   activeStatsTab,
-  statsPeriodNavigation,
+  statsConditionNavigation,
   type StatsTab,
   statsTabLink,
 } from "@/client/features/stats/lib/stats-tabs";
@@ -804,32 +812,34 @@ const workItemLogRoute = createRoute({
 });
 
 // 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
+// 絞り込みは、URL の値のまま送る。
+const statsQueryOf = ({ period, product, repository }: StatsCondition) => ({
+  ...statsRange(period, Date.now()),
+  product,
+  repository,
+});
 const loadStats = reloadSafe(
-  (period: StatsPeriod) => fetchStatsCached(statsRange(period, Date.now())),
-  (period) => period,
+  (condition: StatsCondition) => fetchStatsCached(statsQueryOf(condition)),
+  statsConditionKey,
 );
 
-// 期間ごとに読む loader の引数。
-type PeriodLoad = ScreenLoad & {
-  readonly deps: { readonly period: StatsPeriod };
-};
+// 期間と絞り込みごとに読む loader の引数。
+type StatsLoad = ScreenLoad & { readonly deps: StatsCondition };
 
-const periodOf = ({ deps }: PeriodLoad): string => deps.period;
+const statsKeyOf = ({ deps }: StatsLoad): string => statsConditionKey(deps);
 
-// 統計の画面の枠。見出し、期間の選択欄、タブと、タブの本文を描く。
+// 統計の画面の枠。見出し、絞り込みと期間の選択欄、タブと、タブの本文を描く。
 // 本文を枠が描くのは、スマホの幅で、隣のタブの分も用意するためである(`TabBodies`)。タブのルートは、どのタブかを URL で表し、要るものを読むだけで、描くものは持たない。
 // 数字を待つ間の骨組みと、読めなかったときの画面も、枠が描く。1回の描画で入れ替えるためである。
 // `Outlet` には、何も出ない。置くのは、ルーターに、骨組みを残す時間(`SKELETON_TIMING`)を数えさせるためである。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
+// URL の問い合わせ(`readStatsSearch`)は、枠が持つ。どのタブも、同じ期間と絞り込みを見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
   validateSearch: readStatsSearch,
-  loaderDeps: ({ search }) => ({
-    period: search.period ?? DEFAULT_STATS_PERIOD,
-  }),
+  loaderDeps: ({ search }) => statsConditionOf(search),
   component: StatsRoute,
 });
 
@@ -848,24 +858,19 @@ const SKELETON_TIMING = {
 // 統計の数字を読むルート。URL には出ない。
 // 数字は、ここで1回だけ読む。どのタブも、同じ数字を、別の組で見せる。タブを移っても、数字を読み直さない。
 // 「品質」のタブだけは、期間の監査の数を、自分の loader で足して読む(`statsQualityRoute`)。
-// デバイスでは、前に読めた期間なら、その数字で先に開く(`keptScreens`)。開く前には、既定の期間だけを読んでおく。
+// デバイスでは、前に読めた期間と絞り込みなら、その数字で先に開く(`keptScreens`)。開く前には、絞らない既定の期間だけを読んでおく。
 const statsDataRoute = createRoute({
   getParentRoute: () => statsRoute,
   id: "data",
-  loaderDeps: ({ search }) => ({
-    period: search.period ?? DEFAULT_STATS_PERIOD,
-  }),
+  loaderDeps: ({ search }) => statsConditionOf(search),
   loader: failureAsValue(
-    keptScreens.keep(
-      (context: PeriodLoad) => loadStats(context.deps.period, context),
-      {
-        keyOf: periodOf,
-        ahead: () => ({
-          ...aheadOf("/stats/data"),
-          deps: { period: DEFAULT_STATS_PERIOD },
-        }),
-      },
-    ),
+    keptScreens.keep((context: StatsLoad) => loadStats(context.deps, context), {
+      keyOf: statsKeyOf,
+      ahead: () => ({
+        ...aheadOf("/stats/data"),
+        deps: DEFAULT_STATS_CONDITION,
+      }),
+    }),
   ),
   // 読めなかった後に、統計の中の別のタブへ移ったら(上の知らせの「内訳を開く」など)、読み直す。
   // ルーターは、投げられた失敗なら読み直すが、値で返した失敗は、読めたものとして使い回すためである。ほかのときは、ルーターの決め方に任せる(undefined)。
@@ -877,13 +882,13 @@ const statsDataRoute = createRoute({
   ...SKELETON_TIMING,
 });
 
-// タブごとの行き先。今の期間を引き継ぐ(`statsTabLink`)。タブの並びと、「概要」の「詳しく見る」が使う。
-function statsLinks(period: StatsPeriod) {
+// タブごとの行き先。今の期間と絞り込みを引き継ぐ(`statsTabLink`)。タブの並びと、「概要」の「詳しく見る」が使う。
+function statsLinks(condition: StatsCondition) {
   return {
-    overview: linkOptions(statsTabLink("overview", period)),
-    quality: linkOptions(statsTabLink("quality", period)),
-    costs: linkOptions(statsTabLink("costs", period)),
-    failures: linkOptions(statsTabLink("failures", period)),
+    overview: linkOptions(statsTabLink("overview", condition)),
+    quality: linkOptions(statsTabLink("quality", condition)),
+    costs: linkOptions(statsTabLink("costs", condition)),
+    failures: linkOptions(statsTabLink("failures", condition)),
   };
 }
 
@@ -897,7 +902,9 @@ function useStatsTab(): StatsTab {
 }
 
 function StatsRoute() {
-  const { period } = statsRoute.useLoaderDeps<typeof router>();
+  // 選択欄も数字も、ルーターが確定した条件から描く。選んだ値をすぐ見せると、読み終えるまで、前の数字が新しい条件のものに見えるため。
+  const condition = statsRoute.useLoaderDeps<typeof router>();
+  const { products } = rootRoute.useLoaderData<typeof router>();
   const navigate = statsRoute.useNavigate();
   const tab = useStatsTab();
   // 読めなかったことは、例外を持つので、前の値との共有(`defaultStructuralSharing`)を切って選ぶ。同じ結果の間は、同じものを返すので、描き直しは増えない。
@@ -925,29 +932,49 @@ function StatsRoute() {
   });
   const nextAudits = useLoadedAhead(
     usePhoneWidth() && (tab === "overview" || tab === "costs")
-      ? period
+      ? statsConditionKey(condition)
       : undefined,
     // 開くときと同じ loader で読む。デバイスでは、そこが覚えて、開くときに同じ数を先に返す(`keptScreens`)。
-    () => loadAuditsOf({ ...aheadOf(statsQualityRoute.id), deps: { period } }),
+    () => loadAuditsOf({ ...aheadOf(statsQualityRoute.id), deps: condition }),
   );
+  // 記録にあるリポジトリ。枠を開いたときに1回だけ、数字とは別に読む。数字の表示を待たせず、読めなくても数字を隠さないため。
+  // 鍵は変わらないので、読み直しでは読まない。読めなければ、次に統計を開いたときに読む。
+  const recorded = useLoadedAhead("run-repositories", fetchRunRepositories);
   // 数字を読めなかったときは、枠を出さず、エラーの画面だけにする。エラーの画面は、自分の見出しを持つため。
   if (statsFailure !== undefined) {
     return (
       <LoadFailurePage failure={statsFailure} routeId={statsDataRoute.id} />
     );
   }
+  const change = (next: Partial<StatsCondition>) => {
+    void navigate(statsConditionNavigation(tab, { ...condition, ...next }));
+  };
+  // 読めていないことを、空の一覧と分けて渡す。消したプロダクトと、名前を読めないプロダクトを見分けるため。
+  const listed = products.status === "loaded" ? products.items : undefined;
   return (
     <StatsPage
-      period={period}
+      scope={
+        <ScopeSelects
+          products={productOptions(listed, condition.product)}
+          repositories={repositoryOptions(
+            listed,
+            recorded,
+            condition.repository,
+          )}
+          product={condition.product}
+          repository={condition.repository}
+          onChangeProduct={(product) => change({ product })}
+          onChangeRepository={(repository) => change({ repository })}
+        />
+      }
+      period={condition.period}
       tab={tab}
-      links={statsLinks(period)}
-      onChangePeriod={(next) => {
-        void navigate(statsPeriodNavigation(tab, next));
-      }}
+      links={statsLinks(condition)}
+      onChangePeriod={(period) => change({ period })}
       body={(name) => (
         <StatsTabBody
           tab={name}
-          period={period}
+          condition={condition}
           stats={stats}
           audits={audits ?? nextAudits}
           auditsFailure={auditsFailure}
@@ -960,23 +987,31 @@ function StatsRoute() {
 }
 
 // 数字を待つ間の本文。見せているタブでは、待ちが続いたときだけ出る(`SKELETON_TIMING`)。
-function StatsLoading({ tab, period }: { tab: StatsTab; period: StatsPeriod }) {
+function StatsLoading({
+  tab,
+  condition,
+  chosen,
+}: {
+  tab: StatsTab;
+  condition: StatsCondition;
+  chosen: TrendMetricId | undefined;
+}) {
   return (
     <>
       {tab === "failures" && <StatsSurgeNotice />}
-      <StatsSkeleton tab={tab} period={period} />
+      <StatsSkeleton tab={tab} condition={condition} chosen={chosen} />
     </>
   );
 }
 
 // `/stats` は、タブを決める前の根で、開いたままにならない。「概要」のタブへ、履歴を置き換えて移る。
-// 期間は引き継ぐ。読み込みの前に移るので、枠の数字は、移った先で1回だけ読む。
+// 期間と絞り込みは引き継ぐ。読み込みの前に移るので、枠の数字は、移った先で1回だけ読む。
 const statsIndexRoute = createRoute({
   getParentRoute: () => statsRoute,
   path: "/",
   beforeLoad: ({ search }) => {
     throw redirect({
-      ...statsTabLink("overview", search.period ?? DEFAULT_STATS_PERIOD),
+      ...statsTabLink("overview", statsConditionOf(search)),
       replace: true,
     });
   },
@@ -989,24 +1024,27 @@ type AuditCounts = Awaited<ReturnType<typeof fetchAuditCounts>>;
 // 監査の数を読めなかったときは、「品質」の本文の代わりに、エラーの画面を出す。
 function StatsTabBody({
   tab,
-  period,
+  condition,
   stats,
   audits,
   auditsFailure,
 }: {
   tab: StatsTab;
-  period: StatsPeriod;
+  condition: StatsCondition;
   stats: Stats | undefined;
   audits: AuditCounts | undefined;
   auditsFailure: LoadFailure | undefined;
 }) {
   const { factory } = rootRoute.useLoaderData<typeof router>();
-  // 利用者の選び。期間を替えても残り、タブを移ると、本文が外れるので、先頭に戻る。URL には書かない。
+  // 利用者の選び。期間や絞り込みを替えても残り、タブを移ると、本文が外れるので、先頭に戻る。URL には書かない。
   // 数字だけを描く部品に持たせると、読み込みが長引いて骨組みに替わったときに、消える。
   const [metric, chooseMetric] = useState<TrendMetricId>();
   const [split, chooseSplit] = useState<ChangeSplit>("size");
-  if (stats === undefined) return <StatsLoading tab={tab} period={period} />;
-  const { metrics } = stats;
+  const loading = (
+    <StatsLoading tab={tab} condition={condition} chosen={metric} />
+  );
+  if (stats === undefined) return loading;
+  const { metrics, scope } = stats;
   const body = {
     tab,
     stats,
@@ -1017,7 +1055,11 @@ function StatsTabBody({
     case "overview":
       return (
         <StatsBody {...body}>
-          <OverviewSummaries metrics={metrics} links={statsLinks(period)} />
+          <OverviewSummaries
+            metrics={metrics}
+            scope={scope}
+            links={statsLinks(condition)}
+          />
         </StatsBody>
       );
     case "quality":
@@ -1030,7 +1072,7 @@ function StatsTabBody({
         );
       }
       return audits === undefined ? (
-        <StatsLoading tab={tab} period={period} />
+        loading
       ) : (
         <StatsBody {...body}>
           <QualitySections
@@ -1041,7 +1083,7 @@ function StatsTabBody({
             split={split}
             onChooseSplit={chooseSplit}
             proposalsLink={
-              // 提案は、期間で絞らないので、期間は引き継がない。
+              // 提案は、期間でもプロダクトでも絞らないので、どれも引き継がない。
               <SectionLink
                 link={linkOptions({ to: "/proposals" })}
                 text="監査の提案を見る"
@@ -1064,6 +1106,7 @@ function StatsTabBody({
           <StatsBody {...body}>
             <FailureSections
               metrics={metrics}
+              scope={scope}
               now={new Date()}
               ReasonRows={StopReasonRows}
             />
@@ -1082,22 +1125,20 @@ const statsOverviewRoute = createRoute({
 // 監査の数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
 // 読むのは、「品質」のタブを開いている間と、スマホの幅で隣のタブに着いたときだけで、1回の問い合わせである。
 // デバイスでは、前に読めた数で先に開き、裏で読み直す(`keptScreens`)。
-// 範囲は、統計の数字と同じ両端の日付で決める。
+// 範囲は、統計の数字と同じ両端の日付と絞り込みで決める。
 const loadAudits = reloadSafe(
-  (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
-  (period) => period,
+  (condition: StatsCondition) => fetchAuditCounts(statsQueryOf(condition)),
+  statsConditionKey,
 );
 const loadAuditsOf = keptScreens.keep(
-  (context: PeriodLoad) => loadAudits(context.deps.period, context),
-  { keyOf: periodOf },
+  (context: StatsLoad) => loadAudits(context.deps, context),
+  { keyOf: statsKeyOf },
 );
 
 const statsQualityRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "quality",
-  loaderDeps: ({ search }) => ({
-    period: search.period ?? DEFAULT_STATS_PERIOD,
-  }),
+  loaderDeps: ({ search }) => statsConditionOf(search),
   loader: failureAsValue(loadAuditsOf),
   component: drawnByFrame,
   ...SKELETON_TIMING,

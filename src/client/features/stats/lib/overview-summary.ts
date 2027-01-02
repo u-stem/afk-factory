@@ -7,8 +7,13 @@ import {
   recordedCountValue,
   shortUsdText,
   valueText,
+  withNote,
 } from "@/client/features/stats/lib/stat-format";
 import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
+import {
+  factoryWideNote,
+  type StatsScope,
+} from "@/client/features/stats/lib/stats-scope";
 import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import type { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import type { Metrics } from "@/shared/api-types";
@@ -119,7 +124,8 @@ const COST_ROWS: readonly RowDef[] = [
   ),
 ];
 
-const FAILURE_ROWS: readonly RowDef[] = [
+// 絞り込みの効かない件数は、行の名前で、全体の数字と伝える。
+const failureRows = (scope: StatsScope): readonly RowDef[] => [
   {
     id: "stoppedRuns",
     label: STAT_LABELS.stoppedRuns,
@@ -132,7 +138,7 @@ const FAILURE_ROWS: readonly RowDef[] = [
   ...[FAILURE_COUNTS.internalErrors, FAILURE_COUNTS.unexpectedStops].map(
     ({ id, label, of }): RowDef => ({
       id,
-      label,
+      label: withNote(label, factoryWideNote(id, scope)),
       hasBar: false,
       read: (metrics) => ({
         value: valueText(recordedCountValue(of(metrics))),
@@ -145,23 +151,29 @@ const FAILURE_ROWS: readonly RowDef[] = [
  * 「概要」のタブに並べる要点の、名前と行。数字は持たない。数字を待つ間の骨組みも、これを出す。
  *
  * タブの並びの順に並べる。要点は、次に何を見るかを決めるための数字だけにする。
+ *
+ * @param scope 絞り込み。絞り込みの効かない行の名前に、そのことを添えるかを決める。
  */
-export const OVERVIEW_OUTLINE: readonly SummaryDef[] = [
-  { tab: "quality", title: "品質", rows: QUALITY_ROWS },
-  { tab: "costs", title: SPENDING_TEXT.title, rows: COST_ROWS },
-  { tab: "failures", title: FAILURE_TEXT.title, rows: FAILURE_ROWS },
-];
+export function overviewOutline(scope: StatsScope): readonly SummaryDef[] {
+  return [
+    { tab: "quality", title: "品質", rows: QUALITY_ROWS },
+    { tab: "costs", title: SPENDING_TEXT.title, rows: COST_ROWS },
+    { tab: "failures", title: FAILURE_TEXT.title, rows: failureRows(scope) },
+  ];
+}
 
 /**
- * 「概要」のタブに並べる、ほかのタブの要点を作る。並びは `OVERVIEW_OUTLINE` と同じで、数えたものがなくても、行は残す。
+ * 「概要」のタブに並べる、ほかのタブの要点を作る。並びは `overviewOutline` と同じで、数えたものがなくても、行は残す。
  *
  * @param metrics 期間の数字。
+ * @param scope 数字と一緒に届いた絞り込み。
  * @returns 「品質」「費用」「失敗」の要点。
  */
 export function overviewSummaries(
   metrics: Metrics,
+  scope: StatsScope,
 ): readonly OverviewSummary[] {
-  return OVERVIEW_OUTLINE.map(({ tab, title, rows }) => ({
+  return overviewOutline(scope).map(({ tab, title, rows }) => ({
     tab,
     title,
     rows: rows.map(({ id, label, read }) => ({ id, label, ...read(metrics) })),

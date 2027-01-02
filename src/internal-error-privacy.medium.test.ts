@@ -200,7 +200,11 @@ describe("the text of an exception on a real server", () => {
       factory,
       metrics,
       series,
-      statsTabView("failures", { range, metrics, series }, "internalErrors"),
+      statsTabView(
+        "failures",
+        { range, scope: {}, metrics, series },
+        "internalErrors",
+      ),
       renderStatus(toSafe(factory), env),
       renderMetrics(metrics, range, env),
       factory.attention.map(notificationContent),

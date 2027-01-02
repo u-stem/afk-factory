@@ -9,6 +9,7 @@ import {
   emptyMetrics,
   metrics,
 } from "@/client/features/stats/lib/metrics.test-support";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import type { Metrics } from "@/shared/api-types";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
@@ -31,10 +32,11 @@ function PlainRows({ rows }: { rows: readonly StopReasonRow[] }) {
   ));
 }
 
-function render(source: Metrics = STOPPED): string {
+function render(source: Metrics = STOPPED, scope: StatsScope = {}): string {
   return renderToStaticMarkup(
     <FailureSections
       metrics={source}
+      scope={scope}
       now={new Date("2027-01-02T03:00:00.000Z")}
       ReasonRows={PlainRows}
     />,
@@ -55,6 +57,12 @@ describe("FailureSections", () => {
       "マージまでの時間（中央値）",
       "内部エラーの場所と種類",
     ]);
+  });
+
+  test("tells that the errors count the whole factory while narrowed", () => {
+    const html = render(STOPPED, { repository: "a/b" });
+    expect(html).toContain("内部エラーの場所と種類（ファクトリー全体）");
+    expect(html.match(/ファクトリー全体/g)).toHaveLength(1);
   });
 
   test("lists the reasons in a box", () => {

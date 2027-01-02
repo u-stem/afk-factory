@@ -12,6 +12,7 @@ import {
   TREND_METRIC_IDS,
   type TrendMetricId,
 } from "@/client/features/stats/lib/stats-chart";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import { statTile, tileName } from "@/client/features/stats/lib/stats-view";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 
@@ -22,8 +23,9 @@ function tileOf(
   id: TrendMetricId,
   numbers: Metrics = metrics(),
   series: MetricsSeries = NO_BUCKETS,
+  scope: StatsScope = {},
 ) {
-  return statTile(id, { metrics: numbers, series });
+  return statTile(id, { metrics: numbers, series, scope });
 }
 
 function textOf(value: readonly { readonly text: string }[]): string {
@@ -75,6 +77,25 @@ describe("statTile", () => {
       expect(shownOf(id, FULL)).toEqual([...shown]);
     },
   );
+
+  test("tells which numbers count the whole factory while narrowed", () => {
+    const details = TREND_METRIC_IDS.filter((id) => {
+      const before = tileOf(id, FULL).detail;
+      const { detail } = tileOf(id, FULL, NO_BUCKETS, { product: "none" });
+      return before !== detail && detail === "ファクトリー全体";
+    });
+    expect(details).toEqual(["internalErrors", "unexpectedStops"]);
+  });
+
+  test("tells it even when nothing was recorded", () => {
+    const none = metrics({
+      internalErrors: { count: null, recording: "none", since: null },
+    });
+    const { value, detail } = tileOf("internalErrors", none, NO_BUCKETS, {
+      repository: "a/b",
+    });
+    expect([textOf(value), detail]).toEqual(["記録なし", "ファクトリー全体"]);
+  });
 
   test("shows a small base as a count and names only what was counted", () => {
     const few = metrics({ stoppedRuns: { numerator: 2, denominator: 3 } });

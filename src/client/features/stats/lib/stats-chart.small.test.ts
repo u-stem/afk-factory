@@ -189,7 +189,11 @@ describe("trendTitle", () => {
     ["day", "日ごとの推移"],
     ["week", "週ごとの推移"],
   ] as const)("names the buckets of a %s series", (by, title) => {
-    expect(trendTitle(by)).toBe(title);
+    expect(trendTitle(by, undefined)).toBe(title);
+  });
+
+  test("adds a note in brackets", () => {
+    expect(trendTitle("week", "注")).toBe("週ごとの推移（注）");
   });
 });
 

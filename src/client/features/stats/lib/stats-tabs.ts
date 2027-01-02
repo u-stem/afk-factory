@@ -6,9 +6,11 @@ import {
   trendTitle,
 } from "@/client/features/stats/lib/stats-chart";
 import {
-  periodSearchValue,
-  type StatsPeriod,
+  type StatsCondition,
+  type StatsSearch,
+  statsSearchOf,
 } from "@/client/features/stats/lib/stats-period";
+import { factoryWideNote } from "@/client/features/stats/lib/stats-scope";
 import {
   type StatTile,
   statTile,
@@ -48,46 +50,41 @@ export function activeStatsTab(matched: {
 }
 
 /**
- * タブへ移るリンクの行き先を作る。今の期間を引き継ぐ。
+ * タブへ移るリンクの行き先を作る。今の期間と絞り込みを引き継ぐ。
  *
- * 既定の期間は書かない(`periodSearchValue`)。既定の期間を指す URL を、アプリが2つ作らないため。
+ * 既定の期間は書かない(`statsSearchOf`)。既定の期間を指す URL を、アプリが2つ作らないため。
  *
  * @param tab 移るタブ。
- * @param period 今の期間。
+ * @param condition 今の期間と絞り込み。
  * @returns パスと問い合わせ。
  */
 export function statsTabLink(
   tab: StatsTab,
-  period: StatsPeriod,
+  condition: StatsCondition,
 ): {
   readonly to: (typeof STATS_TAB_PATHS)[StatsTab];
-  readonly search: { readonly period: StatsPeriod | undefined };
+  readonly search: StatsSearch;
 } {
-  return {
-    to: STATS_TAB_PATHS[tab],
-    search: { period: periodSearchValue(period) },
-  };
+  return { to: STATS_TAB_PATHS[tab], search: statsSearchOf(condition) };
 }
 
 /**
- * 期間を選んだときの移動を作る。開いているタブのまま、期間だけを替える。
+ * 期間か絞り込みを選んだときの移動を作る。開いているタブのまま、見せる範囲だけを替える。
  *
  * 履歴は足さず(`replace`)、スクロールの位置も保つ。見る範囲の切り替えで、別の画面へ移るのではないため。
  *
  * @param tab 開いているタブ。
- * @param period 選んだ期間。
+ * @param condition 選んだ後の、期間と絞り込み。
  * @returns 移る先のパス、問い合わせ、移り方。
  */
-export function statsPeriodNavigation(
+export function statsConditionNavigation(
   tab: StatsTab,
-  period: StatsPeriod,
-): {
-  readonly to: (typeof STATS_TAB_PATHS)[StatsTab];
-  readonly search: { readonly period: StatsPeriod | undefined };
+  condition: StatsCondition,
+): ReturnType<typeof statsTabLink> & {
   readonly replace: true;
   readonly resetScroll: false;
 } {
-  return { ...statsTabLink(tab, period), replace: true, resetScroll: false };
+  return { ...statsTabLink(tab, condition), replace: true, resetScroll: false };
 }
 
 /** タブの本文を作る材料。 */
@@ -160,7 +157,10 @@ export function statsTabView(
 ): StatsTabView {
   return {
     tiles: TAB_METRICS[tab].map((id) => statTile(id, stats)),
-    chartTitle: trendTitle(stats.series.by),
+    chartTitle: trendTitle(
+      stats.series.by,
+      factoryWideNote(metric, stats.scope),
+    ),
     chart: trendModel(stats.series, stats.range.until, metric),
   };
 }

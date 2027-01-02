@@ -161,3 +161,6 @@ export const ATTRIBUTE_LABELS = {
 
 /** プロダクトやリポジトリが決まっていないことの言葉。 */
 export const UNDECIDED_TEXT = "未定";
+
+/** 一覧にないプロダクトの呼び名。保存した条件や古い URL には、消したプロダクトが残る。一覧の絞り込みと、統計が使う。 */
+export const DELETED_PRODUCT_TEXT = "削除したプロダクト";

@@ -3,11 +3,24 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { StatsSkeleton } from "@/client/features/stats/components/stats-skeleton";
+import type { TrendMetricId } from "@/client/features/stats/lib/stats-chart";
 import type { StatsPeriod } from "@/client/features/stats/lib/stats-period";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import type { StatsTab } from "@/client/features/stats/lib/stats-tabs";
 
-function render(tab: StatsTab, period: StatsPeriod = "4w"): string {
-  return renderToStaticMarkup(<StatsSkeleton tab={tab} period={period} />);
+function render(
+  tab: StatsTab,
+  period: StatsPeriod = "4w",
+  scope: StatsScope = {},
+  chosen?: TrendMetricId,
+): string {
+  return renderToStaticMarkup(
+    <StatsSkeleton
+      tab={tab}
+      condition={{ period, ...scope }}
+      chosen={chosen}
+    />,
+  );
 }
 
 const textOf = (html: string) => html.replaceAll(/<[^>]*>/g, "");
@@ -50,6 +63,20 @@ describe("StatsSkeleton", () => {
     expect(textOf(render("overview"))).toEndWith(
       "失敗止まった実行内部エラー予期しない停止",
     );
+  });
+
+  test("names the numbers of the whole factory like the numbers that follow", () => {
+    expect(textOf(render("overview", "4w", { repository: "a/b" }))).toEndWith(
+      "失敗止まった実行内部エラー（ファクトリー全体）予期しない停止（ファクトリー全体）",
+    );
+  });
+
+  test("titles the chart like the number that stays chosen", () => {
+    const scope = { repository: "a/b" };
+    expect([
+      headings(render("failures", "4w", scope, "internalErrors")),
+      headings(render("failures", "4w", scope)),
+    ]).toEqual([["日ごとの推移（ファクトリー全体）"], ["日ごとの推移"]]);
   });
 
   test.each([

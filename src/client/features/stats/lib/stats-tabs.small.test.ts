@@ -10,7 +10,7 @@ import {
   activeStatsTab,
   resolveTrendMetric,
   STATS_TABS,
-  statsPeriodNavigation,
+  statsConditionNavigation,
   statsTabLabels,
   statsTabLink,
   statsTabView,
@@ -18,6 +18,7 @@ import {
 
 const STATS = {
   range: { since: "2026-12-12", until: "2026-12-13", by: "day" },
+  scope: {},
   metrics: metrics(),
   series: {
     by: "day",
@@ -76,39 +77,57 @@ describe("statsTabLink", () => {
     ["costs", "/stats/costs"],
     ["failures", "/stats/failures"],
   ] as const)("goes to the path of the tab (%s)", (tab, path) => {
-    expect(statsTabLink(tab, "7d").to).toBe(path);
+    expect(statsTabLink(tab, { period: "7d" }).to).toBe(path);
   });
 
   test("carries a period that is not the default", () => {
-    expect(statsTabLink("overview", "12w").search).toEqual({ period: "12w" });
+    expect(statsTabLink("overview", { period: "12w" }).search).toEqual({
+      period: "12w",
+    });
+  });
+
+  test("carries what the numbers are narrowed by", () => {
+    const scope = { product: "none", repository: "a/b" };
+    expect(statsTabLink("costs", { period: "4w", ...scope }).search).toEqual({
+      period: undefined,
+      ...scope,
+    });
   });
 
   test("never writes the default period", () => {
-    expect(statsTabLink("quality", "4w").search).toEqual({
+    expect(statsTabLink("quality", { period: "4w" }).search).toEqual({
       period: undefined,
     });
   });
 });
 
-describe("statsPeriodNavigation", () => {
+describe("statsConditionNavigation", () => {
   test("stays on the open tab", () => {
-    expect(statsPeriodNavigation("quality", "7d").to).toBe("/stats/quality");
+    expect(statsConditionNavigation("quality", { period: "7d" }).to).toBe(
+      "/stats/quality",
+    );
   });
 
   test("writes the chosen period", () => {
-    expect(statsPeriodNavigation("quality", "12w").search).toEqual({
+    expect(
+      statsConditionNavigation("quality", { period: "12w" }).search,
+    ).toEqual({
       period: "12w",
     });
   });
 
   test("drops the period when the default is chosen", () => {
-    expect(statsPeriodNavigation("quality", "4w").search).toEqual({
+    expect(
+      statsConditionNavigation("quality", { period: "4w" }).search,
+    ).toEqual({
       period: undefined,
     });
   });
 
   test("replaces the history entry and keeps the scroll position", () => {
-    const { replace, resetScroll } = statsPeriodNavigation("quality", "7d");
+    const { replace, resetScroll } = statsConditionNavigation("quality", {
+      period: "7d",
+    });
     expect([replace, resetScroll]).toEqual([true, false]);
   });
 });
@@ -144,6 +163,22 @@ describe("statsTabView", () => {
     expect(statsTabView("overview", STATS, "mergedCount").chartTitle).toBe(
       "日ごとの推移",
     );
+  });
+});
+
+describe("statsTabView of narrowed numbers", () => {
+  const NARROWED = { ...STATS, scope: { repository: "a/b" } };
+
+  test("titles the chart of a number of the whole factory as such", () => {
+    expect(
+      (["stoppedRuns", "internalErrors", "unexpectedStops"] as const).map(
+        (metric) => statsTabView("failures", NARROWED, metric).chartTitle,
+      ),
+    ).toEqual([
+      "日ごとの推移",
+      "日ごとの推移（ファクトリー全体）",
+      "日ごとの推移（ファクトリー全体）",
+    ]);
   });
 });
 
