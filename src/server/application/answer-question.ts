@@ -45,6 +45,7 @@ import {
   createAnswerFilter,
   resolveSources,
 } from "@/server/domain/assistant";
+import { isCodexModel } from "@/server/domain/codex-model";
 
 /** 画面が送る質問。長さと件数の上限は、入口が確かめている。 */
 export type AssistantQuestion = {
@@ -239,13 +240,14 @@ async function answerIn(
   const answer = createAnswer(emit);
   try {
     // アシスタントは、いつも基本のモデルと effort で動く。作業の目的ごとの上書きは使わない。
+    // codex では動かせないので、基本が codex のモデルなら、claude の既定のモデルで動かす。
     const { agentModel, agentEffort } = deps.settings.get();
     const request: AssistantRequest = {
       cwd: space.dir,
       systemPrompt: assistantSystemPrompt(input.guide),
       prompt: input.prompt,
       token,
-      model: agentModel,
+      model: isCodexModel(agentModel) ? null : agentModel,
       effort: agentEffort,
       budgetUsd: ASSISTANT_LIMITS.budgetUsd,
       timeoutMs: ASSISTANT_LIMITS.timeoutMs,

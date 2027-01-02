@@ -25,7 +25,7 @@ export const READINESS_AGENT_NOTES: Readonly<
 > = {
   judged: null,
   not_logged_in:
-    "Claude にログインしていないので、説明の足りない点は確認していません",
+    "エージェントにログインしていないので、説明の足りない点は確認していません",
   usage_limited:
     "利用の上限に達しているので、説明の足りない点は確認していません",
   timed_out:

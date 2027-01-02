@@ -1,6 +1,5 @@
 import {
   type AgentEffort,
-  type AgentModelAlias,
   isAgentEffort,
   isAgentModelAlias,
 } from "@/server/domain/agent-model";
@@ -218,15 +217,15 @@ export type FactorySettings = LimitSettings & {
    * 基本のモデルの別名。null なら渡さず、claude の既定のモデルで動く。
    * 作業の目的(`LaunchPurpose`)ごとの上書きは、下の `plan…`、`review…`、`text…`、`readiness…` である。上書きが空の目的は、基本と同じになる。
    */
-  readonly agentModel: AgentModelAlias | null;
+  readonly agentModel: LaunchModel | null;
   /** 要件と設計の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly planModel: AgentModelAlias | null;
+  readonly planModel: LaunchModel | null;
   /** レビューの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly reviewModel: LaunchModel | null;
   /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly textModel: AgentModelAlias | null;
+  readonly textModel: LaunchModel | null;
   /** 進め方の判断の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly readinessModel: AgentModelAlias | null;
+  readonly readinessModel: LaunchModel | null;
   /** 起動に渡す effort。null なら渡さず、claude の既定で動く。 */
   readonly agentEffort: AgentEffort | null;
   /**
@@ -559,7 +558,7 @@ function checkModelFields(
     const sent = input[field];
     if (sent === undefined) continue;
     if (sent === null || isAgentModelAlias(sent)) changes[field] = sent;
-    // codex が動かせるのは、読むだけの起動だけなので、レビューにだけ選べる。
+    // ほかの目的は、codex で動かす用意ができてから、選べるようにする。
     else if (field === "reviewModel" && isCodexModel(sent)) {
       changes[field] = sent;
     } else errors.push({ field, code: "invalid_value" });

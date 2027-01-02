@@ -7,6 +7,7 @@
  */
 
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -175,6 +176,23 @@ const confinement = createConfinement({
   deniedPorts: () => [api.port],
 });
 
+const EXPECTED = {
+  tools: [],
+  disallowedTools: [],
+  mcpServers: ["afk-github"],
+  pluginName: "afk",
+  skills: [],
+  agents: [],
+  permissionMode: "default",
+};
+// 答えの形。
+const OK_SCHEMA = JSON.stringify({
+  type: "object",
+  properties: { ok: { type: "boolean" } },
+  required: ["ok"],
+  additionalProperties: false,
+});
+
 const usage = createRateLimitRecord(systemClock);
 const runner = createCodexRunner({
   command: at("codex"),
@@ -203,15 +221,7 @@ const run = (overrides: Partial<CodexRequest> = {}): Promise<AgentOutcome> =>
     prompt: "go",
     extensionDir: at("home/data/runs/r1/ext"),
     audience: "read",
-    expected: {
-      tools: [],
-      disallowedTools: [],
-      mcpServers: ["afk-github"],
-      pluginName: "afk",
-      skills: [],
-      agents: [],
-      permissionMode: "default",
-    },
+    expected: EXPECTED,
     model: "gpt-6-luna",
     effort: "low",
     budgetUsd: 1,
@@ -377,12 +387,7 @@ try {
   api.ask([command("cat hay"), command("echo 1 > written")], '{"ok":true}');
   const second = await run({
     resumeSessionId: first.sessionId,
-    jsonSchema: JSON.stringify({
-      type: "object",
-      properties: { ok: { type: "boolean" } },
-      required: ["ok"],
-      additionalProperties: false,
-    }),
+    jsonSchema: OK_SCHEMA,
   });
   check(
     "continues the session, and gives the structured output",
@@ -397,6 +402,27 @@ try {
     "still cannot write after it continues",
     !existsSync(join(worktree, "written")),
     null,
+  );
+
+  // 実行の外の判断は、作業のフォルダを持たず、使い捨てのフォルダで、答えだけを書かせる。
+  const scratch = at("home/data/scratch/one");
+  cpSync(at("home/data/runs/r1/ext"), join(scratch, "ext"), {
+    recursive: true,
+  });
+  api.ask([], '{"ok":true}');
+  const judged = await run({
+    cwd: scratch,
+    extensionDir: join(scratch, "ext"),
+    expected: { ...EXPECTED, mcpServers: [] },
+    readOnly: false,
+    persistSession: false,
+    jsonSchema: OK_SCHEMA,
+  });
+  check(
+    "answers a judgement outside a run",
+    judged.kind === "completed" &&
+      JSON.stringify(judged.structuredOutput) === '{"ok":true}',
+    judged,
   );
 
   // 1回の呼び出しは、上限の110トークン分に数えられる。

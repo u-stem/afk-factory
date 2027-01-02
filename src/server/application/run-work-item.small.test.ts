@@ -11891,6 +11891,56 @@ describe("a run of a repository that needs the confinement", () => {
     });
   });
 
+  describe("when codex builds", () => {
+    const settings = { agentModel: "gpt-6.2-sol" } as const;
+    const WITH_SKILL: StageExtensions = {
+      ...REPOSITORY_STAGE,
+      skills: [{ name: "deploy", source: "/a" }],
+    };
+    const confined = {
+      config: CONFIG_CONFINED,
+      confined: CONFINED,
+      settings,
+    } as const;
+
+    test("starts no agent when the repository has what codex cannot be given", async () => {
+      const world = setUp({ ...confined, repositoryStage: WITH_SKILL });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "codex_unsupported",
+        "codex cannot be given yet: the skills deploy",
+        [],
+      ]);
+    });
+
+    test("starts codex when it has nothing of the kind", async () => {
+      const world = setUp(confined);
+
+      await world.start();
+
+      expect(world.requests[0]?.model).toBe("gpt-6.2-sol");
+    });
+
+    // 続けるセッションは、始めた CLI のまま動く。
+    test("goes on with a session that claude began, whatever the repository has", async () => {
+      const world = setUp({
+        ...confined,
+        repositoryStage: WITH_SKILL,
+        run: RESUMED,
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.model).toBeNull();
+    });
+  });
+
   test("uses only the sandbox when the repository also needs Docker", async () => {
     const world = setUp({
       config: { ...CONFIG, requires: ["confinement", "docker"] },

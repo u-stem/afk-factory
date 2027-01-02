@@ -184,6 +184,7 @@ export function computeStopReasons(
     time_exceeded: 0,
     budget_exceeded: 0,
     extension_mismatch: 0,
+    codex_unsupported: 0,
     agent_error: 0,
     leak_found: 0,
     leak_scan_failed: 0,

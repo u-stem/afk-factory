@@ -1929,6 +1929,7 @@ const productExtensionChecks = createProductExtensionChecks({
 // 登録の前の確かめとは、別の印で流す。互いを断らない。
 const routeWorkItemPatterns = createRouteWorkItemPatterns({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   products: productRepository,
@@ -1954,6 +1955,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
 // 入力待ちの止まりの要点を作る。見張り(`briefInputWatcher`)が流す。
 const briefInputRequests = createBriefInputRequests({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1976,6 +1978,7 @@ const briefInputRequests = createBriefInputRequests({
 // タスクの長い説明の要点を作る。見張り(`watchItemOverviews`)が流す。
 const drawItemOverviews = createDrawItemOverviews({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   itemOverviews: itemOverviewRepository,
@@ -1998,6 +2001,7 @@ const drawItemOverviews = createDrawItemOverviews({
 // 人の確認を待つ設計のうち、読める要点がないものを、まとめ直す。見張り(`watchDesignOverviews`)が流す。
 const drawDesignOverviews = createDrawDesignOverviews({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   runDesigns: runDesignRepository,
@@ -2321,6 +2325,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   }),
   products: productRepository,
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   settings: settingsRepository,
@@ -2502,6 +2507,7 @@ const ciReviewHold = createCiReviewHold({
 // 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更か、既定のブランチとの組み合わせが原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   settings: settingsRepository,
