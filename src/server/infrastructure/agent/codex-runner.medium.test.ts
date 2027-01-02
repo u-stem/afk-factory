@@ -258,21 +258,23 @@ describe("a finished launch", () => {
     ]).toEqual(["run-token", false]);
   });
 
-  test("removes the old configurations that a crash left, and keeps the new ones", async () => {
+  test("removes the old configurations that a crash left, and nothing else", async () => {
     const name = (digit: string) =>
       `afk-${digit.repeat(8)}-0000-4000-8000-000000000000.config.toml`;
     const hoursAgo = (hours: number) =>
       new Date(NOW.getTime() - hours * 60 * 60 * 1000);
-    for (const [digit, hours] of [
-      ["a", 25],
-      ["b", 23],
+    for (const [file, hours] of [
+      [name("a"), 25],
+      [name("b"), 23],
+      ["auth.json", 25],
     ] as const) {
-      writeFileSync(at(`login/${name(digit)}`), "");
-      utimesSync(at(`login/${name(digit)}`), NOW, hoursAgo(hours));
+      writeFileSync(at(`login/${file}`), "");
+      utimesSync(at(`login/${file}`), NOW, hoursAgo(hours));
     }
     await run();
     expect(readdirSync(at("login")).toSorted()).toEqual([
       name("b"),
+      "auth.json",
       "confinement-check",
     ]);
   });
