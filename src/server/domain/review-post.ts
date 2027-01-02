@@ -1069,7 +1069,7 @@ const READ_ONLY_TEXTS: Readonly<Record<ReadOnlyReason, string>> = {
   head_moved: `ラベルを付けた後に、PR の先頭が動いたためです。${RELABEL_TEXT}`,
   others_reply: `ほかの人の返信を受けて始めたレビューのためです。${RELABEL_TEXT}`,
   model_only_reads:
-    "レビューに選んだ GPT のモデルでは、まだコードを動かせないためです。",
+    "レビューに使う GPT のモデルでは、まだコードを動かせないためです。",
 };
 
 function readOnlyText(reason: ReadOnlyReason | null): string {

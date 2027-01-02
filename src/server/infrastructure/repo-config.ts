@@ -60,7 +60,11 @@ const repoConfigSchema = z
     mutation: z.object({ run: command }).optional(),
     // `mutation` と同じく、省略だけを許す。
     recording: z
-      .object({ run: command, screenshots: z.boolean().optional() })
+      .object({
+        run: command,
+        screenshots: z.boolean().optional(),
+        comment: z.boolean().optional(),
+      })
       .optional(),
     prTemplate: command.nullish().transform((path) => path ?? null),
     // 空の glob はどのパスにも合わないので、書き間違いとして断る。

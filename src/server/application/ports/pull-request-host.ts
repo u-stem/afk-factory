@@ -66,6 +66,15 @@ type CreateResult =
   | (OpenPullRequest & { readonly reused: boolean })
   | { readonly ok: false; readonly detail: string };
 
+/** コメントに添えるファイル。 */
+export type AttachedFile = {
+  /** フォルダを含まない名前。種類は、拡張子で決まる。 */
+  readonly name: string;
+  readonly open: () => Promise<
+    Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array> | undefined
+  >;
+};
+
 /**
  * ブランチの公開と、プルリクエストの作成と、その状態の読み取りを行う。
  *
@@ -168,6 +177,24 @@ export interface PullRequestHost {
     readonly fullName: string;
     readonly number: number;
     readonly label: string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  /**
+   * プルリクエストの会話に、画像か動画のファイルを添えたコメントを1つ書く。
+   *
+   * ファイルは GitHub に預け、リポジトリには入れない。預けたファイルは、消す手段がない。
+   * 本文が、ファイルの名前で指す画像(`![…](<名前>)`)は、預けた先の URL に替わる。指さないファイルは、本文の末尾に付く。
+   * 先に今のコメントを読み、ログインしているユーザーが書いた `marker` を含むコメントがあれば、何も書かずに成功を返す。読めなければ、二重に書かないよう、書かない。
+   *
+   * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号、`body` はコメントの全文。`marker` を含むこと。
+   *   `files` は、送る順のファイル。`open` は、中身を開く関数で、開けなければ undefined を返す。1つでも開けなければ、書かない。
+   * @returns すべて添えて書けたか。失敗なら、その理由を `detail` に持つ。一部のファイルだけを添えて書けたときも、失敗である。成功のときの `detail` は空。
+   */
+  commentWithFiles(input: {
+    readonly fullName: string;
+    readonly number: number;
+    readonly body: string;
+    readonly marker: string;
+    readonly files: readonly AttachedFile[];
   }): Promise<{ readonly ok: boolean; readonly detail: string }>;
   /**
    * プルリクエストを閉じる。

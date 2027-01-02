@@ -17,6 +17,7 @@ const test = pipelineTest({ showcase: false });
 const REVIEW_EFFORT = /^レビュー\s*の effort$/;
 const BASE_MODEL = /^基本\s*のモデル$/;
 const REVIEW_MODEL = /^レビュー\s*のモデル$/;
+const TEXT_MODEL = /^PR の本文と回答\s*のモデル$/;
 
 async function choose(page: Page, name: RegExp, option: string) {
   const saved = page.waitForResponse(
@@ -54,6 +55,22 @@ test("the model of each kind of work can be chosen after the base model", async 
   await page.reload();
 
   await expect(review).toHaveText("Sonnet");
+});
+
+// PR の本文と回答は、実装のセッションを続けるので、別の CLI のモデルのままでは、サーバーが断る。
+test("a base model of codex gives up the claude model of the text", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
+  const text = page.getByRole("combobox", { name: TEXT_MODEL });
+  await choose(page, BASE_MODEL, "Opus");
+  await choose(page, TEXT_MODEL, "Haiku");
+
+  await choose(page, BASE_MODEL, "GPT-6.2 Sol");
+  await page.reload();
+
+  await expect(text).toHaveText("基本と同じ");
 });
 
 // 偽の codex は、いつも、ログインしていないと答える。

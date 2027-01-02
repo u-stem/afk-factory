@@ -63,6 +63,7 @@ function setUp(
         }),
       },
       pullRequests: {
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         addLabel: async (input) => {
           labels.push({ ...input });
           return options.added ?? { ok: true, detail: "" };

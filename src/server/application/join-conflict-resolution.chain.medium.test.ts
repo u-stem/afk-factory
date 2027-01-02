@@ -232,6 +232,7 @@ function setUp(options: Options = {}) {
       pullRequestConflicts: conflicts,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
+        commentWithFiles: async () => ({ ok: true, detail: "" }),
         push: async ({ branch, sha }) => {
           gitOk([
             `--git-dir=${cloneDir()}`,

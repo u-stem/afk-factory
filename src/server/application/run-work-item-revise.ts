@@ -22,6 +22,12 @@ import {
 } from "@/server/application/review-ci";
 import { workTreePath } from "@/server/application/run-paths";
 import {
+  captureRevision,
+  postCaptureComment,
+  prepareCaptureComment,
+  revisionScreenScriptFor,
+} from "@/server/application/run-work-item-capture-comment";
+import {
   readChangeDiff,
   withDeletedLines,
 } from "@/server/application/run-work-item-change-summary";
@@ -92,6 +98,7 @@ import {
   withRecord,
   withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
+import { settleInterruptedRecording } from "@/server/application/run-work-item-recording";
 import {
   clearConflictReplies,
   hasCiFixDecline,
@@ -102,6 +109,10 @@ import {
   unmergedReplyOf,
 } from "@/server/application/run-work-item-replies";
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
+import {
+  dropOutdatedScreenshots,
+  settleInterruptedScreenshots,
+} from "@/server/application/run-work-item-screenshots";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
   leftBranch,
@@ -1151,6 +1162,7 @@ export async function revisionTask(
       nameUses: await collectRevisedNameUses(context),
       ciLogs: ask.ciLogs,
       earlierBody: await earlierBodyOf(context, originRunId),
+      screenScript: revisionScreenScriptFor(context),
       ...approvedConstraintsOf(context),
     },
   );
@@ -1267,6 +1279,9 @@ export async function reviseWork(
   context: RunContext,
   originRunId: string,
 ): Promise<void> {
+  // 録画か撮影のコマンドの途中で止まった実行は、PR を作る実行と同じに、検証の前に片づける。コマンドが残した変更を、修正として扱わないため。
+  await settleInterruptedRecording(context);
+  await settleInterruptedScreenshots(context);
   // 落ちた CI の修正のために取り込み、何も足さなかった実行は、検証の前に答えを聞く。
   // 見送った失敗は、手元の検証でも落ちやすい。先に検証すると、見送ると決めた直しを、検証の直しとしてさせてしまうため。
   if (
@@ -1639,7 +1654,7 @@ async function tryReadRangeChanges(
 /**
  * 修正の実行の作業を、同じ PR に push して、確認待ちへ戻す。
  *
- * PR を作る実行の `publish` とは別の手順である。PR の題は、変えない。PR にコメントは書かない。
+ * PR を作る実行の `publish` とは別の手順である。PR の題は、変えない。PR に書くコメントは、録画と画像を貼るものだけである。
  * 本文は、1回の書き換えで、次のものを変える(`withRefreshedProse`、`withRecord`)。
  * - 末尾の、ファクトリーの記録の折りたたみ
  * - 記録の前の文の閉じる語の包み
@@ -1655,12 +1670,14 @@ async function tryReadRangeChanges(
  *    - 頼まれていない衝突の解消か、落ちた CI の修正のための取り込みだけを push するところなら、違うか読めないときに、push せず、答えだけで成功にする(`endsBeforePush`)
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
+ *    - 設定に `recording.comment` があれば、その後に、直した後の画面を録って撮り(`captureRevision`)、3 の確かめをもう一度行う
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
  *    - 注意が必要な変更の印と、変更の要約は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
  *    - 衝突なしに取り込めた実行(`mergedCleanly`)は、通った直後に、衝突の解消の依頼の答えを保存する
  * 7. 本文を書き換える。記録は、`changesBaseOf` から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
  *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
+ *    - その後に、録画と画像を、PR のコメントに貼る(`postCaptureComment`)。貼れなくても、実行は成功にする
  * 8. 1つのトランザクションで、実行を成功にし、タスクを確認待ちへ戻す。理由は `pr_updated` で、頼まれていない衝突の解消だけを push したときは、答えの終わり方である(`publishedReason`)
  *
  * 本文の書き換え(7)は、タスクを確認待ちへ戻す(8)より前に済む。確認待ちへ戻った後に始まる再レビューが、書き換えた後の本文を読むため。
@@ -1685,6 +1702,7 @@ async function publishRevision(
   const { prNumber } = pullRequestOf(run);
   context.stop.check();
   setPhase(context, "publishing");
+  await dropOutdatedScreenshots(context, verified.head);
   await scanForLeaks(context, verified.head);
   // 答えを頼む前に読めていれば、その値を使う。読めなかったときは、ここで読み直す。
   const { changes, counted } =
@@ -1713,20 +1731,22 @@ async function publishRevision(
       : undefined;
   // 本文の確認(新しいセッションを起こす、3分までかかる確かめ)を先に済ませ、PR の状態は、その後に読む。
   // 確かめの間に、人が承認するか、自動マージを設定することがある。ファクトリーが並べた依頼は、push の直前の状態で確かめる。
-  const status = await deps.pullRequests.state(run.repository, prNumber);
-  context.stop.check();
-  if (status === undefined || status.state !== "open") {
-    throw new RunFailure(
-      "publish_failed",
-      status === undefined
-        ? `could not read the state of pull request #${prNumber}`
-        : `pull request #${prNumber} is no longer open (${status.state})`,
-    );
-  }
   const request = requestOf(context);
-  if (endsBeforePush(context, request, status)) return;
+  const endsHere = async () =>
+    endsBeforePush(context, request, await stateBeforePush(context, prNumber));
+  if (await endsHere()) return;
   const carriedClaims = carriedClaimCheck(context, body.originRunId);
   await ensureVerifiedBranch(context, verified);
+  // PR に貼る設定なら、直した後の画面を録って撮る。数分かかりうるので、行ったときは、PR の状態を読み直す。
+  const captured = await captureRevision(
+    context,
+    verified.head,
+    added.map(({ path }) => path),
+  );
+  if (captured && (await endsHere())) return;
+  const captures = captured
+    ? await prepareCaptureComment(context, verified.head)
+    : undefined;
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
   // コミットのメッセージの閉じる語は、PR ぜんたい(`changesBaseOf` から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
@@ -1862,6 +1882,13 @@ async function publishRevision(
     // 書く前に保存しないのは、書く前に失敗した実行の結果を、次の修正の実行が、PR の本文の結果として引き継がないため。
     saveClaimCheck(context, claims);
   }
+  // 直した後の録画と画像を貼れなくても、push は済んでいるので、成功にする。
+  notes.push(
+    ...(await postCaptureComment(context, captures, {
+      number: prNumber,
+      sha: toPush,
+    })),
+  );
   const finishedAt = deps.clock.now();
   const { summary } = decided;
   const succeeded: RunChanges = {
@@ -1881,6 +1908,24 @@ async function publishRevision(
     notes,
   );
   if (toPush !== verified.head) await moveToPushed(context, toPush);
+}
+
+// push の直前の PR の状態を読む。読めないか、開いていなければ、公開の失敗にする。
+async function stateBeforePush(
+  { deps, run, stop }: RunContext,
+  prNumber: number,
+): Promise<OpenPullRequestStatus> {
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  stop.check();
+  if (status === undefined || status.state !== "open") {
+    throw new RunFailure(
+      "publish_failed",
+      status === undefined
+        ? `could not read the state of pull request #${prNumber}`
+        : `pull request #${prNumber} is no longer open (${status.state})`,
+    );
+  }
+  return status;
 }
 
 // 始めるときに確かめた後も、承認と自動マージは変わりうるので、push の前に、もう一度確かめる。push せずに実行を終えたら true。

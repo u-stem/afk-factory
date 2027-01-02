@@ -82,7 +82,7 @@ export function isReviewMode(value: string): value is ReviewMode {
  * - `label_read_late`: ラベルから読むまでが `REVIEW_CONSENT_WINDOW_MS` を超え、同意した先頭が分からない
  * - `head_moved`: 同意した先頭から、同意を延ばせない push で、先頭が動いた
  * - `others_reply`: ほかの人の返信を受けて始めた
- * - `model_only_reads`: レビューに選んだモデルが、codex のものである。codex には、まだ読ませることしかできない
+ * - `model_only_reads`: レビューに使うモデルが、codex のものである。codex には、まだ読ませることしかできない
  */
 export const READ_ONLY_REASONS = [
   "other_author",

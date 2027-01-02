@@ -92,7 +92,7 @@ export type ScreenshotResult =
  */
 export type RunScreenshots = {
   readonly runId: string;
-  /** 撮ったか、撮ろうとした、検証済みの先頭のコミット。PR を作った時点の PR の先頭である。 */
+  /** 撮ったか、撮ろうとした、検証済みの先頭のコミット。その実行が PR を作ったか、更新した時点の、PR の先頭である。 */
   readonly headSha: string;
   /** 並べて見る見本を持つ、設計を書いた実行の ID。親のタスクの実行のことも、もう消えていることもある。 */
   readonly mockupRunId: string;

@@ -54,6 +54,14 @@ import {
  */
 const CREATE_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
 
+/**
+ * ファイルを添えたコメントを書く gh を、諦めるまでのミリ秒。
+ *
+ * 録画は 50 MiB、画像は合わせて 48 MiB までになるので、ほかの gh(`timeoutMs`)より長く待つ。
+ * この段は一時停止と中止を受けない(`enterCritical` の後)ので、長くしすぎない。
+ */
+const ATTACH_TIMEOUT_MS = 5 * 60_000;
+
 // `gh pr create` が標準出力に出す、プルリクエストの URL の行。
 // 標準エラーには、別の URL を含む長い案内の文(`gh event listen` など)が出るので、そちらは読まない。
 const PULL_REQUEST_URL =
@@ -71,6 +79,13 @@ const listSchema = z.array(
 
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
+
+// `gh pr view --json comments` の出力。
+const commentsSchema = z.object({
+  comments: z.array(
+    z.object({ body: z.string(), viewerDidAuthor: z.boolean() }),
+  ),
+});
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
 const MAX_STDERR_LENGTH = 2000;
@@ -154,6 +169,20 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
+// ログインしているユーザーが書いた、`marker` を含むコメントがあるか。読めなければ undefined。
+function parseCommented(stdout: string, marker: string): boolean | undefined {
+  try {
+    const parsed = commentsSchema.safeParse(JSON.parse(stdout));
+    return parsed.success
+      ? parsed.data.comments.some(
+          (comment) => comment.viewerDidAuthor && comment.body.includes(marker),
+        )
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     return statusOf(JSON.parse(stdout));
@@ -183,6 +212,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
  *   `retryDelaysMs` は、PR の作成を試し直すまでの待ち。省くと `CREATE_RETRY_DELAYS_MS`。テストは待たない値を渡す。
+ *   `attachTimeoutMs` は、ファイルを添えたコメントを書く gh を諦めるまでのミリ秒。省くと `ATTACH_TIMEOUT_MS`。
  *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
  *   `onUnread` は、`findOpen`、`state`、`states` が GitHub を読めなかったことを、1回の呼び出しにつき1度まで渡す先。
  *   この3つの答えは、読めなかったことと、ないことを見分けられないためである。省くと渡さない。
@@ -197,6 +227,7 @@ export function createGhPullRequests(options: {
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
   readonly retryDelaysMs?: readonly number[];
+  readonly attachTimeoutMs?: number;
   readonly log?: (message: string) => void;
   readonly onUnread?: ((failure: GhFailure) => void) | undefined;
 }): PullRequestHost {
@@ -205,6 +236,7 @@ export function createGhPullRequests(options: {
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
   const retryDelaysMs = options.retryDelaysMs ?? CREATE_RETRY_DELAYS_MS;
+  const attachTimeoutMs = options.attachTimeoutMs ?? ATTACH_TIMEOUT_MS;
   const log = options.log ?? (() => {});
   const onUnread = options.onUnread ?? (() => {});
 
@@ -585,6 +617,69 @@ export function createGhPullRequests(options: {
       return added?.exitCode === 0
         ? { ok: true, detail: "" }
         : { ok: false, detail: failureDetail("gh api", added) };
+    },
+
+    async commentWithFiles({ fullName, number, body, marker, files }) {
+      const viewed = await gh([
+        "pr",
+        "view",
+        String(number),
+        "-R",
+        fullName,
+        "--json",
+        "comments",
+      ]);
+      if (viewed?.exitCode !== 0) {
+        return { ok: false, detail: failureDetail("gh pr view", viewed) };
+      }
+      const commented = parseCommented(viewed.stdout, marker);
+      if (commented === undefined) {
+        return { ok: false, detail: "gh pr view printed no comments" };
+      }
+      if (commented) return { ok: true, detail: "" };
+      // 本人だけが読める一時フォルダに写して渡す。元のファイルは、リポジトリのコマンドが差し替えられる場所にあるため。
+      // 本文の参照は、本文のファイルのフォルダから読まれるので、同じフォルダに置く。
+      let work: string | undefined;
+      try {
+        work = mkdtempSync(join(privateTemp(), "afk-comment-"));
+        const attached: string[] = [];
+        for (const { name, open } of files) {
+          const data = await open();
+          if (data === undefined) {
+            return { ok: false, detail: `could not read ${name}` };
+          }
+          const path = join(work, name);
+          await Bun.write(path, new Response(data));
+          attached.push("--attach", path);
+        }
+        const bodyFile = join(work, "body.md");
+        await Bun.write(bodyFile, body);
+        const written = await runCommand(
+          [
+            options.command,
+            "pr",
+            "comment",
+            String(number),
+            "-R",
+            fullName,
+            "--body-file",
+            bodyFile,
+            ...attached,
+          ],
+          { ...ghOptions(), timeoutMs: attachTimeoutMs },
+        );
+        // gh は、途中のファイルで失敗すると、それまでのファイルでコメントを書き、0 以外で終わる。
+        return written?.exitCode === 0
+          ? { ok: true, detail: "" }
+          : { ok: false, detail: failureDetail("gh pr comment", written) };
+      } catch (error) {
+        return {
+          ok: false,
+          detail: `could not copy the files to attach: ${String(error)}`,
+        };
+      } finally {
+        if (work !== undefined) rmSync(work, { recursive: true, force: true });
+      }
     },
 
     async close({ fullName, number }) {

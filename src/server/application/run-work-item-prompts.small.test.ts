@@ -18,6 +18,7 @@ import {
   type PrTemplate,
   prTextPrompt,
   revisionPrompt,
+  type RevisionScreenScript,
   SAME_FLAW_ANSWER,
   SMALLEST_FIX_CHECK,
   withFailedPreparation,
@@ -605,6 +606,41 @@ describe("revisionPrompt", () => {
     expect(prompt).toEndWith(
       `<work-item-title-${NONCE}>\nAdd search\n</work-item-title-${NONCE}>\n\n<work-item-description-${NONCE}>\nSearch posts.\n</work-item-description-${NONCE}>\n\n修正依頼 1/1(ファクトリーの画面から)\n\n<change-request-${NONCE}>\nRename the helper.\n</change-request-${NONCE}>`,
     );
+  });
+
+  describe("the script of the screens after the change", () => {
+    const promptOf = (screenScript?: RevisionScreenScript) =>
+      revisionPrompt(
+        ITEM,
+        REQUEST,
+        START,
+        nonce,
+        undefined,
+        undefined,
+        undefined,
+        { nameUses: null, constraints: [], screenScript },
+      );
+    const path = "/data/runs/run-1/outputs/recording-script.ts";
+
+    test.each([
+      [true, true, "、直した動きと画面(`screens`)が写るように"],
+      [true, false, "、直した動きが写るように"],
+      [false, true, "、直した画面(`screens`。動画は不要)が写るように"],
+    ])(
+      "is to follow the change (records: %p, screens: %p)",
+      (records, screens, text) => {
+        const prompt = promptOf({ path, records, screens });
+
+        expect([prompt.includes(path), prompt.includes(text)]).toEqual([
+          true,
+          true,
+        ]);
+      },
+    );
+
+    test("is not mentioned when nothing is posted", () => {
+      expect(promptOf()).not.toContain("台本");
+    });
   });
 
   describe("the checks in the current body of the pull request", () => {

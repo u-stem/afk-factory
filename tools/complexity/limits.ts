@@ -60,7 +60,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/domain/auto-resolution.ts": [16],
   "src/server/domain/command-backing.ts": [30],
   "src/server/domain/dependency-updates.ts": [16],
-  "src/server/domain/factory-settings.ts": [27],
+  "src/server/domain/factory-settings.ts": [23],
   "src/server/domain/finding-fix-rereview.ts": [16],
   "src/server/domain/github-comment.ts": [17],
   "src/server/domain/hooks-config.ts": [17],

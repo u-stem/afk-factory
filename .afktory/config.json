@@ -36,7 +36,8 @@
   "mutation": { "run": "bun tools/mutation/main.ts" },
   "recording": {
     "run": "bun --no-install tools/recording/main.ts",
-    "screenshots": true
+    "screenshots": true,
+    "comment": true
   },
   "protectedPaths": [
     "src/server/infrastructure/agent/factory-stage/**",

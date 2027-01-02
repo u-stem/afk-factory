@@ -848,6 +848,7 @@
   - 書くのは、次の2つの実行である
     - 自分で PR を作った、PR を作る実行
       - 成功と同じ書き込みで書く
+      - 録画か画像を PR に貼る実行では、貼る前にも書く
     - 文を置き換える修正の実行
       - GitHub に書く前に書く
       - 書いたかどうか分からなくなっても、次の実行が、人の書き換えと取り違えないため
@@ -3223,7 +3224,7 @@
   - 既定値は NULL なので、DB の既定値は付けない
   - 値は、domain が決める
     - モデルは、`AGENT_MODEL_ALIASES` の別名である
-    - `review_model` だけは、`CODEX_MODELS` の名前も持てる（`src/server/domain/codex-model.ts`）
+    - どの列も、`CODEX_MODELS` の名前も持てる（`src/server/domain/codex-model.ts`）
     - effort は、`AGENT_EFFORTS` の値である
     - 置き場は、`src/server/domain/agent-model.ts` である
     - CHECK は付けず、読み戻すときに domain で確かめる
@@ -3231,6 +3232,8 @@
     - 理由は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
     - 保存の前に domain で確かめ、読み戻すときも確かめる
     - `review_effort` には、この決まりがない
+  - `text_model` は、NULL でなければ、`agent_model` と同じ CLI のモデルに限る
+    - 基本のセッションを続けるためで、確かめ方は、上の決まりと同じである
   - 起動の目的ごとの使い分けは、domain の `launchChoiceOf` が決める
   - 履歴には、NULL を、値がないこととして書く
 - 別名を一覧（`AGENT_MODEL_ALIASES`）から外すときは、先にマイグレーションで、その別名の列の値を NULL にする
