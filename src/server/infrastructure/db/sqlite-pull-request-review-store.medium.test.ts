@@ -1126,13 +1126,14 @@ function addFix(
     readonly conflictHeadSha?: string | null;
     readonly baseSha?: string | null;
     readonly findingRunId?: string | null;
+    /** 前のレビューの PR が許す方式。省くと `executing`。 */
     readonly reviewMode?: string;
   } = {},
 ) {
   // 前のレビュー。報告と、方式と、判断を持つ。
   store.record(review({ createdAt: EARLIER, mode: "read_only" }));
   db.run(
-    sql`UPDATE pull_request_reviews SET mode = ${options.reviewMode ?? "executing"} WHERE run_id = 'run-1'`,
+    sql`UPDATE pull_request_reviews SET mode = 'executing', allowed_mode = ${options.reviewMode ?? "executing"} WHERE run_id = 'run-1'`,
   );
   db.run(
     sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
@@ -1240,7 +1241,18 @@ describe("findRereview of a re-review after a fix", () => {
     ]);
   });
 
-  test("reads the method that the review had", () => {
+  test("reads the mode of a review from before the allowed mode was recorded", () => {
+    addFix();
+    db.run(
+      sql`UPDATE pull_request_reviews SET allowed_mode = NULL, mode = 'executing' WHERE run_id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").fix?.findings).toEqual([
+      { reviewMode: "executing", reviewedHeadSha: HEAD },
+    ]);
+  });
+
+  test("reads the method that the pull request allowed", () => {
     addFix({ reviewMode: "read_only" });
 
     expect(
