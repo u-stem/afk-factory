@@ -51,6 +51,7 @@ import {
 } from "@/server/application/run-work-item-review-summary";
 import { lacksForCodex } from "@/server/application/run-work-item-stages";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { beganOnCodex } from "@/server/application/session-choice";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
 import { isCodexModel } from "@/server/domain/codex-model";
 import type { ConsentedPush } from "@/server/domain/consented-push-chain";
@@ -907,12 +908,11 @@ async function ranCommandOf(
 ): Promise<boolean> {
   if (!execution.executed || execution.stopReason !== null) return false;
   const { deps, run, stop } = context;
-  // 会話は、始めた CLI のまま続くので、最後の起動のモデルで、読む起動も決まる。
-  const last = deps.runLaunches.findLastOfSession(
-    run.id,
-    context.usage.sessionId() ?? "",
-  );
-  const readsByCommand = isCodexModel(last?.requestedModel ?? null);
+  // codex は、読む起動でも、ファイルをシェルで読む。
+  const readsByCommand = beganOnCodex(deps.runLaunches, {
+    runId: run.id,
+    sessionId: context.usage.sessionId(),
+  });
   try {
     const log = await deps.workLog.read(run.id);
     return ranCommandDuring({ ...log, readsByCommand }, "verifying");
