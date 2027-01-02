@@ -921,6 +921,12 @@ describe("create", () => {
       return recorded("calls").trim().split("\n");
     }
 
+    // シェルの `>>` は、書く前にファイルを作る。作られただけで gh を止めると、呼び出しが残らない。
+    async function waitForCall(name: string): Promise<void> {
+      while (!(existsSync(join(folder, "calls")) && calls().includes(name)))
+        await Bun.sleep(10);
+    }
+
     const badGateway = `echo 'gh: ${BAD_GATEWAY}' >&2; exit 1`;
 
     test.each([
@@ -967,7 +973,7 @@ describe("create", () => {
         // 時間切れでも同じ結果になる。登録で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
         timeoutMs: 60_000,
       }).create(INPUT);
-      while (!existsSync(join(folder, "calls"))) await Bun.sleep(10);
+      await waitForCall("create");
 
       registry.stopAll();
 
@@ -1009,8 +1015,7 @@ describe("create", () => {
         timeoutMs: 60_000,
         retryDelaysMs: [60_000, 60_000],
       }).create(INPUT);
-      while (!(existsSync(join(folder, "calls")) && calls().includes("list")))
-        await Bun.sleep(10);
+      await waitForCall("list");
 
       registry.stopAll();
 

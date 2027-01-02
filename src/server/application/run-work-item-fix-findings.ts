@@ -307,6 +307,7 @@ function usedUp(cap: GrantedCap): PrePrFixStopReason | undefined {
  *
  * エージェントの起動が、実行の上限か、直しの上限で終わらなかったとき、エージェントが失敗したときも、実行は失敗にせず、戻して進む。
  * 一時停止と中止、利用の上限は、止めずに通す。途中の行は残り、次の入口が、片づける(`settleInterruptedFix`)。
+ * ただし、見ていない画面の確かめが利用の上限に達したときは、確かめだけをやめて、直したコミットの検証へ進む(`lookAtUnseenScreens`)。
  * 直した後は、もう一度レビューしない。
  *
  * @param context 検証を通った実行。

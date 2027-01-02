@@ -1,10 +1,11 @@
 import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useTabSwipe } from "@/client/components/tab-swipe";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { SLIDE_EASE } from "@/client/lib/tab-swipe";
 import { cn } from "@/client/lib/utils";
 
 /**
@@ -45,9 +46,19 @@ export function PageTabs({
   const underline = useRef<HTMLSpanElement>(null);
   // スマホの幅では、タブを移っても履歴を足さない。端からのスワイプ1回で、ページを開く前の画面へ戻れるようにするため。
   const onPhone = usePhoneWidth();
+  // 指を離して、移ると決まったタブ。本文が着くまでの間、文字の色だけを先に移す。着いてから変えると、遅れて見えるため。
+  const [aim, setAim] = useState<{
+    readonly from: number;
+    readonly to: number;
+  }>();
+  const lit = aim?.from === current ? aim.to : current;
+  // 着いたら忘れる。残すと、元のタブへ戻ったときに、また先のタブの色が付く。
+  useEffect(() => setAim(undefined), [current]);
   useTabSwipe({
     current,
     count: tabs.length,
+    // 同じタブを押し直しても変わるよう、行き先ではなく、履歴の鍵で見分ける。
+    lastMove: () => router.history.location.state.__TSR_key,
     go: async (index) => {
       const tab = tabs[index];
       if (tab === undefined) return;
@@ -59,18 +70,30 @@ export function PageTabs({
         () => list.current?.removeAttribute("data-swiped"),
         { once: true },
       );
-      await router.navigate({ ...tab.link, replace: onPhone });
+      // ページの位置は、本文の着き方に合わせて、`useTabSwipe` が決める。
+      await router.navigate({
+        ...tab.link,
+        replace: onPhone,
+        resetScroll: false,
+      });
     },
-    // 払っている間、下線も、向かっているタブへ、指と同じ割合だけ寄せる。
-    onProgress: (next, ratio) => {
+    // 払っている間、下線も、向かっているタブへ、指と同じ割合だけ寄せる。離した後は、本文と同じ長さで滑らせる。
+    onProgress: ({ next, ratio, slidesFor }) => {
+      if (slidesFor !== undefined) {
+        setAim(next === undefined ? undefined : { from: current, to: next });
+      }
       const row = list.current;
       const line = underline.current;
       const from = row?.children[current];
       const to = next === undefined ? undefined : row?.children[next];
       if (line === null) return;
+      line.style.transition =
+        slidesFor === undefined
+          ? "none"
+          : `left ${slidesFor}ms ${SLIDE_EASE}, right ${slidesFor}ms ${SLIDE_EASE}`;
       if (!(from instanceof HTMLElement) || !(to instanceof HTMLElement)) {
-        line.style.removeProperty("left");
-        line.style.removeProperty("right");
+        line.style.left = "0px";
+        line.style.right = "0px";
         return;
       }
       const left = (to.offsetLeft - from.offsetLeft) * ratio;
@@ -131,7 +154,7 @@ export function PageTabs({
                   data-arrival-focus={arrivalFrom}
                   className={cn(
                     "group relative inline-flex h-10 items-center text-label font-medium whitespace-nowrap outline-none transition-colors",
-                    selected
+                    index === lit
                       ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",
                   )}

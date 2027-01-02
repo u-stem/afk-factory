@@ -316,16 +316,13 @@ describe("createShellCommandRunner in a sandbox", () => {
     const running = runInSandbox(
       `echo started; echo $$ > "${pidFile}"; exec sleep 60 >/dev/null 2>&1`,
     );
-    while (!existsSync(pidFile)) await Bun.sleep(5);
+    const pid = await waitForPid(pidFile, TIMEOUT_MS);
 
     const group = Number(readFileSync(join(folder, "sbx-group"), "utf8"));
     process.kill(-group, "SIGKILL");
     const result = await running;
 
-    expect([
-      await isGone(Number(readFileSync(pidFile, "utf8"))),
-      result,
-    ]).toEqual([
+    expect([await isGone(pid), result]).toEqual([
       true,
       {
         ok: false,
@@ -342,8 +339,7 @@ describe("createShellCommandRunner in a sandbox", () => {
     const running = runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, {
       registry,
     });
-    while (!existsSync(pidFile)) await Bun.sleep(5);
-    const pid = Number(readFileSync(pidFile, "utf8"));
+    const pid = await waitForPid(pidFile, TIMEOUT_MS);
 
     registry.stopAll();
     // 待ちの先へ進ませないよう、`await` を使わずに見る。

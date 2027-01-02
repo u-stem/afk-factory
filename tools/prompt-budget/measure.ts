@@ -14,6 +14,18 @@ const FENCE = new RegExp(
   "g",
 );
 
+// コードポイントの数。`Array.from(text).length` と同じ値である。
+// 測る文は合わせて1億文字を超えるので、1文字ずつの配列を作らずに数える。作ると、負荷が高いときに、上限のテストが時間切れになる。
+function codePointsOf(text: string): number {
+  let count = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    // 組になったサロゲートは、2つの単位で1つと数える。
+    if ((text.codePointAt(index) ?? 0) > 0xffff) index += 1;
+    count += 1;
+  }
+  return count;
+}
+
 /**
  * 頼みの文のうち、ファクトリーが書いた分の文字数を数える。
  *
@@ -32,7 +44,7 @@ export function factoryLength(text: string, sample: Sample): number {
     // 頼みの関数が、並びの1件を足して書いた数。
     .replaceAll(String(sample.number + 1), "")
     .replaceAll(sample.date.toISOString(), "");
-  return Array.from(written).length;
+  return codePointsOf(written);
 }
 
 /**

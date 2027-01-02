@@ -141,7 +141,10 @@ async function lookOnce(
     );
   } catch (error) {
     // 利用の上限は、作業の起動と同じに待たせる。
-    if (error instanceof UsageLimitReached) throw error;
+    // 直す段では、確かめだけをやめる。投げると、直しの記録が途中のまま残り、再開した実行が、済んだ直しを捨てるため(`settleInterruptedFix`)。
+    if (error instanceof UsageLimitReached && look.stage !== "look_in_fix") {
+      throw error;
+    }
     const failure = optionalLaunchFailure(error);
     deps.logError(
       `The look at the changed screens of run ${run.id} did not finish:`,
@@ -190,7 +193,7 @@ function openLook(context: RunContext, look: Look): AgentSession | undefined {
  * 指示の文だけでは、見られる画面を、見ていないと本文に書いたまま PR を出すことがあるため。
  * 見させるのは `SCREEN_LOOK_LIMITS.rounds` 回までで、毎回、挙げさせ直す。それでも残った画面は、PR の本文に書かせる。
  * 残りが足りないとき、答えを読めないとき、起動が終わらなかったときは、ログに残して進む。実行は失敗にしない。
- * 一時停止と中止、利用の上限、拡張の食い違いは、そのまま通す。
+ * 一時停止と中止、拡張の食い違いは、そのまま通す。利用の上限も通すが、指摘を直す段(`look_in_fix`)では、起動が終わらなかったときと同じに進む。
  *
  * @param context 準備を終えた実行。
  * @param look 段と、確かめる範囲と、使ってよい分。
