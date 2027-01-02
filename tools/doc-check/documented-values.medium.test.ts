@@ -72,6 +72,7 @@ import {
 } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
+import { SCREEN_LOOK_LIMITS } from "@/server/domain/screen-look";
 import { SCREENSHOT_LIMITS } from "@/server/domain/screenshots";
 import { SIGN_IN_CODE_TTL_MS } from "@/server/domain/sign-in";
 import { START_AFTER_MAX_AHEAD_MS } from "@/server/domain/start-after";
@@ -248,6 +249,15 @@ const issueIntakeMinutes =
 // 文書のパスと、そこに書いてあるはずの文。文は、コードの値から作る。
 // 別の上限が同じ数を持つことがあるので、文は、その値の意味が分かる長さまで書く。
 const COPIES: ReadonlyArray<readonly [string, string]> = [
+  // PR 前のレビューの指摘を直した後の、画面の確かめの上限(`SCREEN_LOOK_LIMITS`)
+  [
+    "docs/reference/pull-request-reviews.md",
+    `直した後の画面の確かめは、これとは別に、${SCREEN_LOOK_LIMITS.capUsd}米ドルと${SCREEN_LOOK_LIMITS.capMs / MS_PER_MINUTE}分まで使います`,
+  ],
+  [
+    "docs/reference/pull-request-reviews.md",
+    `見られる画面が残っていれば、${SCREEN_LOOK_LIMITS.rounds}回まで、見てから先に進ませます`,
+  ],
   // 内部エラーの急増の境(`INTERNAL_ERROR_SURGE_LIMITS`)
   [
     "docs/factory/limits.md",
