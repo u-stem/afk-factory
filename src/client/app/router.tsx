@@ -864,6 +864,13 @@ const statsDataRoute = createRoute({
       },
     ),
   ),
+  // 読めなかった後に、統計の中の別のタブへ移ったら(上の知らせの「内訳を開く」など)、読み直す。
+  // ルーターは、投げられた失敗なら読み直すが、値で返した失敗は、読めたものとして使い回すためである。ほかのときは、ルーターの決め方に任せる(undefined)。
+  shouldReload: (): true | undefined =>
+    router.state.matches.some(
+      ({ routeId, loaderData }) =>
+        routeId === "/stats/data" && loaderData instanceof LoadFailure,
+    ) || undefined,
   ...SKELETON_TIMING,
 });
 
@@ -1892,7 +1899,8 @@ screenMoves.watch(router);
 router.subscribe("onResolved", () => {
   keptScreens.readAhead();
 });
-// 離れた画面の、読めなかったことは覚えておかない。戻ったときに、読み直す間、前のエラーの画面が出るのを防ぐため。
+// 離れた画面と、先読みの、読めなかったことは覚えておかない。開いたときに、読み直す間、前のエラーの画面が出るのを防ぐため。
+// この知らせは、先読みが終わったときにも出る。
 router.subscribe("onResolved", () => {
   router.clearCache({
     filter: ({ loaderData }) => loaderData instanceof LoadFailure,

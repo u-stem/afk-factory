@@ -51,6 +51,14 @@ const errorPage = (page: Page) => page.getByText("問題が発生しました");
 const openTab = (page: Page, name: string) =>
   page.getByRole("link", { name, exact: true }).click();
 
+// 周期の読み直しを止める。見本には動いている作業があり、数秒ごとに読み直すので、押して読み直したことと見分けられない。
+// 隠れたタブでは読み直さない(`useLivePolling`)ので、隠れたことにする。
+async function stopPolling(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { get: () => true });
+  });
+}
+
 // 本文に出たものを、替わるたびに、呼んだ時から順に残す。短い間だけ出るものは、後から見るのでは間に合わないため。
 // 同時に出たものは「+」でつなぎ、どれも出ていなければ「nothing」にする。
 async function recordBody(page: Page) {
@@ -315,6 +323,44 @@ test.describe("when the numbers cannot be read", () => {
       expect(await seen()).toEqual(["error", "skeleton", "numbers"]);
     });
   }
+
+  test("moving inside the statistics after the numbers failed reads them again", async ({
+    page,
+  }) => {
+    await openScreen(page, "/", "タスク");
+    await stopPolling(page);
+    (await holdNumbers(page)).refuse();
+    await sidebarLink(page, "統計").click();
+    await expect(errorPage(page)).toBeVisible();
+    (await holdNumbers(page)).release();
+
+    // 枠とタブは出ていないので、上の知らせから、「失敗」のタブへ移る。
+    await page.getByRole("link", { name: "内訳を開く" }).click();
+
+    await expect(anyNumber(page)).toBeVisible();
+  });
+
+  test("pressing the link after the reading ahead failed does not show the old error", async ({
+    page,
+  }) => {
+    await openScreen(page, "/", "タスク");
+    await stopPolling(page);
+    (await holdNumbers(page)).refuse();
+    const refused = page.waitForResponse((response) =>
+      response.url().includes(NUMBERS),
+    );
+    await sidebarLink(page, "統計").hover();
+    await (await refused).finished();
+    const numbers = await holdNumbers(page);
+    const seen = await recordBody(page);
+
+    await sidebarLink(page, "統計").click();
+    await expect(waiting(page)).toBeVisible();
+    numbers.release();
+    await expect(firstNumber(page)).toBeVisible();
+
+    expect(await seen()).toEqual(["nothing", "skeleton", "numbers"]);
+  });
 
   test("coming back to the tab that failed does not show the old error", async ({
     page,
