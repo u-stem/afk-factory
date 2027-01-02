@@ -44,12 +44,6 @@ function env(home: string): Record<string, string> {
     GIT_CEILING_DIRECTORIES: dirname(home),
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
-    // コミットの後に、git が裏で始める片付けを止める。終わる前に複製すると、消えたファイルを写せずに失敗する。
-    GIT_CONFIG_COUNT: "2",
-    GIT_CONFIG_KEY_0: "gc.auto",
-    GIT_CONFIG_VALUE_0: "0",
-    GIT_CONFIG_KEY_1: "maintenance.auto",
-    GIT_CONFIG_VALUE_1: "false",
     GIT_AUTHOR_NAME: "Test",
     GIT_AUTHOR_EMAIL: "test@example.com",
     GIT_COMMITTER_NAME: "Test",
@@ -98,6 +92,9 @@ async function repositories() {
     "--initial-branch=main",
     origin,
   );
+  // push を受ける側は、環境変数の設定を引き継がない。裏で始まる片付けは、origin の設定で止める。
+  // 終わる前に複製すると、消えたファイルを写せずに失敗する。
+  sync(origin, home, "config", "receive.autogc", "false");
   sync(home, home, "clone", "--quiet", origin, work);
   sync(work, home, "checkout", "--quiet", "-b", "main");
   sync(work, home, "commit", "--quiet", "--allow-empty", "-m", "first");
