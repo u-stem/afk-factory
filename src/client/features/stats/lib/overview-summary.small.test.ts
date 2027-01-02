@@ -7,10 +7,11 @@ import {
   reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
-  OVERVIEW_OUTLINE,
+  overviewOutline,
   overviewSummaries,
 } from "@/client/features/stats/lib/overview-summary";
 import { shareBar } from "@/client/features/stats/lib/share-bar";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import type { Metrics } from "@/shared/api-types";
 
 const { byChange } = metrics();
@@ -55,7 +56,7 @@ const FULL = metrics({
 });
 
 function rowsOf(numbers: Metrics, tab: string) {
-  return overviewSummaries(numbers)
+  return overviewSummaries(numbers, {})
     .find((summary) => summary.tab === tab)
     ?.rows.map((row) => [row.label, row.value, row.bar]);
 }
@@ -63,7 +64,10 @@ function rowsOf(numbers: Metrics, tab: string) {
 describe("overviewSummaries", () => {
   test("has one summary for every other tab, named like the tab", () => {
     expect(
-      overviewSummaries(FULL).map((summary) => [summary.tab, summary.title]),
+      overviewSummaries(FULL, {}).map((summary) => [
+        summary.tab,
+        summary.title,
+      ]),
     ).toEqual([
       ["quality", "品質"],
       ["costs", "費用"],
@@ -97,7 +101,7 @@ describe("overviewSummaries", () => {
 
   test("keeps every row of a period with nothing in it", () => {
     expect(
-      overviewSummaries(emptyMetrics()).map((summary) =>
+      overviewSummaries(emptyMetrics(), {}).map((summary) =>
         summary.rows.map((row) => row.value),
       ),
     ).toEqual([
@@ -107,20 +111,42 @@ describe("overviewSummaries", () => {
     ]);
   });
 
+  test("names the rows that count the whole factory while narrowed", () => {
+    const labels = overviewSummaries(FULL, { product: "none" }).flatMap(
+      ({ rows }) => rows.map(({ label }) => label),
+    );
+    expect(labels.filter((label) => label.includes("全体"))).toEqual([
+      "内部エラー（ファクトリー全体）",
+      "予期しない停止（ファクトリー全体）",
+    ]);
+  });
+
+  test("holds the width of the value only for the rows that are marked", () => {
+    const held = (scope: StatsScope) =>
+      overviewSummaries(FULL, scope).flatMap(({ rows }) =>
+        rows.flatMap((row) => (row.holdsValueWidth === true ? row.id : [])),
+      );
+    expect(held({})).toEqual([]);
+    expect(held({ product: "none" })).toEqual([
+      "internalErrors",
+      "unexpectedStops",
+    ]);
+  });
+
   test("gives every row its own id", () => {
-    const ids = overviewSummaries(FULL).flatMap((summary) =>
+    const ids = overviewSummaries(FULL, {}).flatMap((summary) =>
       summary.rows.map((row) => row.id),
     );
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
-describe("OVERVIEW_OUTLINE", () => {
+describe("overviewOutline", () => {
   test("tells beforehand which rows will have a bar", () => {
     expect(
-      OVERVIEW_OUTLINE.map(({ rows }) => rows.map(({ hasBar }) => hasBar)),
+      overviewOutline({}).map(({ rows }) => rows.map(({ hasBar }) => hasBar)),
     ).toEqual(
-      overviewSummaries(FULL).map(({ rows }) =>
+      overviewSummaries(FULL, {}).map(({ rows }) =>
         rows.map(({ bar }) => bar !== undefined),
       ),
     );

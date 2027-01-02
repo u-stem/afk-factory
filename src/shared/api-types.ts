@@ -181,6 +181,12 @@ export type AuditProposals = InferResponseType<
   200
 >;
 
+/** 実行の記録にあるリポジトリ。統計の絞り込みの選択肢である。 */
+export type RunRepositories = InferResponseType<
+  Client["api"]["run-repositories"]["$get"],
+  200
+>["repositories"];
+
 /** 監査の提案1つ。期間の中の回数と、根拠を持つ。 */
 export type AuditProposal = AuditProposals["proposals"][number];
 

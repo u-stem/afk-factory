@@ -64,6 +64,8 @@ describe("createStatsCache", () => {
     ["since", { ...RANGE, since: "2026-11-17" }],
     ["until", { ...RANGE, until: "2026-12-14" }],
     ["by", { ...RANGE, by: "week" as const }],
+    ["product", { ...RANGE, product: "none" }],
+    ["repository", { ...RANGE, repository: "a/b" }],
   ])("always reads a range that differs in %s", async (_case, other) => {
     const { cache, read, state } = setup();
     await cache.load(RANGE, read);
@@ -79,17 +81,24 @@ describe("createStatsCache", () => {
     expect(state.calls).toBe(2);
   });
 
-  test("forgets the range that was read first, once there are four", async () => {
-    const { cache, read, state } = setup();
-    for (const since of [
-      "2026-11-16",
-      "2026-11-17",
-      "2026-11-18",
-      "2026-11-19",
-    ])
-      await cache.load({ ...RANGE, since }, read);
-    await cache.load({ ...RANGE, since: "2026-11-16" }, read);
-    expect(state.calls).toBe(5);
+  test("keeps every condition that was read within the minute", async () => {
+    const { cache, read, state, clock } = setup();
+    const queries = ["a/1", "a/2", "a/3", "a/4", "a/5", "a/6"].map(
+      (repository) => ({ ...RANGE, repository }),
+    );
+    for (const query of queries) await cache.load(query, read);
+    clock.now += 59_000;
+    for (const query of queries) await cache.load(query, read);
+    expect(state.calls).toBe(6);
+  });
+
+  test("reads every condition again after the minute", async () => {
+    const { cache, read, state, clock } = setup();
+    const queries = [RANGE, { ...RANGE, product: "none" }];
+    for (const query of queries) await cache.load(query, read);
+    clock.now += 60_000;
+    for (const query of queries) await cache.load(query, read);
+    expect(state.calls).toBe(4);
   });
 
   test("does not keep a failed read", async () => {

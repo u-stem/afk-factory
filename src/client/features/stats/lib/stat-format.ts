@@ -286,3 +286,13 @@ export function shortUsdText(usd: number): string {
     ? formatUsd(usd)
     : `$${Math.round(usd).toLocaleString("en-US")}`;
 }
+
+/**
+ * 名前の後ろに、添える言葉を括弧で付ける。
+ *
+ * @param name 行か見出しの名前。
+ * @param note 添える言葉。undefined なら、名前のまま返す。
+ */
+export function withNote(name: string, note: string | undefined): string {
+  return note === undefined ? name : `${name}（${note}）`;
+}

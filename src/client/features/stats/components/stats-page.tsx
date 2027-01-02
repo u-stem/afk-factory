@@ -12,16 +12,18 @@ import {
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 
 /**
- * 統計の画面の枠。見出し、期間の選択欄、タブと、その本文を持つ。
+ * 統計の画面の枠。見出し、絞り込みと期間の選択欄、タブと、その本文を持つ。
  *
  * タブをまたいで残るよう、すべてのタブの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
- * 期間は、すべてのタブで共有する。
- * `period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)、
+ * 絞り込みと期間は、すべてのタブで共有する。
+ * 絞り込みの欄は、広い幅では上の帯の期間の左に、スマホの幅では見出しの下に置く。狭い帯には、3つの欄が収まらないため。
+ * `scope` は絞り込みの選択欄(`ScopeSelects`)、`period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間と絞り込みを引き継ぐ)、
  * `onChangePeriod` は期間を選んだときに呼ぶ関数である。
  * `body` は、タブの本文か、その代わりのもの(数字を待つ間の骨組みなど)を描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
  * `children` は、見せているタブのルートを置く所で、何も描かない。
  */
 export function StatsPage({
+  scope,
   period,
   tab,
   links,
@@ -29,6 +31,7 @@ export function StatsPage({
   body,
   children,
 }: {
+  scope: ReactNode;
   period: StatsPeriod;
   tab: StatsTab;
   links: Readonly<Record<StatsTab, LinkOptions>>;
@@ -37,12 +40,24 @@ export function StatsPage({
   children: ReactNode;
 }) {
   const current = STATS_TABS.findIndex((item) => item.tab === tab);
+  const onPhoneWidth = usePhoneWidth();
   return (
     <Page
       title="統計"
       // 長く流しても、期間を替えられるようにする。広い幅では、いつもどおり流れる。
-      pinsHeader={usePhoneWidth()}
-      toolbar={<PeriodSelect period={period} onChange={onChangePeriod} />}
+      pinsHeader={onPhoneWidth}
+      toolbar={
+        <div className="flex items-center gap-2">
+          {!onPhoneWidth && scope}
+          <PeriodSelect period={period} onChange={onChangePeriod} />
+        </div>
+      }
+      underTitle={
+        // 選べるものがなければ、中身が空になるので、余白も取らない。
+        onPhoneWidth && (
+          <div className="mt-3 flex flex-wrap gap-2 empty:hidden">{scope}</div>
+        )
+      }
       tabs={{
         list: (
           <PageTabs

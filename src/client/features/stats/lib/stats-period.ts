@@ -1,3 +1,7 @@
+import {
+  readStatsScope,
+  type StatsScope,
+} from "@/client/features/stats/lib/stats-scope";
 import { jstDayOf } from "@/shared/calendar-day";
 
 /** 統計の画面で選べる期間。直近の7日、4週、12週。 */
@@ -79,19 +83,75 @@ export function periodChangeHandler(
   };
 }
 
+/** 統計の画面が見せる範囲。選んだ期間と絞り込みである。 */
+export type StatsCondition = StatsScope & {
+  readonly period: StatsPeriod;
+};
+
+/** 統計の画面の URL の問い合わせ。既定の期間と、絞らない側は、書かない。 */
+export type StatsSearch = StatsScope & {
+  readonly period?: StatsPeriod | undefined;
+};
+
+/** 絞らずに開いたときの範囲。 */
+export const DEFAULT_STATS_CONDITION: StatsCondition = {
+  period: DEFAULT_STATS_PERIOD,
+};
+
+/**
+ * 読んだ問い合わせから、見せる範囲を決める。
+ *
+ * @param search `readStatsSearch` が返した問い合わせ。
+ */
+export function statsConditionOf(search: StatsSearch): StatsCondition {
+  return {
+    period: search.period ?? DEFAULT_STATS_PERIOD,
+    product: search.product,
+    repository: search.repository,
+  };
+}
+
+/**
+ * 見せる範囲を、URL の問い合わせにする。
+ *
+ * @param condition 見せる範囲。
+ */
+export function statsSearchOf(condition: StatsCondition): StatsSearch {
+  return {
+    period: periodSearchValue(condition.period),
+    product: condition.product,
+    repository: condition.repository,
+  };
+}
+
+/**
+ * 見せる範囲が同じかを見分ける文字列を作る。読めた内容を、どの範囲のものとして覚えるかに使う。
+ *
+ * @param condition 見せる範囲。省いた欄と、undefined の欄は、同じに扱う。
+ */
+export function statsConditionKey({
+  period,
+  product,
+  repository,
+}: StatsCondition): string {
+  return JSON.stringify([period, product ?? null, repository ?? null]);
+}
+
 /**
  * URL の問い合わせを、統計の画面の問い合わせとして読む。ルートの `validateSearch` が使う。
  *
  * `period` は、既定の期間(`DEFAULT_STATS_PERIOD`)と、読めない値と、省いたときに、undefined にする。
+ * 絞り込みも、API が断る値は undefined にする(`readStatsScope`)。全体の数字が、絞った数字に見えないようにするため。
  * 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
  *
  * @param search 読んだ問い合わせ。
  * @returns 統計の画面の問い合わせ。
  */
-export function readStatsSearch(search: Record<string, unknown>): {
-  period?: StatsPeriod | undefined;
-} {
-  return { period: periodSearchValue(parseStatsPeriod(search["period"])) };
+export function readStatsSearch(search: Record<string, unknown>): StatsSearch {
+  return {
+    period: periodSearchValue(parseStatsPeriod(search["period"])),
+    ...readStatsScope(search),
+  };
 }
 
 /**

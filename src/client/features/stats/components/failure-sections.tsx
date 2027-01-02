@@ -12,6 +12,11 @@ import {
   type StopReasonRow,
   waitingTimeRows,
 } from "@/client/features/stats/lib/failure-breakdown";
+import { withNote } from "@/client/features/stats/lib/stat-format";
+import {
+  factoryWideNote,
+  type StatsScope,
+} from "@/client/features/stats/lib/stats-scope";
 import type { Metrics } from "@/shared/api-types";
 import { FAILURE_TEXT } from "@/shared/metrics-text";
 
@@ -22,15 +27,18 @@ import { FAILURE_TEXT } from "@/shared/metrics-text";
  * 広い幅では、行の多い理由の箱を左に置き、残りの3つを右に積む。
  *
  * @param props.metrics 枠のルートが読んだ、期間の数字。
+ * @param props.scope 数字と一緒に届いた絞り込み。内部エラーの箱の見出しに、全体の数字であることを添えるかを決める。
  * @param props.now 今の時刻。タスクが止まった日に、年を書くかを決める。
  * @param props.ReasonRows 止まった理由の行を並べる部品(`StopReasonRows`)。行の中にタスクへのリンクを持つので、ルートが渡す。
  */
 export function FailureSections({
   metrics,
+  scope,
   now,
   ReasonRows,
 }: {
   metrics: Metrics;
+  scope: StatsScope;
   now: Date;
   ReasonRows: ComponentType<{ rows: readonly StopReasonRow[] }>;
 }) {
@@ -50,7 +58,10 @@ export function FailureSections({
           <BoxedRows rows={waitingTimeRows(metrics)} />
         </BoxedSection>
         <CountBox
-          title={FAILURE_TEXT.internalErrorGroups}
+          title={withNote(
+            FAILURE_TEXT.internalErrorGroups,
+            factoryWideNote("internalErrors", scope),
+          )}
           box={internalErrorBox(metrics)}
         />
       </div>

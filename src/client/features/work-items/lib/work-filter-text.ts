@@ -19,6 +19,7 @@ import { formatDate } from "@/shared/date-format";
 import { sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
+  DELETED_PRODUCT_TEXT,
   FIELD_LABELS,
   FLOW_FIELD_LABEL,
   KIND_LABELS,
@@ -121,7 +122,7 @@ function namesOf(
 
 // 一覧にない値の名前。保存した条件や古い URL には、消したプロダクトと、外したリポジトリが残る。
 function goneName(field: FilterChoiceField, value: string | null): string {
-  return field === "product" ? "削除したプロダクト" : String(value);
+  return field === "product" ? DELETED_PRODUCT_TEXT : String(value);
 }
 
 const FINISHED_STATUSES: ReadonlySet<string | null> = new Set([

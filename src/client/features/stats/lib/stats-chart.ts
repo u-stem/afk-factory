@@ -7,7 +7,11 @@ import {
   REVIEW_TILE_LABELS,
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
-import { durationText, usdText } from "@/client/features/stats/lib/stat-format";
+import {
+  durationText,
+  usdText,
+  withNote,
+} from "@/client/features/stats/lib/stat-format";
 import {
   NO_STOPPED_RUNS_TEXT,
   STAT_LABELS,
@@ -152,10 +156,14 @@ export function axisScale(unit: AxisUnit, max: number): AxisScale {
  * 推移の節の見出しを決める。棒が何の区切りかを言う。
  *
  * @param by 区切りの単位。
+ * @param note 出している数に添える言葉(`factoryWideNote`)。なければ undefined。
  * @returns 節の見出し。
  */
-export function trendTitle(by: MetricsSeries["by"]): string {
-  return by === "day" ? "日ごとの推移" : "週ごとの推移";
+export function trendTitle(
+  by: MetricsSeries["by"],
+  note: string | undefined,
+): string {
+  return withNote(by === "day" ? "日ごとの推移" : "週ごとの推移", note);
 }
 
 /**

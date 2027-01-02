@@ -22,6 +22,10 @@ import {
   type TrendMetricId,
   trendValues,
 } from "@/client/features/stats/lib/stats-chart";
+import {
+  factoryWideNote,
+  type StatsScope,
+} from "@/client/features/stats/lib/stats-scope";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { jstDayStart } from "@/shared/calendar-day";
 import {
@@ -75,6 +79,8 @@ export type BoxedRow = {
   readonly bar?: ShareBar | undefined;
   /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
   readonly subdued?: boolean;
+  /** 値の場所に、読み込む間と同じ最小の幅を取る行か。名前が長く、値の幅しだいで折り返しが変わる行に付ける。 */
+  readonly holdsValueWidth?: boolean;
 };
 
 /** 大きな数字を作る材料。 */
@@ -82,6 +88,8 @@ type TileSource = {
   readonly metrics: Metrics;
   /** 区切りごとの数字。古い順。 */
   readonly series: MetricsSeries;
+  /** 数字と一緒に届いた絞り込み。 */
+  readonly scope: StatsScope;
 };
 
 type TileText = Pick<StatTile, "value" | "detail">;
@@ -97,8 +105,15 @@ function usdTile(usd: number | null, detail?: string): TileText {
     : { value: [{ text: shortUsdText(usd), kind: "amount" }], detail };
 }
 
-function failureTile({ of }: FailureCountDef, metrics: Metrics): TileText {
-  return { value: recordedCountValue(of(metrics)), detail: undefined };
+// 記録がなくても、全体の数字であることは書く。選んだプロダクトに記録がないように読めるため。
+function failureTile(
+  { id, of }: FailureCountDef & { readonly id: TrendMetricId },
+  { metrics, scope }: TileSource,
+): TileText {
+  return {
+    value: recordedCountValue(of(metrics)),
+    detail: factoryWideNote(id, scope),
+  };
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -164,10 +179,10 @@ const TILE_TEXTS: Readonly<
   withMust: ({ metrics }) =>
     ratioTile(metrics.reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
   stoppedRuns: ({ metrics }) => ratioTile(metrics.stoppedRuns, "実行"),
-  internalErrors: ({ metrics }) =>
-    failureTile(FAILURE_COUNTS.internalErrors, metrics),
-  unexpectedStops: ({ metrics }) =>
-    failureTile(FAILURE_COUNTS.unexpectedStops, metrics),
+  internalErrors: (source) =>
+    failureTile(FAILURE_COUNTS.internalErrors, source),
+  unexpectedStops: (source) =>
+    failureTile(FAILURE_COUNTS.unexpectedStops, source),
   medianMsInReview: ({ metrics }) => ({
     value: durationParts(metrics.medianMsInReview),
     detail: undefined,
@@ -181,7 +196,7 @@ const TILE_TEXTS: Readonly<
  * 名前と小さな行は、狭い幅でも1行に収まる長さにする。
  *
  * @param id 数の鍵。
- * @param source 期間の数字と、区切りごとの数字。後ろは、値の下の小さな推移に使う。
+ * @param source 期間の数字、区切りごとの数字、その絞り込み。区切りごとの数字は、値の下の小さな推移に使う。
  * @returns 大きな数字。
  */
 export function statTile(id: TrendMetricId, source: TileSource): StatTile {

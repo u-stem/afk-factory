@@ -9,6 +9,7 @@ import {
   overviewSummaries,
   type OverviewSummary,
 } from "@/client/features/stats/lib/overview-summary";
+import type { StatsScope } from "@/client/features/stats/lib/stats-scope";
 import type { StatsTab } from "@/client/features/stats/lib/stats-tabs";
 import type { Metrics } from "@/shared/api-types";
 
@@ -19,18 +20,21 @@ import type { Metrics } from "@/shared/api-types";
  * 見出しの右の「詳しく見る」で、そのタブへ移る。読み上げの名前は、どのタブかを含める。
  *
  * @param props.metrics 期間の数字。
- * @param props.links タブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)。
+ * @param props.scope 数字と一緒に届いた絞り込み。
+ * @param props.links タブごとの行き先(`linkOptions` で作り、期間と絞り込みを引き継ぐ)。
  */
 export function OverviewSummaries({
   metrics,
+  scope,
   links,
 }: {
   metrics: Metrics;
+  scope: StatsScope;
   links: Readonly<Record<StatsTab, LinkOptions>>;
 }) {
   return (
     <div className="mt-9 grid gap-x-6 gap-y-9 @3xl:grid-cols-3">
-      {overviewSummaries(metrics).map((summary) => (
+      {overviewSummaries(metrics, scope).map((summary) => (
         <SummaryBox
           key={summary.tab}
           summary={summary}

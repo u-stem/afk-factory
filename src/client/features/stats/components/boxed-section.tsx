@@ -59,12 +59,17 @@ export function rowClass(hasBar: boolean): string {
 /** 棒の位置。行の幅いっぱいに、文字の下へ置く。 */
 export const BAR_PLACE = "absolute inset-x-4 bottom-3";
 
+// `holdsValueWidth` の行の、値の場所の最小の幅。「記録なし」の4文字が収まる。件数は、4桁(「1234件」)まで収まる。
+// 長さを文字の大きさで決めるのは、狭い幅では文字が大きくなり、決まった長さでは足りなくなるため。
+// 読み込む間も同じ幅を取る。違うと、名前の折り返しが変わり、数字が出たときに行の高さが変わる。
+const HELD_VALUE_WIDTH = "min-w-[4em]";
+
 /**
  * 数字を読み込む間の、名前と値の行の箱。名前と棒の溝はすぐに出し、値の場所だけを、淡い形で示す。
  *
  * 行の高さは `BoxedRows` と同じで、数字が出ても、周りの要素が動かない。
  *
- * @param props.rows 行の名前と、棒を引くか。
+ * @param props.rows 行の名前と、値の幅を取るか(`BoxedRow` と同じ)と、棒を引くか。
  * @param props.x 箱の横の位置(`waveAt`)。
  */
 export function BoxedRowsSkeleton({
@@ -74,19 +79,26 @@ export function BoxedRowsSkeleton({
   rows: readonly {
     readonly id: string;
     readonly label: string;
+    readonly holdsValueWidth?: boolean;
     readonly hasBar: boolean;
   }[];
   x: number;
 }) {
   return (
     <div className={BOX}>
-      {rows.map(({ id, label, hasBar }) => (
+      {rows.map(({ id, label, holdsValueWidth, hasBar }) => (
         <div key={id} className={rowClass(hasBar)}>
           <span className="min-w-0 wrap-anywhere text-muted-foreground">
             {label}
           </span>
           <div className="flex h-5 shrink-0 items-center self-center">
-            <Skeleton className="h-3.5 w-10" style={waveAt(x)} />
+            <Skeleton
+              className={cn(
+                "h-3.5",
+                holdsValueWidth === true ? HELD_VALUE_WIDTH : "w-10",
+              )}
+              style={waveAt(x)}
+            />
           </div>
           {hasBar && (
             <ShareBarTrack
@@ -126,6 +138,7 @@ export function BoxedRows({ rows }: { rows: readonly BoxedRow[] }) {
           <dd
             className={cn(
               "shrink-0 text-right font-medium tabular-nums [font-feature-settings:'halt']",
+              row.holdsValueWidth === true && HELD_VALUE_WIDTH,
               row.value === METRIC_NONE_TEXT &&
                 "font-normal text-muted-foreground",
             )}
