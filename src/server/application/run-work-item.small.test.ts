@@ -582,8 +582,8 @@ type Options = {
   images?: Pick<RunWorkItemDeps, "images" | "imageFiles">;
   /** タスクの題。省くと、`ITEM` の題。 */
   itemTitle?: string;
-  /** エージェントが返した、PR の題と本文を読んだ結果。省くと、`PR_OUTPUT`。 */
-  prText?: Pick<ImplementationPrText, "title" | "body">;
+  /** エージェントが返した、PR の題と本文と、入れなかった部分を読んだ結果。省くと、`PR_OUTPUT`。 */
+  prText?: ImplementationPrText;
   /** タスクが選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
   /** 実行が始めたときに決めたパターン。タスクのパターンが選び直された後を表す。省くと、タスクのパターンと同じ。null なら、記録がない。 */
