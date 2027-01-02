@@ -23,6 +23,9 @@ export const CI_FILE_LARGE_BYTES = 512 * 1024;
 // リンク先として読む大きさの上限(バイト)。リンク先のパスは短い。
 const LINK_MAX_BYTES = 4096;
 
+/** ファイルの変わり方の一覧。 */
+export const CI_FILE_CHANGES = ["added", "modified", "deleted"] as const;
+
 /**
  * 一覧の1つのファイル。
  *
@@ -32,7 +35,7 @@ const LINK_MAX_BYTES = 4096;
  */
 export type CiFileEntry = {
   readonly path: string;
-  readonly change: "added" | "modified" | "deleted";
+  readonly change: (typeof CI_FILE_CHANGES)[number];
   readonly kind: CiFileKind;
   readonly modeChange: {
     readonly before: string;

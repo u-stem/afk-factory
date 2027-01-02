@@ -42,7 +42,7 @@ const REASONS = {
   docker_state_cli:
     "Only afktory setup reads it, to learn how far the preparation of Docker has come before it offers the next step in the terminal. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it. For the VMs, afktory show prints the one of an item, and sbx prints the rest.",
   push_gate:
-    "Reading the changes to CI files and approving the push is the user's gate before a push.",
+    "Reading the changes to CI files and approving the push is the user's gate before the changed CI runs. The MCP entry has it while the user delegates it in the settings (off by default), and the switch closes it there. The CLI does not have it: a command only names itself, so no setting could close it.",
   document_gate:
     "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. The MCP entry has it while the user delegates it in the settings, and the switch closes it there. The CLI does not have it: a command only names itself, so no setting could close it.",
   dialog_hint:
@@ -122,6 +122,10 @@ function documentGate(mcpTool: string): Row {
   return { cli: "document_gate", mcp: tool(mcpTool) };
 }
 
+function pushGate(mcpTool: string): Row {
+  return { cli: "push_gate", mcp: tool(mcpTool) };
+}
+
 function screenOnly(reason: Reason): Row {
   return { cli: reason, mcp: reason };
 }
@@ -169,9 +173,16 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/sandbox": { cli: true, mcp: "run_sandbox" },
 
   // 実行ごとの、人の判断
-  "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
-  "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
-  "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
+  // CI のファイルの変更の承認は、任せる設定の間だけ、MCP の入口にも出す。CLI には出さない。
+  "GET /work-items/:id/runs/:runId/ci-files": pushGate(
+    "get_waiting_workflow_changes",
+  ),
+  "GET /work-items/:id/runs/:runId/ci-files/content": pushGate(
+    "get_waiting_workflow_changes",
+  ),
+  "POST /work-items/:id/runs/:runId/push-approval": pushGate(
+    "approve_workflow_changes",
+  ),
   // 要件と設計の承認とやり直しは、任せる設定の間だけ、MCP の入口にも出す。CLI には出さない。
   "POST /work-items/:id/runs/:runId/requirements-approval":
     documentGate("approve_document"),
@@ -508,6 +519,8 @@ const MCP_USE_CASES: McpUseCases = {
   resultAnswersDelegated: () => true,
   workRequestsDelegated: () => true,
   githubWritesDelegated: () => true,
+  workflowApprovalDelegated: () => true,
+  readWorkflowChanges: unused,
   gateRules: SCREEN_GATE_RULES,
 };
 

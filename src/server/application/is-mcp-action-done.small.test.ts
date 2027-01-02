@@ -23,6 +23,9 @@ const OPENING_RUN = {
   closeEntry: null,
   pauseReason: null,
   resumeRequestedAt: null,
+  heldSha: null,
+  pushAllowedSha: null,
+  pushAllowedEntry: null,
 } as const;
 
 type State = {
@@ -403,5 +406,47 @@ describe("createIsMcpActionDone for a left open Issue decided over MCP", () => {
     ["nothing was chosen", undefined],
   ])("does not take the choice to close as done when %s", (_case, decision) => {
     expect(isDone("close", decision)).toBe(false);
+  });
+});
+
+describe("createIsMcpActionDone for the approval of workflow changes", () => {
+  const action = { kind: "approve_workflow_changes" } as const;
+  const approved = {
+    heldSha: "a1",
+    pushAllowedSha: "a1",
+    pushAllowedEntry: "mcp",
+  } as const;
+
+  function doneWith(run: {
+    readonly heldSha: string | null;
+    readonly pushAllowedSha: string | null;
+    readonly pushAllowedEntry: DecisionEntry | null;
+  }): boolean {
+    const isDone = createIsMcpActionDone({
+      inputRequests: { listByWorkItem: () => [] },
+      closures: { findByWorkItem: () => undefined },
+      workItems: {
+        findById: () => ({ status: "running", source: "ui" }),
+        lastStatusChange: () => undefined,
+      },
+      leftovers: { decisionOf: () => undefined },
+      runs: {
+        listByWorkItem: () => [{ ...OPENING_RUN, ...run }],
+        closedPullRequestRunIds: () => new Set(),
+      },
+    });
+    return isDone(action, "item-1");
+  }
+
+  test("is done when this entry allowed the held commit", () => {
+    expect(doneWith(approved)).toBe(true);
+  });
+
+  test.each([
+    ["the screen allowed it", { ...approved, pushAllowedEntry: "screen" }],
+    ["another commit was allowed", { ...approved, pushAllowedSha: "b2" }],
+    ["nothing was allowed", { ...approved, pushAllowedSha: null }],
+  ] as const)("is not done when %s", (_case, run) => {
+    expect(doneWith(run)).toBe(false);
   });
 });

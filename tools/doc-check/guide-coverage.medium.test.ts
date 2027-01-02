@@ -234,6 +234,8 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   post_review: written("mcp", "投稿していないレビューを、GitHub に投稿する"),
   list_leftover_issues: written("mcp", "残っている Issue"),
   decide_leftover_issue: written("mcp", "残っている Issue を、閉じるか、残す"),
+  get_waiting_workflow_changes: written("mcp", "変更を読んで承認する"),
+  approve_workflow_changes: written("mcp", "変更を読んで承認する"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

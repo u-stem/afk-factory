@@ -166,6 +166,7 @@ import { createReadScreenshot } from "@/server/application/read-screenshot";
 import { createReadScreenshotMockup } from "@/server/application/read-screenshot-mockup";
 import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
+import { createReadWorkflowChanges } from "@/server/application/read-workflow-changes";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -3505,6 +3506,7 @@ const api = createApi(apiUseCases, {
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
 // 自動進行は、止める関数と入れる関数を渡す。入れる関数は、作業の依頼を任せる間だけ呼ばれる。予算と上限の変更は、型の上でできない。
 // GitHub への書き込み(PR を閉じる、レビューの投稿の依頼、残った Issue の扱い)の関数は、その書き込みを任せる間だけ呼ばれる。
+// CI のファイルの変更の push を許す関数は、その承認を任せる間だけ呼ばれる。
 // 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const mcp = createMcp(
   {
@@ -3600,6 +3602,15 @@ const mcp = createMcp(
     requestReviewPost: apiUseCases.requestReviewPost,
     listLeftoverIssues: apiUseCases.listLeftoverIssues,
     decideLeftoverIssue: apiUseCases.decideLeftoverIssue,
+    workflowApprovalDelegated: () =>
+      settingsRepository.get().mcpWorkflowApproval,
+    // CI のファイルの変更を、ファイルの全体の差分で読む。並べるファイルは、画面の一覧と同じである。
+    readWorkflowChanges: createReadWorkflowChanges({
+      list: apiUseCases.listCiFiles,
+      runs: runRepository,
+      git,
+    }),
+    approvePush: apiUseCases.approvePush,
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,

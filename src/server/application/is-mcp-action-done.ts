@@ -6,6 +6,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { pushAllowedEntryOf } from "@/server/domain/ci-files";
 import { validateInputNote } from "@/server/domain/input-request";
 import type { LeftoverIssueAction } from "@/server/domain/issue-leftover";
 import type { CloseReason } from "@/server/domain/run";
@@ -49,7 +50,8 @@ export type RepeatableAction =
   | {
       readonly kind: "decide_leftover_issue";
       readonly action: LeftoverIssueAction;
-    };
+    }
+  | { readonly kind: "approve_workflow_changes" };
 
 export type IsMcpActionDone = (action: RepeatableAction, id: string) => boolean;
 
@@ -69,6 +71,9 @@ type IsMcpActionDoneDeps = {
       | "closeEntry"
       | "pauseReason"
       | "resumeRequestedAt"
+      | "heldSha"
+      | "pushAllowedSha"
+      | "pushAllowedEntry"
     >[];
     closedPullRequestRunIds: RunRepository["closedPullRequestRunIds"];
   };
@@ -85,12 +90,14 @@ function isJudgementDone(
   action: Exclude<RepeatableAction, string>,
 ): boolean {
   if (action.kind === "continue") return isContinued(deps, item, id, action);
+  if (action.kind === "approve_workflow_changes") {
+    return isAllowedOverMcp(deps, id);
+  }
   if (action.kind === "close_pull_request") {
     return isClosedOverMcp(deps, item, id, action);
   }
   if (action.kind === "decide_leftover_issue") {
-    const decision = deps.leftovers.decisionOf(id);
-    return decision?.entry === "mcp" && decision.action === action.action;
+    return isDecidedOverMcp(deps, id, action.action);
   }
   if (item.status !== "done") return false;
   const last = deps.workItems.lastStatusChange(id);
@@ -107,6 +114,22 @@ function isJudgementDone(
     item.source !== "github_issue" ||
     (deps.closures.findByWorkItem(id) !== undefined) === action.closeIssue
   );
+}
+
+// いちばん新しい実行の止めたコミットを、この入口が許してあるか。
+function isAllowedOverMcp(deps: IsMcpActionDoneDeps, id: string): boolean {
+  const [run] = deps.runs.listByWorkItem(id);
+  return run !== undefined && pushAllowedEntryOf(run) === "mcp";
+}
+
+// 残った Issue の、同じ選びを、この入口がしてあるか。
+function isDecidedOverMcp(
+  deps: IsMcpActionDoneDeps,
+  id: string,
+  action: LeftoverIssueAction,
+): boolean {
+  const decision = deps.leftovers.decisionOf(id);
+  return decision?.entry === "mcp" && decision.action === action;
 }
 
 // 指した PR を、この入口が、同じ理由で閉じてあるか。中止を頼んだなら中止のままで、やり直しを頼んだなら中止でないこと。
@@ -170,6 +193,7 @@ function isContinued(
  *   Issue から足したタスクでなければ、選びは問わない
  * - PR を閉じるのは、指した番号の PR を開いた実行が閉じていて、閉じた理由が同じで、閉じた入口が MCP で、中止を頼んだならタスクが中止、やり直しを頼んだなら中止でなければ、済んでいる
  * - マージの後に残った Issue の扱いは、同じ選びを、MCP の入口がしてあれば、済んでいる
+ * - CI のファイルの変更の push を許すのは、いちばん新しい実行の止めたコミットを、MCP の入口が許してあれば、済んでいる
  * - 確認待ちのタスクの修正の実行を中止すると、タスクは確認待ちへ戻る。呼び直しは、済んだことにしない。
  *   確認待ちのタスクそのものは、中止できないためである
  *

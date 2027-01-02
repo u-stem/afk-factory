@@ -75,6 +75,7 @@ export const CONFLICT_REASONS = [
   "questions_unread",
   "answer_needs_redo",
   "not_redoable",
+  "not_approvable_here",
   "conflict",
 ] as const;
 

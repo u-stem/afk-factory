@@ -11,6 +11,7 @@ import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
+import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
@@ -137,6 +138,9 @@ let turnRequestsOff: () => void;
 // GitHub への書き込みを任せる設定を切る。
 let turnWritesOff: () => void;
 
+// ワークフローの変更の承認を任せる設定を入れる。既定は切れている。
+let turnWorkflowsOn: () => void;
+
 // 偽の GitHub が閉じた PR の番号。
 let closedPullRequests: number[];
 
@@ -144,6 +148,7 @@ let closedPullRequests: number[];
 let conflictOn: (runId: string) => void;
 
 const START_SHA = "a".repeat(40);
+const HELD_SHA = "c".repeat(40);
 const BRANCH = "feature/afk-1";
 // ツールの入力は UUID だけを受けるので、見本の ID も UUID にする。
 const RUN_WAITING = "0192ce07-8c4f-7d66-afec-2482b5c9b011";
@@ -247,6 +252,8 @@ beforeEach(async () => {
   turnAnswersOff = () => updateFactorySettings({ mcpResultAnswers: false });
   turnRequestsOff = () => updateFactorySettings({ mcpWorkRequests: false });
   turnWritesOff = () => updateFactorySettings({ mcpGithubWrites: false });
+  turnWorkflowsOn = () =>
+    settingsRepository.update({ mcpWorkflowApproval: true }, "api");
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -361,6 +368,21 @@ beforeEach(async () => {
       leftovers: createSqliteIssueLeftoverStore(db),
     }),
     githubWritesDelegated: () => settingsRepository.get().mcpGithubWrites,
+    workflowApprovalDelegated: () =>
+      settingsRepository.get().mcpWorkflowApproval,
+    // git を読む部品は、`read-workflow-changes.small.test.ts` が確かめる。ここは、保存先との組み立てを見る。
+    readWorkflowChanges: async () => ({
+      ok: true,
+      value: { head: HELD_SHA, files: [], omitted: 0 },
+    }),
+    approvePush: createApprovePush({
+      workItems: repository,
+      runs: runRepository,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
       ...closeDeps,
       git: { removeWorktree: async () => {} },
@@ -2722,5 +2744,61 @@ describe("the delegated writes to GitHub with a real database", () => {
     await call("close_pull_request", closing(id)).catch(() => undefined);
 
     expect(closedPullRequests).toEqual([]);
+  });
+});
+
+// CI のファイルの変更で、push の前に止まったタスク。実行が書く移り変わりと同じ値を、保存先に書く。
+async function addHeld(): Promise<string> {
+  await addWaiting();
+  const id = createSqliteRunRepository(db).findById(RUN_WAITING)?.workItemId;
+  if (id === undefined) throw new Error("no held item");
+  db.run(sql`UPDATE work_items SET status = 'paused' WHERE id = ${id}`);
+  createSqliteRunRepository(db).update(RUN_WAITING, {
+    result: "paused",
+    pauseReason: "ci_files_changed",
+    heldSha: HELD_SHA,
+    heldAt: new Date(),
+  });
+  return id;
+}
+
+describe("the delegated approval of workflow changes with a real database", () => {
+  const digestOf = async (id: string) =>
+    z
+      .object({ digest: z.string() })
+      .parse(
+        (await call("get_waiting_workflow_changes", { id })).structuredContent,
+      ).digest;
+
+  test("does not list the tools until the setting is turned on", async () => {
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).not.toContain(
+      "approve_workflow_changes",
+    );
+  });
+
+  test("records that the push was allowed over MCP", async () => {
+    turnWorkflowsOn();
+    const id = await addHeld();
+
+    await call("approve_workflow_changes", { id, digest: await digestOf(id) });
+
+    const run = createSqliteRunRepository(db).findById(RUN_WAITING);
+    expect([run?.pushAllowedSha, run?.pushAllowedEntry]).toEqual([
+      HELD_SHA,
+      "mcp",
+    ]);
+  });
+
+  test("succeeds when it is called again", async () => {
+    turnWorkflowsOn();
+    const id = await addHeld();
+    const args = { id, digest: await digestOf(id) };
+    await call("approve_workflow_changes", args);
+
+    const result = await call("approve_workflow_changes", args);
+
+    expect(result.structuredContent).toEqual({ ok: true });
   });
 });
