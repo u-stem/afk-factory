@@ -3464,6 +3464,7 @@ describe("assembled CI files API", () => {
       kind: "text",
       before: "on: push\n",
       after: "on: pull_request\n",
+      hasHiddenCharacters: false,
     });
   });
 
