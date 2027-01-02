@@ -18,8 +18,8 @@ import { usePhoneWidth } from "@/client/hooks/use-phone-width";
  * 期間は、すべてのタブで共有する。
  * `period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)、
  * `onChangePeriod` は期間を選んだときに呼ぶ関数である。
- * `body` は、タブの本文を描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
- * `children` は、見せているタブの本文の代わりに出すもの(数字を待つ間の骨組みなど)で、ふだんは空である。
+ * `body` は、タブの本文か、その代わりのもの(数字を待つ間の骨組みなど)を描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
+ * `children` は、見せているタブのルートを置く所で、何も描かない。
  */
 export function StatsPage({
   period,
@@ -33,7 +33,7 @@ export function StatsPage({
   tab: StatsTab;
   links: Readonly<Record<StatsTab, LinkOptions>>;
   onChangePeriod: (period: StatsPeriod) => void;
-  body: (tab: StatsTab, shown: boolean) => ReactNode;
+  body: (tab: StatsTab) => ReactNode;
   children: ReactNode;
 }) {
   const current = STATS_TABS.findIndex((item) => item.tab === tab);
@@ -64,7 +64,7 @@ export function StatsPage({
                 // タブの下線から最初の節までを、ほかのタブの画面と同じ広さにする。
                 <div className="pt-9">
                   {shown && children}
-                  {body(item.tab, shown)}
+                  {body(item.tab)}
                 </div>
               )
             );

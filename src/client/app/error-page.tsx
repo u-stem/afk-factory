@@ -8,12 +8,14 @@ import {
   RotateCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { useEffect } from "react";
 
 import type { router as appRouter } from "@/client/app/router";
 import { UpdateWaitPage } from "@/client/app/update-wait-page";
 import { StatusPage } from "@/client/components/status-page";
 import { Button } from "@/client/components/ui/button";
 import { useUpdateOutage } from "@/client/features/factory/hooks/use-update-outage";
+import type { LoadFailure } from "@/client/lib/load-failure";
 import { focusMainHeading } from "@/client/lib/main-content";
 import { isServerUnreachable } from "@/client/lib/request-failure";
 
@@ -31,7 +33,7 @@ function describeError(error: unknown): string {
  * 更新でサーバーが止まっていてつながらなかったときは、故障ではないので、エラーの代わりに、待っていることを伝える。
  * 長く戻らなければ(`lost`)、エラーの画面に替える。上の知らせも、同じときに、戻らないことを伝える。
  */
-export function ScreenErrorPage(props: ErrorComponentProps) {
+export function ScreenErrorPage(props: ErrorComponentProps<unknown>) {
   // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
   const { factory } = rootApi.useLoaderData<typeof appRouter>();
   const kind = factory?.update.kind ?? null;
@@ -45,11 +47,42 @@ export function ScreenErrorPage(props: ErrorComponentProps) {
 }
 
 /**
+ * 読めなかったことを値で受け取った枠(`failureAsValue`)が描く、エラーの画面。見た目は、ルーターが出すものと同じである。
+ *
+ * 「再読み込み」を押したときだけ、`routeId` のルートを、初めて読む状態に戻す。押したことが分かるよう、骨組みを出して待つためである。
+ * `failure` は、読めなかったこと、`routeId` は、それを返したルートである。
+ */
+export function LoadFailurePage({
+  failure,
+  routeId,
+}: {
+  failure: LoadFailure;
+  routeId: string;
+}) {
+  const router = useRouter();
+  // 読めなかったたびに、コンソールに残す。ルーターに投げたときは、受け止めた React が残すものである。
+  useEffect(() => {
+    console.error(failure.error);
+  }, [failure]);
+  return (
+    <ScreenErrorPage
+      error={failure.error}
+      reset={() => {
+        void router.invalidate({
+          filter: (match) => match.routeId === routeId,
+          forcePending: true,
+        });
+      }}
+    />
+  );
+}
+
+/**
  * 画面の表示中に例外が起きたときの画面。
  *
  * 枠そのもので例外が起きたときは `ShellErrorPage` が包んで、画面全体の中央に出す。
  */
-function ErrorPage({ error, reset }: ErrorComponentProps) {
+function ErrorPage({ error, reset }: ErrorComponentProps<unknown>) {
   const router = useRouter();
 
   const retry = async () => {

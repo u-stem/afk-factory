@@ -12,7 +12,11 @@ import {
 } from "@tanstack/react-router";
 
 import { AppShell } from "@/client/app/app-shell";
-import { ScreenErrorPage, ShellErrorPage } from "@/client/app/error-page";
+import {
+  LoadFailurePage,
+  ScreenErrorPage,
+  ShellErrorPage,
+} from "@/client/app/error-page";
 import { MenuPage } from "@/client/app/menu-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
@@ -158,6 +162,12 @@ import {
   type LoadCause,
 } from "@/client/lib/last-good-loader";
 import type { ListView } from "@/client/lib/list-paths";
+import {
+  failureAsValue,
+  loadedFailure,
+  loadedValue,
+  LoadFailure,
+} from "@/client/lib/load-failure";
 import { createLoadedAhead } from "@/client/lib/loaded-ahead";
 import { startSurfaceHistory } from "@/client/lib/phone-back";
 import { isPhoneEntry } from "@/client/lib/phone-entry";
@@ -805,7 +815,8 @@ const periodOf = ({ deps }: PeriodLoad): string => deps.period;
 
 // 統計の画面の枠。見出し、期間の選択欄、タブと、タブの本文を描く。
 // 本文を枠が描くのは、スマホの幅で、隣のタブの分も用意するためである(`TabBodies`)。タブのルートは、どのタブかを URL で表し、要るものを読むだけで、描くものは持たない。
-// `Outlet` には、数字を待つ間の骨組みと、読めなかったときの画面だけが出る。
+// 数字を待つ間の骨組みと、読めなかったときの画面も、枠が描く。1回の描画で入れ替えるためである。
+// `Outlet` には、何も出ない。置くのは、ルーターに、骨組みを残す時間(`SKELETON_TIMING`)を数えさせるためである。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
@@ -819,8 +830,14 @@ const statsRoute = createRoute({
   component: StatsRoute,
 });
 
+// タブのルートと、数字を待つ間のルートの描くもの。どれも枠が描くので、何も出さない。
+const drawnByFrame = () => null;
+
 // 骨組みを出し始めるまでの待ちと、出したら残す時間。残すのは、一瞬で消えて、ちらついて見えるのを防ぐため。
+// ルーターは、`pendingComponent` があるルートだけを、読み終える前に開く。描くのは枠なので、中身は空にする。
+// ここに骨組みを描かせると、数字とは別の描画で消えるので、数字が骨組みの下に出てから、跳び上がる。
 const SKELETON_TIMING = {
+  pendingComponent: drawnByFrame,
   pendingMs: PENDING_DELAY_MS,
   pendingMinMs: 400,
 } as const;
@@ -835,17 +852,25 @@ const statsDataRoute = createRoute({
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: keptScreens.keep(
-    (context: PeriodLoad) => loadStats(context.deps.period, context),
-    {
-      keyOf: periodOf,
-      ahead: () => ({
-        ...aheadOf("/stats/data"),
-        deps: { period: DEFAULT_STATS_PERIOD },
-      }),
-    },
+  loader: failureAsValue(
+    keptScreens.keep(
+      (context: PeriodLoad) => loadStats(context.deps.period, context),
+      {
+        keyOf: periodOf,
+        ahead: () => ({
+          ...aheadOf("/stats/data"),
+          deps: { period: DEFAULT_STATS_PERIOD },
+        }),
+      },
+    ),
   ),
-  pendingComponent: StatsLoading,
+  // 読めなかった後に、統計の中の別のタブへ移ったら(上の知らせの「内訳を開く」など)、読み直す。
+  // ルーターは、投げられた失敗なら読み直すが、値で返した失敗は、読めたものとして使い回すためである。ほかのときは、ルーターの決め方に任せる(undefined)。
+  shouldReload: (): true | undefined =>
+    router.state.matches.some(
+      ({ routeId, loaderData }) =>
+        routeId === "/stats/data" && loaderData instanceof LoadFailure,
+    ) || undefined,
   ...SKELETON_TIMING,
 });
 
@@ -872,25 +897,28 @@ function StatsRoute() {
   const { period } = statsRoute.useLoaderDeps<typeof router>();
   const navigate = statsRoute.useNavigate();
   const tab = useStatsTab();
-  // 数字を読めなかったときは、枠を出さず、エラーの画面だけにする。エラーの画面は、自分の見出しを持つため。
-  const failed = useRouterState({
-    select: (state) =>
-      state.matches.some(
-        (match) =>
-          match.routeId === statsDataRoute.id && match.status === "error",
-      ),
-  });
+  // 読めなかったことは、例外を持つので、前の値との共有(`defaultStructuralSharing`)を切って選ぶ。同じ結果の間は、同じものを返すので、描き直しは増えない。
   const stats = useMatch({
     from: statsDataRoute.id,
     shouldThrow: false,
-    select: ({ loaderData }) => loaderData,
+    select: (match) => loadedValue(match),
+  });
+  const statsFailure = useMatch({
+    from: statsDataRoute.id,
+    shouldThrow: false,
+    structuralSharing: false,
+    select: loadedFailure,
   });
   const audits = useMatch({
     from: statsQualityRoute.id,
     shouldThrow: false,
-    // 読めなかったときは、`Outlet` にエラーの画面が出るので、本文は出さない。
-    select: ({ loaderData, status }) =>
-      status === "error" ? undefined : loaderData,
+    select: (match) => loadedValue(match),
+  });
+  const auditsFailure = useMatch({
+    from: statsQualityRoute.id,
+    shouldThrow: false,
+    structuralSharing: false,
+    select: loadedFailure,
   });
   const nextAudits = useLoadedAhead(
     usePhoneWidth() && (tab === "overview" || tab === "costs")
@@ -899,7 +927,12 @@ function StatsRoute() {
     // 開くときと同じ loader で読む。デバイスでは、そこが覚えて、開くときに同じ数を先に返す(`keptScreens`)。
     () => loadAuditsOf({ ...aheadOf(statsQualityRoute.id), deps: { period } }),
   );
-  if (failed) return <Outlet />;
+  // 数字を読めなかったときは、枠を出さず、エラーの画面だけにする。エラーの画面は、自分の見出しを持つため。
+  if (statsFailure !== undefined) {
+    return (
+      <LoadFailurePage failure={statsFailure} routeId={statsDataRoute.id} />
+    );
+  }
   return (
     <StatsPage
       period={period}
@@ -908,13 +941,13 @@ function StatsRoute() {
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
       }}
-      body={(name, shown) => (
+      body={(name) => (
         <StatsTabBody
           tab={name}
           period={period}
           stats={stats}
           audits={audits ?? nextAudits}
-          shown={shown}
+          auditsFailure={auditsFailure}
         />
       )}
     >
@@ -923,10 +956,8 @@ function StatsRoute() {
   );
 }
 
-// 数字を待つ間の本文。待ちが続いたときだけ、ルーターが出す(`SKELETON_TIMING`)。
-function StatsLoading() {
-  const { period } = statsRoute.useLoaderDeps<typeof router>();
-  const tab = useStatsTab();
+// 数字を待つ間の本文。見せているタブでは、待ちが続いたときだけ出る(`SKELETON_TIMING`)。
+function StatsLoading({ tab, period }: { tab: StatsTab; period: StatsPeriod }) {
   return (
     <>
       {tab === "failures" && <StatsSurgeNotice />}
@@ -950,25 +981,24 @@ const statsIndexRoute = createRoute({
 
 type AuditCounts = Awaited<ReturnType<typeof fetchAuditCounts>>;
 
-// 統計のタブの本文。見せているタブは、数字を読めるまで何も描かない。代わりの骨組みは、`Outlet` に出る(`StatsLoading`)。
-// 隣のタブ(`shown` が偽)では、読めるまで骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
+// 統計のタブの本文。数字を読めるまでは、骨組みを描く。同じ部品で描くのは、1回の描画で入れ替えるため。
+// 隣のタブでも、骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
+// 監査の数を読めなかったときは、「品質」の本文の代わりに、エラーの画面を出す。
 function StatsTabBody({
   tab,
   period,
   stats,
   audits,
-  shown,
+  auditsFailure,
 }: {
   tab: StatsTab;
   period: StatsPeriod;
   stats: Stats | undefined;
   audits: AuditCounts | undefined;
-  shown: boolean;
+  auditsFailure: LoadFailure | undefined;
 }) {
   const { factory } = rootRoute.useLoaderData<typeof router>();
-  if (stats === undefined || (tab === "quality" && audits === undefined)) {
-    return shown ? null : <StatsSkeleton tab={tab} period={period} />;
-  }
+  if (stats === undefined) return <StatsLoading tab={tab} period={period} />;
   const { metrics } = stats;
   switch (tab) {
     case "overview":
@@ -978,7 +1008,17 @@ function StatsTabBody({
         </StatsBody>
       );
     case "quality":
-      return audits === undefined ? null : (
+      if (auditsFailure !== undefined) {
+        return (
+          <LoadFailurePage
+            failure={auditsFailure}
+            routeId={statsQualityRoute.id}
+          />
+        );
+      }
+      return audits === undefined ? (
+        <StatsLoading tab={tab} period={period} />
+      ) : (
         <StatsBody tab={tab} stats={stats}>
           <QualitySections
             metrics={metrics}
@@ -1018,9 +1058,6 @@ function StatsTabBody({
   }
 }
 
-// タブのルートの描くもの。本文は枠が描くので、何も出さない。
-const drawnByFrame = () => null;
-
 const statsOverviewRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "overview",
@@ -1046,9 +1083,8 @@ const statsQualityRoute = createRoute({
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: loadAuditsOf,
+  loader: failureAsValue(loadAuditsOf),
   component: drawnByFrame,
-  pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
 });
 
@@ -1862,6 +1898,13 @@ screenMoves.watch(router);
 // 読み終わるたびに、まだ開いていない「タスク」か「統計」を、前もって読む。デバイスでだけ読む。
 router.subscribe("onResolved", () => {
   keptScreens.readAhead();
+});
+// 離れた画面と、先読みの、読めなかったことは覚えておかない。開いたときに、読み直す間、前のエラーの画面が出るのを防ぐため。
+// この知らせは、先読みが終わったときにも出る。
+router.subscribe("onResolved", () => {
+  router.clearCache({
+    filter: ({ loaderData }) => loaderData instanceof LoadFailure,
+  });
 });
 
 declare module "@tanstack/react-router" {
