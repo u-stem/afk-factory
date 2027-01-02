@@ -232,6 +232,7 @@ const LOCAL = localNamesOf(
     home: "/Users/alice",
   },
   "alice",
+  { person: "", computers: [] },
 );
 
 const SETTINGS = {

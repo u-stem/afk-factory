@@ -143,7 +143,12 @@ function setUp(
       },
     },
     runs: createSqliteRunRepository(db),
-    local: { folders: config.folders, userName: "alice" },
+    local: {
+      folders: config.folders,
+      // リポジトリの持ち主と同じ、コンピューターの名前。
+      people: [{ name: "acme", placeholder: "AFKTORY_COMPUTER" }],
+      userName: "alice",
+    },
     markdown: createPostTextPreparer(),
     clock: { now: () => now },
     pause: async () => {},
@@ -516,7 +521,7 @@ describe("the gates of the answers to the findings in the body", () => {
     ]);
   });
 
-  test("hold every finding when the title has a name of this Mac", async () => {
+  test("hold only the finding whose title has a name of this Mac", async () => {
     const { post, events } = setUp();
     seed({
       entries: [
@@ -531,10 +536,10 @@ describe("the gates of the answers to the findings in the body", () => {
     await post();
 
     expect([events, records().map((record) => record.slice(1, 3))]).toEqual([
-      [],
+      ["comment"],
       [
         ["held", "local_path"],
-        ["held", "local_path"],
+        ["posted", null],
       ],
     ]);
   });

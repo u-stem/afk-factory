@@ -1240,7 +1240,7 @@ describe("composeReviewBody", () => {
   test("does not let a summary that ends in a list make code of the reason into a paragraph", () => {
     const stopReason = preparePostText(
       "    @victim",
-      { folders: [], userName: "" },
+      { folders: [], people: [], userName: "" },
       "block",
     ).text;
     const body = composeReviewBody(bodyInput({ stopReason, summary: "- a" }));
@@ -1251,7 +1251,7 @@ describe("composeReviewBody", () => {
   test("does not let the text of the agent close the folded part", () => {
     const item = preparePostText(
       "a</details>b",
-      { folders: [], userName: "" },
+      { folders: [], people: [], userName: "" },
       "inline",
     ).text;
     const body = composeReviewBody(bodyInput({ checked: [item] }));
@@ -1553,7 +1553,7 @@ describe("REVIEW_DRAFT_WATCH_MS", () => {
 });
 
 describe("the text of the agent in the body and in the comment", () => {
-  const names = { folders: [], userName: "" };
+  const names = { folders: [], people: [], userName: "" };
   const prose = (text: string): string => preparePostText(text, names).text;
 
   test("a summary that ends in an open fence does not swallow the rest of the body", () => {

@@ -269,6 +269,7 @@ function setUp() {
         home: "/Users/alice",
       },
       "alice",
+      { person: "", computers: [] },
     ),
     markdown: createPostTextPreparer(),
     clock: { now: () => now },
