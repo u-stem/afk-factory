@@ -28,7 +28,7 @@ import {
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
 import { isWorkItemStatus } from "@/server/domain/work-item";
-import { itemInScope } from "@/server/infrastructure/db/metrics-scope";
+import { auditInScope } from "@/server/infrastructure/db/metrics-scope";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { within } from "@/server/infrastructure/db/run-filters";
 import {
@@ -407,7 +407,7 @@ export function createSqliteAuditProposalStore(
         .where(
           and(
             within(audits.createdAt, period),
-            itemInScope(audits.workItemId, scope),
+            auditInScope(audits.workItemId, scope),
           ),
         )
         .all();
@@ -441,7 +441,7 @@ export function createSqliteAuditProposalStore(
         .where(
           and(
             within(auditProposalSightings.createdAt, period),
-            itemInScope(auditProposalSightings.workItemId, scope),
+            auditInScope(auditProposalSightings.workItemId, scope),
           ),
         )
         .orderBy(
