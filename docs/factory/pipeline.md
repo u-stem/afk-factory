@@ -5745,10 +5745,11 @@ Issue のコメントと、PR のレビューと返信は、書き換えない�
   - 描いても見えない文字は、`<hidden U+202E>` の形の印に替える
     - 見つけ方は、PR のレビューに渡す差分と同じである（`showHiddenCharacters`）
   - 見せられないファイルは、`diff` を null にし、わけを `unread` に入れる
-    - どちらかの側がサブモジュールのものも、当たる
+    - シンボリックリンクとサブモジュールも、当たる
     - 差分の文の合計にも上限があり、超えたファイルは見せない
+    - git から読む差分の大きさにも上限があり、超えたら、どのファイルも見せない
     - 値と上限は `src/server/application/read-workflow-changes.ts` にある
-  - 1つでも見せられないものがあれば、`approvable` を false にする
+  - 1つでも、見せられないものか、見えない文字があれば、`approvable` を false にする
 - `approve_workflow_changes` は、読んだ中身の指紋を受けて、push を許す
   - 読み直して、指紋が違えば `result_unread` で断る
   - `approvable` が false なら `not_approvable_here` で断る

@@ -11,12 +11,14 @@ import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 /**
  * ファイルの差分を返さないわけ。
  *
- * `binary` は、git が行を数えない。`too_large` は、どちらかの側が `CI_FILE_LARGE_BYTES` を超えるか、返す差分の合計が `WORKFLOW_DIFF_MAX_CHARS` を超える。
+ * `binary` は、git が行を数えない。`too_large` は、どちらかの側が `CI_FILE_LARGE_BYTES` を超えるか、差分の合計が上限(`WORKFLOW_DIFF_MAX_CHARS`、`WORKFLOW_DIFF_MAX_BYTES`)を超える。
+ * `symlink` は、差分にはリンク先のパスしか出ず、CI が読む中身が、一覧にないファイルのことがある。
  * `submodule` は、中身がこのリポジトリにない。`unreadable` は、差分の行の数が、一覧の数と合わない。
  */
 export const WORKFLOW_UNREAD_REASONS = [
   "binary",
   "too_large",
+  "symlink",
   "submodule",
   "unreadable",
 ] as const;
@@ -26,6 +28,14 @@ type WorkflowUnreadReason = (typeof WORKFLOW_UNREAD_REASONS)[number];
 
 /** 返す差分の、全ファイルの文字数の合計の上限。これより多くは、エージェントが1回で読み切れない。 */
 export const WORKFLOW_DIFF_MAX_CHARS = 200_000;
+
+/**
+ * git から読む差分の大きさの上限(バイト)。
+ *
+ * `WORKFLOW_DIFF_MAX_CHARS` に収まる差分は、1文字3バイトまでと、ファイルごとの見出しなので、これより小さい。
+ * 大きいファイルを並べた変更で、メモリと、行に分ける時間が膨らむのを防ぐ。
+ */
+export const WORKFLOW_DIFF_MAX_BYTES = 1024 * 1024;
 
 /** 読んで判断する、CI のファイルの1つ。`diff` は、印を付けたファイルの全体で、読めないときは null。 */
 export type WorkflowFile = Pick<
@@ -56,23 +66,19 @@ export type ReadWorkflowChanges = (
 const CONFLICT = { ok: false, reason: "conflict" } as const;
 
 // git に頼む前に分かる、差分を返さないわけ。
-// リンクとサブモジュールの間で変わった項目は、種類がリンクになる。種類ではなく、どちらかの側がサブモジュールかで見る。
 function unreadByList(file: CiFileEntry): WorkflowUnreadReason | null {
-  if (file.submodule !== null) return "submodule";
+  if (file.kind !== "file") return file.kind;
   if (file.large) return "too_large";
   return file.added === null || file.deleted === null ? "binary" : null;
 }
 
-// パスごとの、差分の行。ファイルとリンクの間で変わったパスは、2つの節をつなぐ。
+// パスごとの、差分の行。ファイルの全体を文脈にするので、1つのパスの節は1つである。
 function linesByPath(
   hunks: readonly DiffHunk[],
 ): ReadonlyMap<string | null, readonly string[]> {
-  const lines = new Map<string | null, string[]>();
-  for (const hunk of hunks) {
-    const path = hunk.newPath ?? hunk.oldPath;
-    lines.set(path, [...(lines.get(path) ?? []), ...hunk.lines]);
-  }
-  return lines;
+  return new Map(
+    hunks.map(({ newPath, oldPath, lines }) => [newPath ?? oldPath, lines]),
+  );
 }
 
 // 足した行と消した行の数が、一覧の数と同じか。違えば、差分を取り違えている。
@@ -102,13 +108,16 @@ function describeFile(
   };
 }
 
+// `diff` は git の差分で、上限を超えて読めなければ undefined。
 function describeFiles(
   files: readonly CiFileEntry[],
-  lines: ReadonlyMap<string | null, readonly string[]>,
+  diff: string | undefined,
 ): readonly WorkflowFile[] {
+  const lines = linesByPath(diffHunks(diff ?? ""));
   let total = 0;
   return files.map((file) => {
-    const skipped = unreadByList(file);
+    const skipped =
+      unreadByList(file) ?? (diff === undefined ? "too_large" : null);
     if (skipped !== null) return describeFile(file, null, 0, skipped);
     const own = lines.get(file.path) ?? [];
     if (!agrees(file, own)) return describeFile(file, null, 0, "unreadable");
@@ -152,12 +161,13 @@ export function createReadWorkflowChanges(deps: {
       files
         .filter((file) => unreadByList(file) === null)
         .map(({ path }) => path),
+      WORKFLOW_DIFF_MAX_BYTES,
     );
     return {
       ok: true,
       value: {
         head,
-        files: describeFiles(files, linesByPath(diffHunks(diff))),
+        files: describeFiles(files, diff),
         omitted,
       },
     };

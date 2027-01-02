@@ -7,6 +7,7 @@ import type {
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   createReadWorkflowChanges,
+  WORKFLOW_DIFF_MAX_BYTES,
   WORKFLOW_DIFF_MAX_CHARS,
 } from "@/server/application/read-workflow-changes";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
@@ -67,7 +68,8 @@ function setUp({
 }: {
   readonly files?: readonly CiFileEntry[];
   readonly omitted?: number;
-  readonly diff?: string;
+  /** git の答え。null は、上限を超えたこと。 */
+  readonly diff?: string | null;
   readonly run?: Run | null;
   readonly list?: ListCiFiles;
 } = {}) {
@@ -80,7 +82,7 @@ function setUp({
     git: {
       fullContextDiff: async (...args) => {
         asked.push(args);
-        return diff;
+        return diff ?? undefined;
       },
     },
   });
@@ -124,7 +126,9 @@ describe("createReadWorkflowChanges", () => {
 
     await read("item-1", "run-1");
 
-    expect(asked).toEqual([["acme/web", START, HEAD, [PATH]]]);
+    expect(asked).toEqual([
+      ["acme/web", START, HEAD, [PATH], WORKFLOW_DIFF_MAX_BYTES],
+    ]);
   });
 
   test("passes on the reason of the list", async () => {
@@ -145,24 +149,8 @@ describe("createReadWorkflowChanges", () => {
   });
 
   test.each<[string, Partial<CiFileEntry>, string]>([
-    [
-      "a submodule",
-      {
-        kind: "submodule",
-        binary: null,
-        submodule: { before: START, after: HEAD },
-      },
-      "submodule",
-    ],
-    [
-      "a link that became a submodule",
-      {
-        kind: "symlink",
-        binary: null,
-        submodule: { before: null, after: HEAD },
-      },
-      "submodule",
-    ],
+    ["a submodule", { kind: "submodule", binary: null }, "submodule"],
+    ["a symlink", { kind: "symlink", binary: null }, "symlink"],
     ["a large file", { large: true, binary: null }, "too_large"],
     ["a binary file", { added: null, deleted: null, binary: true }, "binary"],
   ])("does not ask git for %s", async (_case, overrides, unread) => {
@@ -195,28 +183,6 @@ describe("createReadWorkflowChanges", () => {
     });
 
     expect(file).toMatchObject({ diff: "", unread: null });
-  });
-
-  test("joins the two sections of a file turned into a symlink", async () => {
-    const [file] = await filesOf({
-      files: [entry({ kind: "symlink", added: 1, deleted: 1, binary: null })],
-      diff: [
-        `diff --git a/${PATH} b/${PATH}`,
-        `--- a/${PATH}`,
-        "+++ /dev/null",
-        "@@ -1 +0,0 @@",
-        "-on: push",
-        `diff --git a/${PATH} b/${PATH}`,
-        "--- /dev/null",
-        `+++ b/${PATH}`,
-        "@@ -0,0 +1 @@",
-        "+../../run.sh",
-        "\\ No newline at end of file",
-        "",
-      ].join("\n"),
-    });
-
-    expect(file?.diff).toBe("-on: push\n+../../run.sh\n");
   });
 
   test("marks the characters that cannot be seen, and counts them", async () => {
@@ -256,6 +222,15 @@ describe("createReadWorkflowChanges", () => {
       "too_large",
       "too_large",
     ]);
+  });
+
+  test("shows no diff when the answer of git passes the limit", async () => {
+    const files = await filesOf({
+      files: [entry(), entry({ path: "link", kind: "symlink" })],
+      diff: null,
+    });
+
+    expect(files.map(({ unread }) => unread)).toEqual(["too_large", "symlink"]);
   });
 
   test("still shows a small file after one that passes the limit alone", async () => {

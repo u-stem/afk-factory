@@ -293,29 +293,6 @@ describe("createListCiFiles", () => {
     ).toBeNull();
   });
 
-  test("tells that the file that became a link was large", async () => {
-    const { list } = setUp({
-      entries: [entry("src/link", { oldMode: "100644", newMode: "120000" })],
-      sizes: { ["1".repeat(40)]: CI_FILE_LARGE_BYTES + 1 },
-    });
-
-    const result = await list("item-1", "run-1");
-
-    expect(result.ok ? result.value.files[0]?.large : undefined).toBe(true);
-  });
-
-  test("does not ask for the size of a submodule", async () => {
-    const { list, sizeReads } = setUp({
-      entries: [
-        entry("vendor/action.yml", { oldMode: "120000", newMode: "160000" }),
-      ],
-    });
-
-    await list("item-1", "run-1");
-
-    expect(sizeReads).toEqual([["1".repeat(40)]]);
-  });
-
   test("gives the commits of a changed submodule", async () => {
     const { list } = setUp({
       entries: [

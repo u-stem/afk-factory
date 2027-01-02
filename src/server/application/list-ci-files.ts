@@ -96,14 +96,13 @@ async function linkTarget(
   return read.kind === "text" ? read.text : null;
 }
 
-// 前と後の blob。サブモジュールの側は、中身がこのリポジトリにないので、除く。
-// リンクに変わったファイルも、元の中身が大きいことがあるので、大きさを読む。
-function blobOids(entry: TreeDiffEntry): string[] {
-  const { oldMode, oldOid, newMode, newOid } = entry;
-  return [
-    oldMode === SUBMODULE_MODE ? null : oldOid,
-    newMode === SUBMODULE_MODE ? null : newOid,
-  ].filter((oid) => oid !== null);
+// 種類がファイルの差分の、前と後の blob。大きさを1回でまとめて読むため。
+function fileOids(entries: readonly TreeDiffEntry[]): string[] {
+  return entries.flatMap((entry) =>
+    entryKind(entry.oldMode, entry.newMode) === "file"
+      ? [entry.oldOid, entry.newOid].filter((oid) => oid !== null)
+      : [],
+  );
 }
 
 function sizeOf(sizes: ReadonlyMap<string, number>, oid: string): number {
@@ -119,9 +118,11 @@ async function describeEntry(
   entry: TreeDiffEntry,
 ): Promise<CiFileEntry> {
   const kind = entryKind(entry.oldMode, entry.newMode);
-  const large = blobOids(entry).some(
-    (oid) => sizeOf(sizes, oid) > CI_FILE_LARGE_BYTES,
-  );
+  const large =
+    kind === "file" &&
+    [entry.oldOid, entry.newOid].some(
+      (oid) => oid !== null && sizeOf(sizes, oid) > CI_FILE_LARGE_BYTES,
+    );
   const hasSubmodule = [entry.oldMode, entry.newMode].includes(SUBMODULE_MODE);
   return {
     path: entry.path,
@@ -186,7 +187,7 @@ export function createListCiFiles(deps: {
     const changes = await deps.heldCiChanges(run, head);
     const shown = changes.slice(0, CI_FILE_LIST_LIMIT);
     const sizes = await deps.git.blobSizes(run.repository, [
-      ...new Set(shown.flatMap(blobOids)),
+      ...new Set(fileOids(shown)),
     ]);
     const files: CiFileEntry[] = [];
     for (const entry of shown) {

@@ -305,6 +305,10 @@ describe("approve_workflow_changes", () => {
       { files: [FILE, { ...FILE, diff: null, unread: "binary" }] },
     ],
     ["there is no file to read", { files: [] }],
+    [
+      "a character cannot be seen",
+      { files: [{ ...FILE, hiddenCharacters: 1 }] },
+    ],
   ])("does not approve when %s", async (_case, setup) => {
     const { useCases, calls } = setUp(setup);
 

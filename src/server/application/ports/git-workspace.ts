@@ -493,20 +493,21 @@ export interface GitWorkspace {
    * 複製で、2つのコミットの、指したパスの差分を、ファイルの全体を文脈にした unified diff の文で返す。
    *
    * 変わっていない行も、空白の印を付けて、すべて含める。ほかは `textDiff` と同じである(名前の変更を追わず、属性と textconv で隠させない)。
-   * ファイルとシンボリックリンクの間で変わったパスは、消した側と足した側の、2つの節になる。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param from 比べる元のコミット。
    * @param to 比べる先のコミット。
    * @param paths リポジトリ直下からのパス。pathspec の記号は、文字として読む。空なら、git を動かさず、空の文を返す。
-   * @returns 差分の文。SHA の形でなければ、例外を投げる。
+   * @param maxBytes 読む差分の大きさの上限(バイト)。
+   * @returns 差分の文。上限を超えれば undefined。SHA の形でなければ、例外を投げる。
    */
   fullContextDiff(
     fullName: string,
     from: string,
     to: string,
     paths: readonly string[],
-  ): Promise<string>;
+    maxBytes: number,
+  ): Promise<string | undefined>;
   /**
    * 複製で、2つのコミットの差分を、レビューのエージェントに読ませる形で、ファイルに書く。作業のフォルダは使わない。
    *

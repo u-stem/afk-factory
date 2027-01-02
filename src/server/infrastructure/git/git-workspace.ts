@@ -83,8 +83,9 @@ import { createKeyedLock } from "@/server/infrastructure/lock";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
+  type CappedCommandResult,
   type CommandOutcome,
-  runCommand,
+  runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
 import { removeTree } from "@/server/infrastructure/remove-tree";
 
@@ -146,6 +147,18 @@ const DIFF_GUARDS = [
   "--ignore-submodules=none",
   "-O/dev/null",
   "--no-relative",
+];
+
+// 2つのコミットの差分を、unified diff の文で読む引数。
+const UNIFIED_DIFF_ARGS = [
+  "--no-color",
+  "--no-renames",
+  "--no-textconv",
+  "--no-ext-diff",
+  // 利用者の設定の `diff.noprefix` などに左右されず、`gh pr diff` と同じ接頭辞にする。
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  ...DIFF_GUARDS,
 ];
 
 // ファイルの全体を文脈にする行数。CI のファイルの差分を読むのは、`CI_FILE_LARGE_BYTES`(512KiB)以下のファイルなので、その行数を超える。
@@ -420,15 +433,15 @@ export function createGitWorkspace(options: {
 
   // bare の複製は `--git-dir` で指す。作業のフォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
   // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
-  function git(
+  function gitResult(
     subcommand: string,
     args: readonly string[],
     call: GitCall,
-  ): Promise<CommandOutcome | undefined> {
+  ): Promise<CappedCommandResult> {
     const untrusted =
       call.untrusted === true ||
       (call.cwd !== undefined && existsSync(untrustedMarker(call.cwd)));
-    return runCommand(
+    return runCommandResult(
       [
         "git",
         ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
@@ -458,6 +471,16 @@ export function createGitWorkspace(options: {
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
       },
     );
+  }
+
+  // 起動できなかったとき、止めたとき、出力が上限を超えたときを分けずに、undefined にする。
+  async function git(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+  ): Promise<CommandOutcome | undefined> {
+    const result = await gitResult(subcommand, args, call);
+    return typeof result === "string" ? undefined : result;
   }
 
   async function attempt(
@@ -1249,60 +1272,51 @@ export function createGitWorkspace(options: {
     });
   }
 
-  // 2つのコミットの差分を、unified diff の文で読む。`extra` は足す引数で、`paths` が空なら、全部のファイルの差分になる。
-  async function unifiedDiff(
+  async function textDiff(
     fullName: string,
     from: string,
     to: string,
-    extra: readonly string[],
-    paths: readonly string[],
   ): Promise<string> {
     requireCommitSha(from, to);
     return inView(fullName, (view) =>
-      must(
-        "diff",
-        [
-          "--no-color",
-          "--no-renames",
-          "--no-textconv",
-          "--no-ext-diff",
-          // 利用者の設定の `diff.noprefix` などに左右されず、`gh pr diff` と同じ接頭辞にする。
-          "--src-prefix=a/",
-          "--dst-prefix=b/",
-          ...DIFF_GUARDS,
-          ...extra,
-          from,
-          to,
-          "--",
-          ...paths,
-        ],
-        { gitDir: view, env: ISOLATED_GIT_ENV },
-      ),
+      must("diff", [...UNIFIED_DIFF_ARGS, from, to, "--"], {
+        gitDir: view,
+        env: ISOLATED_GIT_ENV,
+      }),
     );
   }
-
-  const textDiff = (fullName: string, from: string, to: string) =>
-    unifiedDiff(fullName, from, to, [], []);
 
   async function fullContextDiff(
     fullName: string,
     from: string,
     to: string,
     paths: readonly string[],
-  ): Promise<string> {
+    maxBytes: number,
+  ): Promise<string | undefined> {
+    requireCommitSha(from, to);
     // パスを渡さない git は、全部のファイルの差分を出す。
-    if (paths.length === 0) {
-      requireCommitSha(from, to);
-      return "";
-    }
-    return unifiedDiff(
-      fullName,
-      from,
-      to,
-      [`--unified=${WHOLE_FILE_CONTEXT}`],
-      // `*` や `[` を含む名前を、パターンとして読ませない。
-      paths.map((path) => `:(literal)${path}`),
-    );
+    if (paths.length === 0) return "";
+    return inView(fullName, async (view) => {
+      const result = await gitResult(
+        "diff",
+        [
+          ...UNIFIED_DIFF_ARGS,
+          `--unified=${WHOLE_FILE_CONTEXT}`,
+          from,
+          to,
+          "--",
+          // `*` や `[` を含む名前を、パターンとして読ませない。
+          ...paths.map((path) => `:(literal)${path}`),
+        ],
+        { gitDir: view, env: ISOLATED_GIT_ENV, maxStdoutBytes: maxBytes },
+      );
+      if (result === "too_large") return undefined;
+      const outcome = typeof result === "string" ? undefined : result;
+      if (outcome?.exitCode !== 0) {
+        throw new Error(failureDetail("diff", outcome));
+      }
+      return outcome.stdout;
+    });
   }
 
   // 作業のフォルダの、git の記録と、複製の場所。
