@@ -135,7 +135,11 @@ function request(overrides: Partial<CodexRequest> = {}): CodexRequest {
   };
 }
 
-const run = (overrides: Partial<CodexRequest> = {}, resultGraceMs?: number) =>
+const run = (
+  overrides: Partial<CodexRequest> = {},
+  resultGraceMs?: number,
+  env: Readonly<Record<string, string>> = { PATH: "/usr/bin:/bin" },
+) =>
   createCodexRunner({
     command: at("bin/codex"),
     loginDir: at("login"),
@@ -143,7 +147,7 @@ const run = (overrides: Partial<CodexRequest> = {}, resultGraceMs?: number) =>
     port: () => 23_500,
     emptyGhConfig: at("gh-empty"),
     runsDir: at("runs"),
-    env: { PATH: "/usr/bin:/bin", HOME: at("home") },
+    env: { ...env, HOME: at("home") },
     clock: { now: () => NOW },
     log: (message) => {
       logged.push(message);
@@ -166,6 +170,10 @@ describe("a finished launch", () => {
       totalCostUsd: 3,
       rateLimit: null,
     });
+  });
+
+  test("starts codex when the server has no PATH", async () => {
+    expect(await run({}, undefined, {})).toHaveProperty("kind", "completed");
   });
 
   test("tells the session and the model at the start", async () => {

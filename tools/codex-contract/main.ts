@@ -372,7 +372,7 @@ try {
   );
   api.ask([]);
   const after = await run({ resumeSessionId: limited.sessionId });
-  // 失敗した起動の3回の呼び出しと、この1回の呼び出しを数える。1回だけなら、0.0000114 ドルである。
+  // 失敗した起動の3回の呼び出しと、この1回の呼び出しを数える。1回だけなら、0.0000114ドルである。
   check(
     "counts a failed launch in the next one of the session",
     after.kind === "completed" && after.totalCostUsd > 0.00003,
