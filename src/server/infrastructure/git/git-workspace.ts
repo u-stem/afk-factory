@@ -148,6 +148,9 @@ const DIFF_GUARDS = [
   "--no-relative",
 ];
 
+// ファイルの全体を文脈にする行数。CI のファイルの差分を読むのは、`CI_FILE_LARGE_BYTES`(512KiB)以下のファイルなので、その行数を超える。
+const WHOLE_FILE_CONTEXT = 1_000_000;
+
 // `--raw` の差分を読む引数。名前の変更を追わず、省略しない ID で出す。
 function rawDiffArgs(from: string, to: string): string[] {
   return [
@@ -1246,10 +1249,13 @@ export function createGitWorkspace(options: {
     });
   }
 
-  async function textDiff(
+  // 2つのコミットの差分を、unified diff の文で読む。`extra` は足す引数で、`paths` が空なら、全部のファイルの差分になる。
+  async function unifiedDiff(
     fullName: string,
     from: string,
     to: string,
+    extra: readonly string[],
+    paths: readonly string[],
   ): Promise<string> {
     requireCommitSha(from, to);
     return inView(fullName, (view) =>
@@ -1264,12 +1270,38 @@ export function createGitWorkspace(options: {
           "--src-prefix=a/",
           "--dst-prefix=b/",
           ...DIFF_GUARDS,
+          ...extra,
           from,
           to,
           "--",
+          ...paths,
         ],
         { gitDir: view, env: ISOLATED_GIT_ENV },
       ),
+    );
+  }
+
+  const textDiff = (fullName: string, from: string, to: string) =>
+    unifiedDiff(fullName, from, to, [], []);
+
+  async function fullContextDiff(
+    fullName: string,
+    from: string,
+    to: string,
+    paths: readonly string[],
+  ): Promise<string> {
+    // パスを渡さない git は、全部のファイルの差分を出す。
+    if (paths.length === 0) {
+      requireCommitSha(from, to);
+      return "";
+    }
+    return unifiedDiff(
+      fullName,
+      from,
+      to,
+      [`--unified=${WHOLE_FILE_CONTEXT}`],
+      // `*` や `[` を含む名前を、パターンとして読ませない。
+      paths.map((path) => `:(literal)${path}`),
     );
   }
 
@@ -1846,6 +1878,7 @@ export function createGitWorkspace(options: {
 
     treeDiff,
     textDiff,
+    fullContextDiff,
 
     async writeTextDiff(fullName, from, to, file) {
       const text = await textDiff(fullName, from, to);

@@ -30,7 +30,7 @@ const LINK_MAX_BYTES = 4096;
  * `link` はシンボリックリンクの前と後のリンク先(リンクでない側は null)。
  * `submodule` はサブモジュールの前と後のコミット(サブモジュールでない側は null)。
  */
-type CiFileEntry = {
+export type CiFileEntry = {
   readonly path: string;
   readonly change: "added" | "modified" | "deleted";
   readonly kind: CiFileKind;
