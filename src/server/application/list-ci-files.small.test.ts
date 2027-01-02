@@ -296,19 +296,25 @@ describe("createListCiFiles", () => {
     });
   });
 
-  test("marks the characters of a link target that cannot be seen", async () => {
-    const { list } = setUp({
-      entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
-      blobs: { ["2".repeat(40)]: { kind: "text", text: "a\u200bb" } },
-    });
+  test.each([
+    ["before", "1"],
+    ["after", "2"],
+  ])(
+    "marks the characters of a link target that cannot be seen (%s)",
+    async (side, digit) => {
+      const { list } = setUp({
+        entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
+        blobs: { [digit.repeat(40)]: { kind: "text", text: "a\u200bb" } },
+      });
 
-    const result = await list("item-1", "run-1");
+      const result = await list("item-1", "run-1");
 
-    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
-      link: { after: "a<hidden U+200B>b" },
-      hasHiddenCharacters: true,
-    });
-  });
+      expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+        link: { [side]: "a<hidden U+200B>b" },
+        hasHiddenCharacters: true,
+      });
+    },
+  );
 
   test("gives no target for the side of a link that was a file", async () => {
     const { list } = setUp({
