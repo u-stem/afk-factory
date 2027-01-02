@@ -233,6 +233,8 @@ export function createSqliteReviewHandoffStore(
               chain,
               notFromViewer(db, row.pullRequestId),
             ),
+            allowedMode:
+              chain[0]?.allowedMode === "executing" ? "executing" : "read_only",
             post: row.postState,
             postRequested: row.postRequestedAt !== null,
             finishedAt: new Date(row.finishedAt),

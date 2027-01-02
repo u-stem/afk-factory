@@ -71,6 +71,7 @@ function facts(
       kind: "feature",
     },
     trusted: true,
+    allowedMode: "executing",
     post: "passed",
     ageMs: 0,
     rounds: 0,
@@ -212,8 +213,8 @@ describe("judgeHandoffFromRecords", () => {
       "not_current_pull_request",
     ],
     [
-      "a review that only read",
-      { trusted: false, report: { ...report(), mode: "read_only" } },
+      "a review of a pull request that may only be read",
+      { trusted: false, allowedMode: "read_only" },
       "read_only_review",
     ],
     [

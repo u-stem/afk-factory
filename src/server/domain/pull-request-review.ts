@@ -588,7 +588,7 @@ export type ReviewReport = {
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
-  /** 読むだけにした理由。読むだけでないレビューと、理由を残す前の報告と、一時停止から再開したレビューは、持たない。 */
+  /** 読むだけにした理由。読むだけでないレビューと、理由を残す前の報告は、持たない。一時停止から再開したレビューは、PR のための理由を持たない。 */
   readonly readOnlyReason?: ReadOnlyReason | undefined;
   /** コードを動かして確かめ始めたか。`mode` が `executing` でも、始めずに終えることがある。何かを動かしたかは、`ranPrCode` が言う。 */
   readonly executed: boolean;

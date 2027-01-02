@@ -250,6 +250,7 @@ describe("listUndecided", () => {
         report: report(),
         findingCount: 2,
         trusted: true,
+        allowedMode: "executing",
         post: "posted",
         postRequested: false,
         finishedAt: new Date(NOW.getTime() + 1000),
@@ -439,6 +440,20 @@ describe("the chain of the review that may hold text of others", () => {
 
     expect(undecided()[0]?.trusted).toBe(false);
   });
+
+  test.each([
+    ["executing", "executing"],
+    ["read_only", "read_only"],
+    ["odd", "read_only"],
+  ] as const)(
+    "tells what the pull request of a review that only read allowed: %s",
+    (stored, allowedMode) => {
+      addReview("review-1", { mode: "read_only" });
+      db.run(sql`UPDATE pull_request_reviews SET allowed_mode = ${stored}`);
+
+      expect(undecided()[0]?.allowedMode).toBe(allowedMode);
+    },
+  );
 
   test("is not trusted when an earlier review of the pull request only read", () => {
     addReview("review-old", {

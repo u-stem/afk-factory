@@ -144,6 +144,7 @@ function setUp(options: Options = {}) {
           report: { ...REPORT, findings: options.findings ?? REPORT.findings },
           findingCount: 1,
           trusted: true,
+          allowedMode: "executing",
           post: options.post === undefined ? "posted" : options.post,
           postRequested: false,
           finishedAt: new Date(AT.getTime() - (options.ageMs ?? 0)),

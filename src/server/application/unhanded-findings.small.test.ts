@@ -72,6 +72,7 @@ const CANDIDATE: HandoffCandidate = {
   },
   findingCount: 1,
   trusted: true,
+  allowedMode: "executing",
   post: null,
   postRequested: false,
   finishedAt: AT,
