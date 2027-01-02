@@ -1336,6 +1336,7 @@ function setUp(options: Options = {}) {
             })))
           : undefined,
     },
+    unseenScreens: { jsonSchema: SCHEMA, parse: () => [] },
     // PR の本文の主張の判定は、主張を1つも挙げない。
     claimJudge: { jsonSchema: SCHEMA, parse: () => [] },
     // 実装のタスクは、初期設定の PR の文を使わない。
@@ -1935,8 +1936,54 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
+      // 1回目は、画面のコードを変えたかを、検証の前に読む。
       expect(world.comparisons).toEqual([
         ["acme/blog", SHA, SIGNED_COMMIT.sha],
+        ["acme/blog", SHA, SIGNED_COMMIT.sha],
+      ]);
+    });
+
+    test("asks for the unseen screens after the work, before the checks, when the screen code changed", async () => {
+      const world = setUp({ changes: [fileChange("M", "src/search.tsx")] });
+
+      await world.start();
+
+      expect(
+        world.requests.map(({ launchLabel, resumeSessionId }) => [
+          launchLabel,
+          resumeSessionId,
+        ]),
+      ).toEqual([
+        ["implementing", null],
+        ["implementing", "session-1"],
+        ["publishing", "session-1"],
+      ]);
+    });
+
+    test("does not ask for the unseen screens when the run goes on from a fix of the checks", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+        changes: [fileChange("M", "src/search.tsx")],
+      });
+
+      await world.start();
+
+      expect(world.requests.map(({ launchLabel }) => launchLabel)).toEqual([
+        "fixing",
+        "publishing",
+      ]);
+    });
+
+    test("does not ask for the unseen screens when the run goes on from the checks", async () => {
+      const world = setUp({
+        run: { ...RUN, phase: "verifying", sessionId: "session-1" },
+        changes: [fileChange("M", "src/search.tsx")],
+      });
+
+      await world.start();
+
+      expect(world.requests.map(({ launchLabel }) => launchLabel)).toEqual([
+        "publishing",
       ]);
     });
 
@@ -4046,7 +4093,9 @@ describe("createRunWorkItem", () => {
     ])(
       "fails with publish_failed without pushing when the branch moved right before the push (%s)",
       async (_case, sha, now) => {
-        const world = setUp({ branchHeads: [SIGNED_COMMIT.sha, sha] });
+        const world = setUp({
+          branchHeads: [SIGNED_COMMIT.sha, SIGNED_COMMIT.sha, sha],
+        });
 
         await world.start();
 
@@ -6702,6 +6751,8 @@ describe("createRunWorkItem", () => {
         }),
         completed({ sessionId: "session-1", totalCostUsd: 1.6 }),
       ];
+      // 見ていない画面を挙げさせる起動の答え。画面のコードを変えたときだけ起きる。残りはない。
+      const LOOKED = completed({ sessionId: "session-1" });
       const FIXING = {
         ...ON,
         outcomes: FIX_OUTCOMES,
@@ -6709,8 +6760,13 @@ describe("createRunWorkItem", () => {
         descendant: true,
         // 直す前は、検証したコミットだけ。直す起動の後は、直したコミットを足す。
         commits: [[SIGNED_COMMIT], [SIGNED_COMMIT, FIXED_COMMIT]],
-        // 検証、直す前の確かめ、直した後の確かめの順に、先頭を読む。
-        branchHeads: [SIGNED_COMMIT.sha, SIGNED_COMMIT.sha, FIXED_COMMIT.sha],
+        // 画面を変えたかの確かめ、検証、直す前の確かめ、直した後の確かめの順に、先頭を読む。
+        branchHeads: [
+          SIGNED_COMMIT.sha,
+          SIGNED_COMMIT.sha,
+          SIGNED_COMMIT.sha,
+          FIXED_COMMIT.sha,
+        ],
       } satisfies Options;
 
       test("continues the main session to fix the findings, and to write the answers", async () => {
@@ -6874,8 +6930,9 @@ describe("createRunWorkItem", () => {
         const world = setUp({
           ...FIXING,
           config: { ...CONFIG, mutation: { run: "bun mutate" } },
-          // 検証、コマンドを流した後の確かめ、直す前の確かめ、直した後の確かめの順に、先頭を読む。
+          // 画面を変えたかの確かめ、検証、コマンドを流した後の確かめ、直す前の確かめ、直した後の確かめの順に、先頭を読む。
           branchHeads: [
+            SIGNED_COMMIT.sha,
             SIGNED_COMMIT.sha,
             SIGNED_COMMIT.sha,
             SIGNED_COMMIT.sha,
@@ -6960,10 +7017,22 @@ describe("createRunWorkItem", () => {
           const world = setUp({
             ...FIXING,
             ...RECORDING,
-            // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。
+            outcomes: [
+              ...FIX_OUTCOMES.slice(0, 1),
+              LOOKED,
+              ...FIX_OUTCOMES.slice(1, 5),
+              LOOKED,
+              ...FIX_OUTCOMES.slice(5),
+            ],
+            // 画面を変えたかの確かめ、検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。
+            // 画面のコードを変えたので、2回の画面の確かめは、先頭を2度ずつ読む。
             branchHeads: [
               SIGNED_COMMIT.sha,
               SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+              FIXED_COMMIT.sha,
               FIXED_COMMIT.sha,
               FIXED_COMMIT.sha,
               FIXED_COMMIT.sha,
@@ -7047,8 +7116,10 @@ describe("createRunWorkItem", () => {
             const world = setUp({
               ...RECORDING,
               restoreThrows,
-              // 検証、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
+              // 画面を変えたかの確かめ、検証、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
               branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 FIXED_COMMIT.sha,
@@ -7126,6 +7197,8 @@ describe("createRunWorkItem", () => {
               ...RECORDING,
               restoreThrows: true,
               branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 FIXED_COMMIT.sha,
@@ -7305,18 +7378,27 @@ describe("createRunWorkItem", () => {
           ...SHOOTING,
           // 設計があると、読み手が2人増え、まとめ役も3回起きる(形の合う答えを返さないので、報告は合わせるだけになる)。
           outcomes: [
-            ...FIX_OUTCOMES.slice(0, 3),
+            ...FIX_OUTCOMES.slice(0, 1),
+            LOOKED,
             ...FIX_OUTCOMES.slice(1, 3),
             ...FIX_OUTCOMES.slice(1, 3),
+            ...FIX_OUTCOMES.slice(1, 3),
             ...FIX_OUTCOMES.slice(1, 2),
             ...FIX_OUTCOMES.slice(1, 2),
             ...FIX_OUTCOMES.slice(1, 2),
-            ...FIX_OUTCOMES.slice(3),
+            ...FIX_OUTCOMES.slice(3, 5),
+            LOOKED,
+            ...FIX_OUTCOMES.slice(5),
           ],
-          // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。
+          // 画面を変えたかの確かめ、検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。
+          // 画面のコードを変えたので、2回の画面の確かめは、先頭を2度ずつ読む。
           branchHeads: [
             SIGNED_COMMIT.sha,
             SIGNED_COMMIT.sha,
+            SIGNED_COMMIT.sha,
+            SIGNED_COMMIT.sha,
+            FIXED_COMMIT.sha,
+            FIXED_COMMIT.sha,
             FIXED_COMMIT.sha,
             FIXED_COMMIT.sha,
             FIXED_COMMIT.sha,
@@ -7389,8 +7471,10 @@ describe("createRunWorkItem", () => {
             const world = setUp({
               ...SHOOTING,
               restoreThrows,
-              // 検証、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
+              // 画面を変えたかの確かめ、検証、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
               branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 SIGNED_COMMIT.sha,
                 FIXED_COMMIT.sha,

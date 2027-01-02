@@ -2,9 +2,9 @@ import {
   type ReportLayout,
   reportLayoutOf,
   type ResultView,
-  titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import { plain, type TextPart } from "@/client/lib/text-parts";
+import { titleParts } from "@/client/lib/title-parts";
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 
 /**

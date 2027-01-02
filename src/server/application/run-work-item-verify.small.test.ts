@@ -48,6 +48,54 @@ describe("verifyWithFixes", () => {
 
     expect(ranges).toEqual([["acme/blog", BASE, HEAD]]);
   });
+
+  test("returns the time of the checks that passed, without the failed ones and the fix", async () => {
+    const { context } = setUp();
+    let now = NOW.getTime();
+    // 1回目は落ちて4秒、直しに100秒、2回目は通って7秒かかる。
+    const runs = [
+      { ok: false, ms: 4_000 },
+      { ok: true, ms: 7_000 },
+    ];
+
+    const verified = await verifyWithFixes({
+      ...context,
+      config: {
+        setup: [],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [],
+        workflowChanges: "hold",
+      },
+      deps: { ...context.deps, clock: { now: () => new Date(now) } },
+      usage: {
+        ...context.usage,
+        budgetLeft: () => 100,
+        runCommand: async () => {
+          const next = runs.shift();
+          now += next?.ms ?? 0;
+          return { ok: next?.ok === true, output: "" };
+        },
+      },
+      session: {
+        ...context.session,
+        work: async () => {
+          now += 100_000;
+          return {
+            kind: "completed",
+            sessionId: "s",
+            totalCostUsd: 0,
+            resultText: "done",
+            structuredOutput: null,
+            durationMs: 0,
+            rateLimit: null,
+          };
+        },
+      },
+    });
+
+    expect(verified.checkMs).toBe(7_000);
+  });
 });
 
 describe("verifyWithFixes with the signature of the run", () => {

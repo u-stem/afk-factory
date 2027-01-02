@@ -62,6 +62,7 @@ import {
 } from "@/server/application/run-work-item-place";
 import {
   type ConflictResolution,
+  type EarlierBody,
   type EntryDecline,
   type PrBodySince,
   type RevisionMaterial,
@@ -1124,7 +1125,7 @@ async function entryDeclinesOf(
  * 修正の実行で、最初に頼む仕事の文を作る。
  *
  * @param context 準備を終えた、修正の実行。
- * @param originRunId PR を作った実行の ID。本文の控えがあるかを見て、PR 前の指摘を確かめさせるかを決める。
+ * @param originRunId PR を作った実行の ID。本文の控えを引いて渡し、控えがあるかで、PR 前の指摘を確かめさせるかも決める。
  * @param ask 直さずに見送る理由と、落ちた CI のログ(`revisionAskOf`)。省くと、見送らせず、ログも渡さない。
  * @returns タスクと、始めた修正依頼を区切って渡す文。
  */
@@ -1146,9 +1147,25 @@ export async function revisionTask(
       // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
       nameUses: await collectRevisedNameUses(context),
       ciLogs: ask.ciLogs,
+      earlierBody: await earlierBodyOf(context, originRunId),
       ...approvedConstraintsOf(context),
     },
   );
+}
+
+// 作業の前に渡す、ファクトリーが最後に書いた本文と、その後に変わったファイル。取り込んだ実行では、起点が取り込みのコミットなので、取り込んだ変更も入る。
+// 控えがない PR は、本文を書き直させないので、渡さない。
+async function earlierBodyOf(
+  context: RunContext,
+  originRunId: string,
+): Promise<EarlierBody | undefined> {
+  const current = context.deps.runs.prBodies(originRunId)[0];
+  return current === undefined
+    ? undefined
+    : {
+        current,
+        since: await changedSinceBody(context, originRunId, context.base),
+      };
 }
 
 // PR を作った流れの、人が承認した要件の、守る条件。設計で分けたサブタスクなら、親の守る条件も足す。要件がないか、承認していなければ空。
@@ -1326,6 +1343,8 @@ async function verifyOrFinish(
   try {
     return await verifyWithFixes(context, {
       introduction: () => revisionTask(context, originRunId),
+      // 控えがない PR は、本文を書き直させないので、頼まない。
+      recheck: () => context.deps.runs.prBodies(originRunId).length > 0,
       // 検証の前に聞いた答え(取り込みだけで直った)は、直させると正しくなくなる。直しの途中で止まっても残らないよう、直させる前に消し、後で聞き直す。
       // ファクトリーが見送らせた CI の修正の答えは、直させても変わらないので、残す。
       beforeFix: () => {
@@ -1572,7 +1591,8 @@ async function readRangeChanges(
   return { changes, counted: await readChangeDiff(context, head) };
 }
 
-// 今の本文を書いた実行が push したコミットから、この実行の先頭までに変わったファイルを読む。取り込んだ変更と、間に入った人のコミットも入る。
+// 今の本文を書いた実行が push したコミットから、この実行の先頭(`head`)までに変わったファイルを読む。取り込んだ変更と、間に入った人のコミットも入る。
+// 作業の前は範囲の起点まで、本文を書かせるときは検証した先頭までを読む。
 // 時点が分からないか、差分を読めないときは undefined にする。答えは公開の前に保存するので、ここで失敗にして、答えを失わないため。
 async function changedSinceBody(
   context: RunContext,

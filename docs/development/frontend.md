@@ -116,6 +116,12 @@
 - 選択の印が選んだものへ移る動きは、`layoutId` で書く
   - 位置を測るコード（`useLayoutEffect`、`ResizeObserver`）が要らない
   - 幅が変わって折り返しても、印は選んだものの中に置かれるので、ずれない
+  - 画面に固定した帯（`position: fixed`）の中の印には、使わない
+    - `layoutId` は、移る前後の位置を、画面の上で測る
+    - iPhone の Safari は、スクロールの位置が変わる間、固定した要素の位置を、ずれた値で答えることがある
+      - 測ると、印が縦に飛ぶ
+    - 同じ幅の項目の何番目かで位置を決め、CSS の `transition` で動かす
+      - 例: スマホの下の帯（`bottom-bar.tsx`）
 - `layoutId` は、部品ごとに `LayoutGroup` で範囲を区切る
   - `LayoutGroup` の `id` は `useId` で作る
   - 同じ部品が2つ描かれても、印を取り合わないため

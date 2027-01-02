@@ -106,6 +106,10 @@ import {
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import {
+  lookAtScreensPrompt,
+  unseenScreensPrompt,
+} from "@/server/application/run-work-item-screen-look-prompts";
+import {
   setupPrompt,
   setupPrTextPrompt,
 } from "@/server/application/run-work-item-setup-prompts";
@@ -657,6 +661,11 @@ function* revisions(sample: Sample): Iterable<string> {
         inherited: true,
         delegatedChanges: true,
         ciLogs: failedLogsOf(sample),
+        // 変わったファイルがあるときの文が、最も長い。
+        earlierBody: {
+          current: sample.body,
+          since: { head: word, paths: [word] },
+        },
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
@@ -731,6 +740,7 @@ function* fixes({ word, body }: Sample): Iterable<string> {
     yield fixPrompt(
       problems.filter((_problem, index) => (bits & (2 ** index)) !== 0),
       sampleNonce,
+      true,
     );
   }
 }
@@ -1535,6 +1545,10 @@ export const PROMPT_TARGETS = {
         findingAnswersPrompt(sample.number, retry, answer, true),
       ),
     ),
+  unseenScreensPrompt: () => ANSWER_FORMS.map(unseenScreensPrompt),
+  lookAtScreensPrompt: (sample) => [
+    lookAtScreensPrompt([sample.word], sampleNonce),
+  ],
   claimJudgePrompt: claimJudgements,
   overviewPrompt: (sample) =>
     designsOf(sample).flatMap((design) =>

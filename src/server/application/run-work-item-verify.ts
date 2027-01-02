@@ -57,6 +57,8 @@ export type Verified = {
   readonly head: string;
   /** 検証に使った設定。初期設定のタスクは、エージェントが書いて、このとき読んだもの。 */
   readonly config: VerifiedConfig;
+  /** 通った回の検証に掛かった時間(ミリ秒)。同じ検証を後でもう一度流すときの、長さの見込みに使う。 */
+  readonly checkMs: number;
 };
 
 // 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。添える文は、出力と段落を分ける。
@@ -109,6 +111,8 @@ export type VerifyOptions = {
   readonly introduction?: () => string | Promise<string>;
   /** 直させる直前に、毎回呼ぶ。 */
   readonly beforeFix?: () => void;
+  /** 直しが触れた確認を、直した後にやり直させるか(`fixPrompt`)。省くと、頼まない。 */
+  readonly recheck?: () => boolean;
 };
 
 /**
@@ -148,7 +152,9 @@ export async function verifyWithFixes(
     // コミットがなければ、段階を進める前に失敗にして、実装(か直し)で止まった実行として残す。
     const state = await inspectBranch(context);
     if (writes) setPhase(context, "verifying");
+    const startedAt = deps.clock.now().getTime();
     const { problems, commits, head, config } = await verify(context, state);
+    const checkMs = deps.clock.now().getTime() - startedAt;
     // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
     context.stop.check();
     const failedCheck = recordedCheckOf(problems);
@@ -157,7 +163,9 @@ export async function verifyWithFixes(
       recordedCheck = failedCheck;
     }
     const [first] = problems;
-    if (first === undefined) return { fixCount, commits, head, config };
+    if (first === undefined) {
+      return { fixCount, commits, head, config, checkMs };
+    }
     // 整形の失敗だけなら、上限に数えずに直させる。回数に限りがあり、超えた分は、ほかの直しと同じに数える。
     const free =
       problems.every((problem) => problem.format === true) &&
@@ -185,20 +193,26 @@ export async function verifyWithFixes(
     if (free) formatRounds += 1;
     else fixCount += 1;
     if (writes) deps.runs.update(run.id, { phase: "fixing", fixCount });
-    const fix = fixPrompt(problems.map(toFixProblem), () =>
-      deps.ids.generate(),
+    await session.work(
+      await fixTask(context, options, problems),
+      "build",
+      label,
     );
-    await session.work(await fixTask(context, options, fix), "build", label);
   }
 }
 
 // 直させる前の用意(`VerifyOptions.beforeFix`)をして、直しの文を作る。主のセッションがまだなければ、タスクと依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
 async function fixTask(
   context: RunContext,
-  { introduction, beforeFix }: VerifyOptions,
-  fix: string,
+  { introduction, beforeFix, recheck }: VerifyOptions,
+  problems: readonly Problem[],
 ): Promise<string> {
   beforeFix?.();
+  const fix = fixPrompt(
+    problems.map(toFixProblem),
+    () => context.deps.ids.generate(),
+    recheck?.(),
+  );
   return introduction === undefined || context.usage.sessionId() !== null
     ? fix
     : `${await introduction()}\n\n${fix}`;

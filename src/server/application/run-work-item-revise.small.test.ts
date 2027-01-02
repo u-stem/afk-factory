@@ -2081,12 +2081,12 @@ describe("a revision run", () => {
       ]);
     });
 
-    test("reads the copy of the run that created the pull request", async () => {
+    test("reads the copy of the run that created the pull request, before the work and before the replies", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.copyReads).toEqual(["run-1"]);
+      expect(world.copyReads).toEqual(["run-1", "run-1"]);
     });
 
     test("gives the agent the copy in a fence, when it asks for the replies", async () => {
@@ -2143,6 +2143,49 @@ describe("a revision run", () => {
 
     describe("the files that changed since the body was written", () => {
       const WRITTEN = "8".repeat(40);
+
+      test("are read up to the start of the run and handed over with the body before the work", async () => {
+        const world = setUp({
+          prBodyHead: WRITTEN,
+          treeDiff: [countedChange("src/merged.ts", 3, 1)],
+        });
+
+        await world.start();
+
+        expect(world.diffReads).toContainEqual([WRITTEN, REMOTE_HEAD]);
+        expect(world.requests[0]?.prompt).toContain(
+          `<current-pr-body-nonce>\n${PR_PROSE}\n</current-pr-body-nonce>\n\n<changed-since-body-nonce>\nsrc/merged.ts\n</changed-since-body-nonce>`,
+        );
+      });
+
+      test.each([
+        ["asks", "the factory has a copy of the body", [PR_PROSE], true],
+        ["does not ask", "the factory has no copy of the body", [], false],
+      ])(
+        "the fix of a failed check %s to do the touched checks again when %s",
+        async (_asks, _case, prCopies, asked) => {
+          const world = setUp({
+            prCopies,
+            commandResults: { "bun test": [false, true] },
+          });
+
+          await world.start();
+
+          expect(
+            world.requests[1]?.prompt.includes(
+              "直した後のコードでやり直してください。",
+            ),
+          ).toBe(asked);
+        },
+      );
+
+      test("are not handed over before the work when the factory has no copy of the body", async () => {
+        const world = setUp({ prCopies: [], prBodyHead: WRITTEN });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).not.toContain("current-pr-body");
+      });
 
       test("are read up to the verified commit and handed over", async () => {
         const world = setUp({
@@ -3276,6 +3319,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.diffs).toEqual([
+        [REMOTE_HEAD, NEW_COMMIT],
         [START, NEW_COMMIT],
         [REMOTE_HEAD, NEW_COMMIT],
       ]);
@@ -3286,7 +3330,11 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.diffs).toEqual([[START, NEW_COMMIT]]);
+      // 1回目は、画面のコードを変えたかを、検証の前に読む。
+      expect(world.diffs).toEqual([
+        [START, NEW_COMMIT],
+        [START, NEW_COMMIT],
+      ]);
     });
 
     test("does not hold for an allowed workflow change", async () => {
@@ -3399,7 +3447,7 @@ describe("a revision run", () => {
       ],
       [
         "the branch moved after verification",
-        { branchHeads: [NEW_COMMIT, "9".repeat(40)] },
+        { branchHeads: [NEW_COMMIT, NEW_COMMIT, "9".repeat(40)] },
         "publish_failed",
       ],
       [
@@ -4538,6 +4586,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.diffs).toEqual([
+        [REMOTE_HEAD, NEW_COMMIT],
         [MERGED, NEW_COMMIT],
         [REMOTE_HEAD, NEW_COMMIT],
       ]);
@@ -7512,6 +7561,8 @@ describe("publishing a conflict resolution", () => {
       changes: [TARGET, M0],
       commits: [TARGET],
     };
+    // 作業から始まる実行は、画面のコードを変えたかを、検証の前にも読む。
+    const AFTER_WORK = { ...FROM_TARGET, changes: [M0, TARGET, M0] };
     // 行の数を添えた差分、変更の一覧、閉じる語を読むコミットの、それぞれの起点。
     const rangesOf = (world: ReturnType<typeof setUp>) => ({
       counted: world.diffReads.map(([from]) => from),
@@ -7526,7 +7577,7 @@ describe("publishing a conflict resolution", () => {
 
       await world.start();
 
-      expect(rangesOf(world)).toEqual(FROM_TARGET);
+      expect(rangesOf(world)).toEqual(AFTER_WORK);
     });
 
     test("is the merged tip also when the default branch was moved back before the start commit", async () => {
@@ -7536,7 +7587,7 @@ describe("publishing a conflict resolution", () => {
 
       expect([world.configReads.at(-1), rangesOf(world)]).toEqual([
         START,
-        FROM_TARGET,
+        AFTER_WORK,
       ]);
     });
 
@@ -7575,6 +7626,7 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.diffs).toEqual([
+      [M0, NEW_COMMIT],
       [TARGET, NEW_COMMIT],
       [M0, NEW_COMMIT],
     ]);
@@ -7735,7 +7787,7 @@ describe("publishing a conflict resolution", () => {
     test("makes no merge commit when the branch changed after the verification", async () => {
       const world = setUp({
         ...RESOLVED,
-        branchHeads: [NEW_COMMIT, "f".repeat(40)],
+        branchHeads: [NEW_COMMIT, NEW_COMMIT, "f".repeat(40)],
       });
 
       await world.start();

@@ -921,6 +921,17 @@ describe("createRunUsage with the cap of a stage of the main session", () => {
     ]);
   });
 
+  test.each(["look_at_screens", "look_in_fix"] as const)(
+    "does not count the look at the screens as the fix of the findings (%s)",
+    (stage) => {
+      const { usage, updates } = setup({ run: { costUsd: 1, activeMs: 100 } });
+
+      usage.capMain(CAP, stage).addAgent(outcome(1.5, 200));
+
+      expect(updates).toEqual([{ costUsd: 1.5, activeMs: 300 }]);
+    },
+  );
+
   test("adds to what the stage used before the run was resumed", () => {
     const { usage, updates } = setup({
       run: {

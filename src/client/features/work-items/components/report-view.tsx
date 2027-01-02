@@ -8,13 +8,13 @@ import {
   type ReportData,
   reportLayoutOf,
   sameReport,
-  titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import {
   findingId,
   hasOverviewChapter,
   REPORT_IDS,
 } from "@/client/features/work-items/lib/report-outline";
+import { titleParts } from "@/client/lib/title-parts";
 import { cn } from "@/client/lib/utils";
 import type { ReportConfidence } from "@/shared/api-types";
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";

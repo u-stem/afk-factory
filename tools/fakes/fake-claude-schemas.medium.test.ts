@@ -29,6 +29,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
@@ -242,6 +243,10 @@ const UNANSWERED = [
   {
     label: "PR 前のレビューの指摘への答え",
     jsonSchema: FINDING_ANSWERS_FORMAT.jsonSchema,
+  },
+  {
+    label: "見ていない画面の一覧",
+    jsonSchema: UNSEEN_SCREENS_FORMAT.jsonSchema,
   },
   {
     label: "設計への反論の答え",
