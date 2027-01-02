@@ -10,7 +10,6 @@ import {
 import { BottomSheet } from "@/client/components/bottom-sheet";
 import { useTabShown } from "@/client/components/tab-swipe";
 import { useFloatDecision } from "@/client/features/work-items/components/floating-decision";
-import { acceptsActionClick } from "@/client/features/work-items/lib/item-actions";
 import { useBelowWindow } from "@/client/hooks/use-below-window";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { focusOrMainHeading } from "@/client/lib/main-content";
@@ -27,7 +26,6 @@ type ClosesSheet = (then?: () => void) => boolean;
  *
  * 節の終わりの操作が見える所まで読むと、ボタンは消える。同じ操作を、2か所に見せないためである。
  * ボタンからは、決める前に読む文と操作を、一緒に面に開く。文を見ずに承認できる所を、作らないためである。
- * 同じ理由で、面が現れてすぐの押下は受け付けない。ボタンを2度押した指の下に、承認が来ることがあるためである。
  * 面を開いている間に文書が替わったら、面を閉じる。面が文書を覆っていて、替わったことに気づけないためである。
  *
  * @param end 節の終わりの、操作の並び。
@@ -58,7 +56,6 @@ export function PhoneDecision({
   const below = useBelowWindow(end, onPhone && shown && present);
   // 面を開いたときの版。閉じていれば null。
   const [openedFor, setOpenedFor] = useState<string | null>(null);
-  const openedAt = useRef(Number.NEGATIVE_INFINITY);
   const opener = useRef<HTMLElement | null>(null);
   const afterClose = useRef<(() => void) | undefined>(undefined);
   // 閉じる動きの間も、面の中のボタンは押せる。閉じ始めた後の操作は受け付けない。
@@ -67,7 +64,6 @@ export function PhoneDecision({
   const openSheet = useCallback(
     (button: HTMLElement) => {
       opener.current = button;
-      openedAt.current = performance.now();
       closing.current = false;
       setOpenedFor(version);
     },
@@ -96,15 +92,7 @@ export function PhoneDecision({
         then?.();
       }}
     >
-      <div
-        onClickCapture={(event) => {
-          const sinceOpenedMs = performance.now() - openedAt.current;
-          if (!acceptsActionClick(event.detail, sinceOpenedMs))
-            event.stopPropagation();
-        }}
-      >
-        {children(close)}
-      </div>
+      {children(close)}
     </BottomSheet>
   );
 }

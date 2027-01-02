@@ -823,7 +823,7 @@ test("deleting a product tells its name and that its checks were disabled", asyn
   await page
     .getByRole("alertdialog", { name: "「ストア」を削除しますか？" })
     .getByRole("button", { name: "削除" })
-    .click();
+    .press("Enter");
 
   // 知らせは、点検の読み出し、削除、一覧への移動、全体の読み直しを順に終えてから出る。混んだ CI では、合わせて既定の5秒を超える。
   const toast = toastWith(page, "点検は無効になりました。");

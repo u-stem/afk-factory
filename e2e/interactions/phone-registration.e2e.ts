@@ -51,7 +51,7 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: "外す" })
-      .click();
+      .press("Enter");
     await expect(
       page.getByRole("list", { name: "登録したデバイス" }),
     ).toHaveCount(0);

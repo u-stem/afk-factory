@@ -58,6 +58,35 @@ export function flow(page: Page, distance: number): Promise<void> {
 }
 
 /**
+ * 開くボタンを押し、面が現れた最初のコマに、その中のボタンも押す。急いだ2度押しの2回目が、指の下に現れたボタンに当たるのをまねる。
+ *
+ * 2回目は、ページの中で起こす。外から押すと、間に合わないことがある。
+ *
+ * @param opener 面を開くボタン。
+ * @param name 面の中の、2回目が当たるボタンの文字。
+ */
+export const pressTwiceInHaste = (
+  opener: Locator,
+  name: string,
+): Promise<void> =>
+  opener.evaluate(async (button, wanted) => {
+    if (button instanceof HTMLElement) button.click();
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const hit = [
+        ...document.querySelectorAll(
+          '[role="dialog"] button, [role="alertdialog"] button',
+        ),
+      ].find((candidate) => candidate.textContent === wanted);
+      if (hit === undefined) continue;
+      hit.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+      return;
+    }
+  }, name);
+
+/**
  * フォーカスのあるラジオから、矢印キーで隣を選ぶ。
  *
  * ラジオの部品は、キーが押されている間にフォーカスが移ったときだけ選ぶので、選ばれてから離す。

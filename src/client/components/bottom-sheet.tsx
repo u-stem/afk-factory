@@ -3,6 +3,7 @@ import { AnimatePresence, m, useDragControls } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type ReactNode, useRef } from "react";
 
+import { ArrivalGuard } from "@/client/components/arrival-guard";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -24,11 +25,15 @@ import { EASE_OUT, SHEET_EXIT, SHEET_SPRING } from "@/client/lib/motion";
 const CLOSE_DISTANCE = 96;
 const CLOSE_VELOCITY = 500;
 
-/** 下から出る面の終わりに、縦に並べる操作。中のボタンを、幅いっぱいの、指で押せる大きさにする。 */
+/**
+ * 下から出る面の終わりに、縦に並べる操作。中のボタンを、幅いっぱいの、指で押せる大きさにする。
+ *
+ * 面が現れてすぐの押下は受け付けない(`ArrivalGuard`)。面を開くボタンも、画面の下のほうにあることが多いためである。
+ */
 export function SheetActions({ children }: { children: ReactNode }) {
   return (
     <div className="grid gap-2 px-3 pt-4 pb-1 [&_button]:h-12 [&_button]:w-full [&_button]:rounded-full [&_button]:text-base [&_button]:font-semibold">
-      {children}
+      <ArrivalGuard>{children}</ArrivalGuard>
     </div>
   );
 }

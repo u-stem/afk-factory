@@ -73,7 +73,7 @@ for (const [name, leave] of [
   [
     "the way out",
     (_page: Page, sheet: Locator) =>
-      sheet.getByRole("button", { name: "キャンセル" }).click(),
+      sheet.getByRole("button", { name: "キャンセル" }).press("Enter"),
   ],
   [
     "the close button",

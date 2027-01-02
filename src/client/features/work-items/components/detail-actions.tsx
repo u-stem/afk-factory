@@ -17,13 +17,13 @@ import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import type { ActionControl } from "@/client/features/work-items/hooks/use-item-action";
 import {
-  acceptsActionClick,
   type ActionLayout,
   actionLayoutOf,
   ITEM_ACTION_LABELS,
   type ItemAction,
 } from "@/client/features/work-items/lib/item-actions";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { acceptsActionClick } from "@/client/lib/action-click";
 import { FLOATING_BUTTON } from "@/client/lib/floating-surface";
 import { firstHoldingCandidate } from "@/client/lib/focus-holder";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
