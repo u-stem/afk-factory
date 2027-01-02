@@ -717,6 +717,7 @@ GitHub への書き込みは、画面と CLI に出し、MCP の入口には任�
 - 承認済みの PR と、自動マージを設定した PR も、MCP の入口からは閉じない
   - 人がマージすると決めたものを、エージェントに覆させないため
   - `pull_request_approved` か `auto_merge_enabled` で断る
+    - 承認は、GitHub の判定（`reviewDecision`）で見る
   - どちらかを読めなければ、何も変えずに `close_failed` で断る
 - 投稿は、読んだ結果の実行の ID と指紋を受ける
   - 読んでいない文を、利用者の名前で出さないため
