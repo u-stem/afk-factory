@@ -1195,31 +1195,30 @@ describe("rereviewReadOnlyReason", () => {
 });
 
 describe("readOnlyReasonWith", () => {
-  test.each([
-    ["a codex model", "gpt-6-luna", "model_only_reads"],
-    ["a claude model", "opus", null],
-    ["no model", null, null],
-  ] as const)("answers for %s", (_, model, reason) => {
-    expect(readOnlyReasonWith(model, null)).toBe(reason);
+  test("reads only when the model can only read", () => {
+    expect(readOnlyReasonWith(true, null)).toBe("model_only_reads");
   });
 
   test.each(["fork", "other_author"] as const)(
     "keeps a reason that another model does not remove: %s",
     (reason) => {
-      expect(readOnlyReasonWith("gpt-6-luna", reason)).toBe(reason);
+      expect(readOnlyReasonWith(true, reason)).toBe(reason);
     },
   );
 
   test.each(["head_moved", "label_read_late", "others_reply"] as const)(
     "does not tell to put the label again when the model cannot run code: %s",
     (reason) => {
-      expect(readOnlyReasonWith("gpt-6-luna", reason)).toBe("model_only_reads");
+      expect(readOnlyReasonWith(true, reason)).toBe("model_only_reads");
     },
   );
 
-  test("keeps the reason of the pull request for a claude model", () => {
-    expect(readOnlyReasonWith("opus", "head_moved")).toBe("head_moved");
-  });
+  test.each([null, "head_moved"] as const)(
+    "keeps the reason of the pull request when the model can run code: %s",
+    (reason) => {
+      expect(readOnlyReasonWith(false, reason)).toBe(reason);
+    },
+  );
 });
 
 describe("reviewModeOf", () => {

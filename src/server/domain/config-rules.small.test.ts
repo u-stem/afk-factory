@@ -8,6 +8,7 @@ import {
   isNoOpCheck,
   needsConfinement,
   needsDocker,
+  placeKindOf,
   requiresExactly,
   setupRequirements,
   WORKFLOW_CHANGES,
@@ -304,6 +305,17 @@ describe("needsConfinement", () => {
     [null, false],
   ])("answers for %j", (config, expected) => {
     expect(needsConfinement(config)).toBe(expected);
+  });
+});
+
+describe("placeKindOf", () => {
+  test.each([
+    [{ requires: ["confinement"] as const }, "confined"],
+    [{ requires: ["docker", "confinement"] as const }, "sandbox"],
+    [{}, "mac"],
+    [null, "mac"],
+  ])("answers for %j", (config, expected) => {
+    expect<string>(placeKindOf(config)).toBe(expected);
   });
 });
 

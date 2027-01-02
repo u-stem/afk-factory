@@ -4,6 +4,7 @@ import {
   COMMAND_PATTERN,
   hasShellSymbols,
 } from "@/server/domain/command-rules";
+import type { RunPlaceKind } from "@/server/domain/run-place";
 
 /** リポジトリに置く、ファクトリーの設定のフォルダ。設定のファイルと、手法のファイルを置く。 */
 export const CONFIG_DIR = `.${APP_NAME}`;
@@ -103,6 +104,20 @@ export function needsConfinement(
   } | null,
 ): boolean {
   return asksForConfinement(config) && !needsDocker(config);
+}
+
+/**
+ * 実行のコマンドを動かす場所の種類を、設定から決める。
+ *
+ * @param config 準備で決めたコミットから読んだ設定。なければ null。
+ */
+export function placeKindOf(
+  config: {
+    readonly requires?: readonly RepoRequirement[] | undefined;
+  } | null,
+): RunPlaceKind {
+  if (needsDocker(config)) return "sandbox";
+  return needsConfinement(config) ? "confined" : "mac";
 }
 
 /**
