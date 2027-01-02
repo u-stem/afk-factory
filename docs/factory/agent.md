@@ -3440,7 +3440,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 - 方針は、設定のファイルの `workflowChanges` が決める
   - 値は `hold` と `allow` で、省くと `hold` である
   - 値の SSOT は `src/server/domain/config-rules.ts` の `WORKFLOW_CHANGES` である
-- `hold` は、push する差分が CI のファイルに触れたら、人が承認したコミットでない限り、push の前に止める
+- `hold` は、push する差分が CI のファイルに触れたら、承認したコミットでない限り、push の前に止める
+  - 承認するのは、人か、設定の `mcpWorkflowApproval` が入の間の、任せたエージェントである
 - `allow` は、CI のファイルの変更でも止めずに push する
 - 方針を変えるのは、人がこのファイルを直すことだけである
   - 画面に、方針を変える操作はない
@@ -3452,7 +3453,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
     - `src/server/domain/config-rules.ts` の `holdsWorkflowChanges`
   - 実行の途中で設定を直しても、その実行には効かない
   - 初期設定の実行は、設定のファイルがまだないので、いつも `hold` である
-- 止めた実行は、人が「承認して進める」を押すか、中止するまで、そのまま待つ
+- 止めた実行は、push を許すか、中止するまで、そのまま待つ
   - ファクトリーは、自分では再開を試さない
 - `hold` が防ぐもの
   - エージェントが、ワークフローや自作の action を書き換えて、新しく secrets、Environment、権限を使うこと

@@ -80,6 +80,7 @@ import {
 } from "@/server/domain/change-summary";
 import {
   isCiFile,
+  pushAllowedEntryOf,
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
@@ -159,7 +160,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
- * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
+ * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定のタスクは、設定のファイルがまだないので、いつも止める。
  * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約を決める。
  * 設定が入っているか、注意が必要な変更か、大きい変更か、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
@@ -435,7 +436,7 @@ type PushPlan = {
  * 検証した先頭を、秘密の値の走査にかけ、変更を読み、push の前の確かめを通し、印と変更の要約を決める。
  *
  * 印と変更の要約は、PR 前のレビューを行うかの判断にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
- * CI のファイルの変更を承認した先頭(`approvedHeads`)が、この先頭を含めば、人の承認を求めずに通す。
+ * CI のファイルの変更を承認した先頭(`approvedHeads`)が、この先頭を含めば、承認を求めずに通す。
  * PR 前のレビューの指摘の直しは、CI のファイルを変えたときに残さないので、直す前の先頭の承認を、直した先頭に引き継げる。
  *
  * @param context 検証を通った実行。
@@ -726,7 +727,7 @@ export async function readScansAndDependencies(
 }
 
 // push の直前に、向かう先が正しいリポジトリかを確かめる。確かめられなければ、`publish_failed` にする。
-// 止める側の設定(`holdsWorkflowChanges`)で、差分に CI のファイルがあれば、人が承認したコミットでない限り、`ci_files_changed` で止める。
+// 止める側の設定(`holdsWorkflowChanges`)で、差分に CI のファイルがあれば、承認したコミットでない限り、`ci_files_changed` で止める。
 // PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
 // `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
 export async function checkBeforePush(
@@ -1475,6 +1476,7 @@ export function factoryRecord(
     "<details>",
     `<summary>${summary}</summary>`,
     ...gateLines,
+    ...workflowApprovalLines(context),
     ...missingReviewLines,
     ...mutationTestLines(context, verified.head),
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
@@ -1902,6 +1904,19 @@ function gateReviewLines(context: RunContext): string[] {
     return [`${label}${redone}`];
   });
   return [...parentApprovalLines(deps, context.item.id), ...own];
+}
+
+// 記録の行。MCP の入口が、CI のファイルを変える push を許したこと。画面で許した分は、書かない。
+// 同じ作業のフォルダを持つ実行(この実行と、前の続きの実行と、修正の実行)のどれかを許していれば書くので、後の修正の実行が記録を書き直しても、行は残る。
+function workflowApprovalLines(context: RunContext): string[] {
+  const owner = workTreeOwnerId(context.run);
+  const allowed = context.deps.runs
+    .listByWorkItem(context.item.id)
+    .some(
+      (run) =>
+        workTreeOwnerId(run) === owner && pushAllowedEntryOf(run) === "mcp",
+    );
+  return allowed ? ["ワークフローの変更: push の前に MCP から承認"] : [];
 }
 
 /**

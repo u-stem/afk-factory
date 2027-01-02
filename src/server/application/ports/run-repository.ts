@@ -149,10 +149,12 @@ export type Run = NewRun & {
   readonly heldSha: string | null;
   /** CI のファイルの変更で止めた時刻。止めたことがなければ null。 */
   readonly heldAt: Date | null;
-  /** 人が「承認して進める」を押したコミット。承認していなければ null。 */
+  /** push を許したコミット(人の「承認して進める」か、MCP の入口の承認)。承認していなければ null。 */
   readonly pushAllowedSha: string | null;
-  /** 人が承認した時刻。承認していなければ null。 */
+  /** push を許した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
+  /** 承認を送った入口。承認がないか、記録を始める前の承認は null。 */
+  readonly pushAllowedEntry: DecisionEntry | null;
   /** PR をマージせずに閉じた理由。人が画面で選ぶか、閉じる操作が渡す。まだ選んでいないか、PR を閉じていなければ null。 */
   readonly closeReason: CloseReason | null;
   /** PR を閉じて中止かやり直しにした入口。ファクトリーが閉じていなければ null。 */

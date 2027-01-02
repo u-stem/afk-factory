@@ -48,6 +48,7 @@ const HELD: Run = {
   heldAt: AT,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,

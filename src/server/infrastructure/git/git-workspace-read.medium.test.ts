@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { diffHunks } from "@/server/domain/diff-hunks";
 import { filesCoveredBy } from "@/server/domain/diff-text";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import {
@@ -882,6 +883,106 @@ describe("textDiff", () => {
 
       expect(
         await rejection(workspace().textDiff(FULL_NAME, value, to)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+});
+
+// CI のファイルの変更の見本。名前に pathspec の記号を持つファイル、ファイルからリンクに変えたもの、空の追加がある。
+function commitWorkflowChanges(): {
+  readonly from: string;
+  readonly to: string;
+} {
+  const lines = Array.from({ length: 20 }, (_, index) => `step ${index}`);
+  const from = commitToOrigin({
+    ".github/workflows/long.yml": `${lines.join("\n")}\n`,
+    ".github/workflows/we*ird[1].yml": "old\n",
+    ".github/workflows/weXird1.yml": "old\n",
+  });
+  writeFileSync(
+    join(seed, ".github/workflows/long.yml"),
+    `${lines.join("\n").replace("step 10", "step ten")}\n`,
+  );
+  writeFileSync(join(seed, ".github/workflows/we*ird[1].yml"), "new\n");
+  writeFileSync(join(seed, ".github/workflows/weXird1.yml"), "new\n");
+  writeFileSync(join(seed, ".github/workflows/empty.yml"), "");
+  writeFileSync(join(seed, ".gitattributes"), "*.yml -diff\n");
+  const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+  gitOk([...at, "add", "--all"]);
+  gitOk([...at, "commit", "--quiet", "--message", "change"]);
+  return { from, to: gitOk([...at, "rev-parse", "HEAD"]).trim() };
+}
+
+describe("fullContextDiff", () => {
+  async function diffOf(paths: readonly string[], maxBytes = 10_000) {
+    const { from, to } = commitWorkflowChanges();
+    await synced();
+    return workspace().fullContextDiff(FULL_NAME, from, to, paths, maxBytes);
+  }
+
+  const hunksOf = async (paths: readonly string[]) =>
+    diffHunks((await diffOf(paths)) ?? "");
+
+  test("writes the whole file around a changed line, despite .gitattributes", async () => {
+    const hunks = await hunksOf([".github/workflows/long.yml"]);
+
+    expect(
+      hunks.map(({ lines }) => [lines.length, lines[0], lines.at(-1)]),
+    ).toEqual([[21, " step 0", " step 19"]]);
+  });
+
+  test("takes the paths literally", async () => {
+    const hunks = await hunksOf([".github/workflows/we*ird[1].yml"]);
+
+    expect(hunks.map(({ newPath }) => newPath)).toEqual([
+      ".github/workflows/we*ird[1].yml",
+    ]);
+  });
+
+  test("writes no hunk for an added empty file", async () => {
+    const text = await diffOf([".github/workflows/empty.yml"]);
+
+    expect([
+      text?.includes("new file mode 100644"),
+      diffHunks(text ?? "").length,
+    ]).toEqual([true, 0]);
+  });
+
+  test("returns nothing for no paths, not the diff of every file", async () => {
+    expect(await diffOf([])).toBe("");
+  });
+
+  test("throws for a commit that the clone does not have", async () => {
+    const from = commitToOrigin({ "a.yml": "on: push\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().fullContextDiff(
+          FULL_NAME,
+          from,
+          "0".repeat(39) + "1",
+          ["a.yml"],
+          1000,
+        ),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+
+  test("gives up when the diff is larger than the limit", async () => {
+    expect(await diffOf([".github/workflows/long.yml"], 20)).toBeUndefined();
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a commit that is not a sha (%s)",
+    async (value) => {
+      const { to } = commitTreeChanges();
+      await synced();
+
+      expect(
+        await rejection(
+          workspace().fullContextDiff(FULL_NAME, value, to, ["a.yml"], 1),
+        ),
       ).toMatchObject({ message: `invalid commit sha: ${value}` });
     },
   );

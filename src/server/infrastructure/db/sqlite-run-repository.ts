@@ -111,6 +111,7 @@ const RUN_COLUMNS = {
   heldAt: runs.heldAt,
   pushAllowedSha: runs.pushAllowedSha,
   pushAllowedAt: runs.pushAllowedAt,
+  pushAllowedEntry: runs.pushAllowedEntry,
   closeReason: runs.closeReason,
   closeEntry: runs.closeEntry,
   humanCommitCount: runs.humanCommitCount,
@@ -151,6 +152,7 @@ type RunRow = Omit<
   | "pauseReason"
   | "closeReason"
   | "closeEntry"
+  | "pushAllowedEntry"
   | "pattern"
   | "placeKind"
   | "report"
@@ -172,6 +174,7 @@ type RunRow = Omit<
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
   readonly closeEntry: string | null;
+  readonly pushAllowedEntry: string | null;
   readonly pattern: string | null;
   readonly placeKind: string | null;
 };
@@ -308,6 +311,7 @@ function toRunSummary(
       pauseReason,
       closeReason,
       closeEntry: storedDecisionEntry(row.closeEntry),
+      pushAllowedEntry: storedDecisionEntry(row.pushAllowedEntry),
       pattern,
       placeKind,
     };

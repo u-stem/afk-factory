@@ -60,7 +60,7 @@ export const PAUSE_REASONS = [
 ] as const;
 
 /**
- * 人の判断を待つ一時停止の理由。「再開」を押しても進めず、人が承認するまで、また止まる。
+ * 人か、任せたエージェントの判断を待つ一時停止の理由。「再開」を押しても進めず、承認するまで、また止まる。
  * ファクトリーが自分で再開しない(`resumesByItself`)。画面は、この理由の一時停止に「再開」を出さない。
  */
 export const DECISION_PAUSE_REASONS = [

@@ -3512,6 +3512,14 @@ describe("renderDetail", () => {
     expect(lines).toContain("    MCP から PR を閉じました。");
   });
 
+  test("says under its run that MCP allowed the push of CI files", () => {
+    const allowed = run({ pushAllowedEntry: "mcp" });
+
+    const lines = show(detail({ status: "in_review" }), [allowed], [], PLAIN);
+
+    expect(lines).toContain("    MCP からワークフローの変更を承認しました。");
+  });
+
   test("says what MCP chose for a left open Issue of a done item", () => {
     const decided = detail({ status: "done", issueDecidedOverMcp: "keep" });
 

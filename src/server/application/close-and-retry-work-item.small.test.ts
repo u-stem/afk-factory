@@ -75,6 +75,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     heldAt: null,
     pushAllowedSha: null,
     pushAllowedAt: null,
+    pushAllowedEntry: null,
     closeReason: null,
     closeEntry: null,
     humanCommitCount: null,

@@ -20,6 +20,7 @@ import {
   FIX_NOT_STARTED_DETAIL_PREFIX,
   isDecisionPauseReason,
   NO_COMMITS_DETAIL,
+  pushAllowedOverMcpLines,
 } from "@/shared/run-failure-text";
 
 describe("NO_COMMITS_DETAIL", () => {
@@ -162,5 +163,21 @@ describe("failureAdviceOf", () => {
     expect(
       failureAdviceOf({ kind: "feature", source: "ui", status, run }),
     ).toBeUndefined();
+  });
+});
+
+describe("pushAllowedOverMcpLines", () => {
+  test("says that the change to CI files was approved over MCP", () => {
+    expect(pushAllowedOverMcpLines({ pushAllowedEntry: "mcp" })).toEqual([
+      "MCP からワークフローの変更を承認しました。",
+    ]);
+  });
+
+  test.each([
+    ["allowed on the screen", { pushAllowedEntry: "screen" as const }],
+    ["not allowed", { pushAllowedEntry: null }],
+    ["without the field, from an older server", {}],
+  ])("says nothing for a run %s", (_case, run) => {
+    expect(pushAllowedOverMcpLines(run)).toEqual([]);
   });
 });

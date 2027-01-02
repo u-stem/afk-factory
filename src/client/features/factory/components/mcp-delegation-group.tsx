@@ -73,6 +73,23 @@ function GithubWritesRow({ enabled }: { enabled: boolean }) {
   );
 }
 
+// 「ワークフローの変更の承認」の行。
+function WorkflowApprovalRow({ enabled }: { enabled: boolean }) {
+  const approval = useFactorySwitch(
+    "mcpWorkflowApproval",
+    enabled,
+    "ワークフローの変更の承認を切り替えられませんでした。もう一度試してください。",
+  );
+  return (
+    <SwitchSettingRow
+      title="ワークフローの変更の承認"
+      description="エージェントが読んで、push を許可します。許可すると、変えた CI がマージの前に動きます。"
+      checked={approval.checked}
+      onCheckedChange={(next) => void approval.setChecked(next)}
+    />
+  );
+}
+
 /**
  * 設定の画面の「MCP」のページの、「任せる操作」の箱。MCP で接続したエージェントに任せる操作の入切を置く。
  *
@@ -88,6 +105,7 @@ export function McpDelegationGroup({ factory }: { factory: Factory | null }) {
       <ResultAnswersRow enabled={factory.settings.mcpResultAnswers} />
       <WorkRequestsRow enabled={factory.settings.mcpWorkRequests} />
       <GithubWritesRow enabled={factory.settings.mcpGithubWrites} />
+      <WorkflowApprovalRow enabled={factory.settings.mcpWorkflowApproval} />
     </SettingGroup>
   );
 }

@@ -3172,3 +3172,45 @@ describe("writePrText", () => {
     });
   });
 });
+
+describe("the record of a push of CI files allowed over MCP", () => {
+  const LINE = "ワークフローの変更: push の前に MCP から承認";
+  const allowed = {
+    ...fakeContext(NOW).run,
+    heldSha: "a1",
+    pushAllowedSha: "a1",
+    pushAllowedEntry: "mcp",
+  } as const;
+
+  test.each<[string, Options]>([
+    ["this run", { others: [allowed] }],
+    [
+      "a former run on the same work folder",
+      { continues: "run-0", others: [{ ...allowed, id: "run-0" }] },
+    ],
+  ])("is written for %s", async (_case, options) => {
+    const world = setUp(options);
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(LINE);
+  });
+
+  test.each<[string, Options]>([
+    ["no run was allowed", {}],
+    [
+      "the screen allowed it",
+      { others: [{ ...allowed, pushAllowedEntry: "screen" }] },
+    ],
+    [
+      "the allowed run has another work folder",
+      { others: [{ ...allowed, id: "run-9" }] },
+    ],
+  ])("is not written when %s", async (_case, options) => {
+    const world = setUp(options);
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain(LINE);
+  });
+});
