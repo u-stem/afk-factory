@@ -87,7 +87,7 @@ const CODEX_NOTE = "Codex で動かします。";
 
 // 基本に codex のモデルを選んでいる間、`CODEX_NOTE` の後ろに続ける説明。何を断るかの SSOT は、サーバーの `codexGapsOf` である。
 const CODEX_BASE_NOTE =
-  "Docker を使う作業と、skill などの拡張があるリポジトリの作業は、まだできません。";
+  "初期設定と、Docker を使う作業は、まだできません。コマンドの囲いを求めない設定か、skill などの拡張があるリポジトリの作業も、同じです。";
 
 // レビューを codex で動かす間、レビューの行に添える説明。基本と同じにしていて、基本が codex のモデルのときも添える。
 const CODEX_REVIEW_NOTE =

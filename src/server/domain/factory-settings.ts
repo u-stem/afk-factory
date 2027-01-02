@@ -349,7 +349,7 @@ const LISTED_FIELDS = [
 
 type ListedField = (typeof LISTED_FIELDS)[number];
 
-// モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。レビューだけは、codex のモデルも持てる。
+// モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値か、codex のモデル(`CODEX_MODELS`)である。
 const MODEL_FIELDS = [
   "agentModel",
   "planModel",

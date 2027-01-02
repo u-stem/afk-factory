@@ -301,7 +301,7 @@ describe("baseNoteOf", () => {
     ["opus", BASE_USE],
     [
       "gpt-6.2-sol",
-      `${BASE_USE}Codex で動かします。Docker を使う作業と、skill などの拡張があるリポジトリの作業は、まだできません。`,
+      `${BASE_USE}Codex で動かします。初期設定と、Docker を使う作業は、まだできません。コマンドの囲いを求めない設定か、skill などの拡張があるリポジトリの作業も、同じです。`,
     ],
   ] as const)("tells what the base is for (%s)", (agentModel, note) => {
     expect(baseNoteOf({ ...NOTHING, agentModel }, false)).toBe(note);
