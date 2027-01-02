@@ -27,7 +27,7 @@ export function FloatingActions({
       data-floating-actions
       className={cn(
         "fixed right-4 bottom-(--floating-actions-bottom) z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-2 md:hidden",
-        "in-[:root:has([data-decision-bar])]:hidden",
+        "in-[:root:has([data-decision-bar]:not([inert]_*))]:hidden",
       )}
     >
       {children}
