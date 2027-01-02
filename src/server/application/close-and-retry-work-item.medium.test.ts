@@ -150,6 +150,7 @@ function build(setup: Setup = {}) {
     clock: { now: () => CLOSED_AT },
   });
   const closeAndRetry: CloseAndRetryWorkItem = createCloseAndRetryWorkItem({
+    changeRequests: createSqliteChangeRequestRepository(db),
     hold: { active: () => false },
     finishReviews: () => undefined,
     workItems: items,
@@ -225,7 +226,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry, items } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(items.findById("item-a")?.status).toBe("todo");
   });
@@ -234,7 +239,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry, runs } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(runs.findById("run-1")?.closeReason).toBe("approach");
   });
@@ -243,7 +252,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry, runs } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(runs.closedPullRequestRunIds("item-a")).toEqual(new Set(["run-1"]));
   });
@@ -252,7 +265,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(historyOf("pr_closed")).toEqual([
       ["in_review", "canceled", "run-1", "human"],
@@ -263,7 +280,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(historyOf("retry")).toEqual([["canceled", "todo", null, "human"]]);
   });
@@ -272,7 +293,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(
       createSqliteChangeRequestRepository(db).findQueued("item-a"),
@@ -283,7 +308,11 @@ describe("closing a pull request and starting over", () => {
     const { closeAndRetry, log } = build();
     inReview();
 
-    await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+    await closeAndRetry("item-a", {
+      closeReason: "approach",
+      prNumber: 7,
+      entry: "screen",
+    });
 
     expect(log).toEqual(["close", REMOVED]);
   });
@@ -293,7 +322,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, items } = build({ closeFails: true });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(items.findById("item-a")?.status).toBe("in_review");
     });
@@ -302,7 +335,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, runs } = build({ closeFails: true });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(runs.findById("run-1")?.closeReason).toBeNull();
     });
@@ -311,7 +348,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, log } = build({ closeFails: true });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect([
         log.includes(REMOVED),
@@ -327,7 +368,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "defect",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(items.findById("item-a")?.status).toBe("canceled");
     });
@@ -336,7 +381,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, runs } = build({ removeError: new Error("busy") });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "defect",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(runs.findById("run-1")?.closeReason).toBe("defect");
     });
@@ -346,7 +395,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
 
       expect(
-        await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 }),
+        await closeAndRetry("item-a", {
+          closeReason: "defect",
+          prNumber: 7,
+          entry: "screen",
+        }),
       ).toEqual({
         ok: false,
         reason: "not_retryable",
@@ -358,7 +411,11 @@ describe("closing a pull request and starting over", () => {
         removeError: new Error("busy"),
       });
       inReview();
-      await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "defect",
+        prNumber: 7,
+        entry: "screen",
+      });
       const retry = createRetryWorkItem({
         documentApprovalDelegated: () => false,
         resultAnswersDelegated: () => false,
@@ -385,7 +442,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
 
       expect(
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 8 }),
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 8,
+          entry: "screen",
+        }),
       ).toEqual({ ok: false, reason: "pr_changed" });
     });
 
@@ -393,7 +454,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, items, log } = build();
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 8 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 8,
+        entry: "screen",
+      });
 
       expect([items.findById("item-a")?.status, log]).toEqual([
         "in_review",
@@ -437,7 +502,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
 
       expect(
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 }),
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 7,
+          entry: "screen",
+        }),
       ).toEqual({ ok: false, reason: "conflict" });
     });
 
@@ -447,7 +516,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(log).toEqual([]);
     });
@@ -458,7 +531,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(items.findById("item-a")?.status).toBe("running");
     });
@@ -500,7 +577,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
 
       expect(
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 }),
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 7,
+          entry: "screen",
+        }),
       ).toEqual({ ok: false, reason: "closed_not_finished" });
     });
 
@@ -510,7 +591,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect([items.findById("item-a")?.status, log]).toEqual([
         "running",
@@ -524,7 +609,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "approach",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(runs.findById("run-1")?.closeReason).toBeNull();
     });
@@ -540,7 +629,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "intent",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(items.findById("item-a")?.status).toBe("todo");
     });
@@ -550,7 +643,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
 
       expect(
-        await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 }),
+        await closeAndRetry("item-a", {
+          closeReason: "intent",
+          prNumber: 7,
+          entry: "screen",
+        }),
       ).toEqual({ ok: true });
     });
 
@@ -558,7 +655,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, log } = build({ whileClosing: syncFinishesFirst });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "intent",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(log).toEqual(["close", REMOVED, REMOVED]);
     });
@@ -569,7 +670,11 @@ describe("closing a pull request and starting over", () => {
       });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "intent",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(runs.findById("run-1")?.closeReason).toBe("intent");
     });
@@ -578,7 +683,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry } = build({ whileClosing: syncFinishesFirst });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "intent",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(historyOf("pr_closed")).toEqual([
         ["in_review", "canceled", "run-1", "factory"],
@@ -589,7 +698,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry } = build({ whileClosing: syncFinishesFirst });
       inReview();
 
-      await closeAndRetry("item-a", { closeReason: "intent", prNumber: 7 });
+      await closeAndRetry("item-a", {
+        closeReason: "intent",
+        prNumber: 7,
+        entry: "screen",
+      });
 
       expect(historyOf("retry")).toEqual([["canceled", "todo", null, "human"]]);
     });
@@ -599,7 +712,11 @@ describe("closing a pull request and starting over", () => {
       inReview();
       // 取り込みが、確認待ちのタスクを読んだ後、PR の状態の答えを待つ間に、閉じてやり直すが終わる。
       const sync = syncWith("closed", async () => {
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 7,
+          entry: "screen",
+        });
       });
 
       await sync();
@@ -611,7 +728,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, syncWith, log } = build();
       inReview();
       const sync = syncWith("closed", async () => {
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 7,
+          entry: "screen",
+        });
       });
 
       await sync();
@@ -623,7 +744,11 @@ describe("closing a pull request and starting over", () => {
       const { closeAndRetry, syncWith } = build();
       inReview();
       const sync = syncWith("closed", async () => {
-        await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
+        await closeAndRetry("item-a", {
+          closeReason: "approach",
+          prNumber: 7,
+          entry: "screen",
+        });
       });
 
       await sync();

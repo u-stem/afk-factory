@@ -28,6 +28,7 @@ function viewOf(post: Partial<Post>): ReviewPostView {
     rereviewLimit: 3,
     lineComments: 2,
     requested: false,
+    requestedEntry: null,
     requestable: false,
     reviewOn: true,
     threadResolves: [],

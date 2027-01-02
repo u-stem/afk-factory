@@ -80,7 +80,7 @@ export type SeededEntry = {
     /** レビュー報告の中での位置。既定は 0。 */
     readonly index?: number;
     readonly thread?: FindingThreadState;
-    /** 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。既定は偽。 */
+    /** 指摘を書いたレビューを、投稿を頼んで書いたか。既定は偽。 */
     readonly requested?: boolean;
     /**
      * 指摘を書いたレビューの名前。同じ名前の指摘は、同じレビューに書かれる。既定は、中身の ID(指摘ごとに別のレビュー)。

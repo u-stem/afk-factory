@@ -45,6 +45,7 @@ export function createRunFixture(
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,

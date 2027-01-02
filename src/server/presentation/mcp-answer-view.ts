@@ -30,8 +30,15 @@ function resultOf(item: WorkItemDetail, runs: readonly ListedRun[]): Result {
   return sealed(resultContent.parse(visibleTextsOf(content)));
 }
 
-// 読んだ版の指紋を添える。呼んだ側が、読まずに確認や回答をしないよう、指紋を受け取って照らすためである。
-function sealed<T extends object>(content: T): T & { readonly digest: string } {
+/**
+ * 読んだ版の指紋を添える。呼んだ側が、読まずに確認や回答や書き込みをしないよう、指紋を受け取って照らすためである。
+ *
+ * @param content 返す中身。指紋は、この JSON から作るので、欄の順が決まっている値を渡す。
+ * @returns 中身に、指紋(SHA-256 の16進)を足した値。
+ */
+export function sealed<T extends object>(
+  content: T,
+): T & { readonly digest: string } {
   const digest = new Bun.CryptoHasher("sha256")
     .update(JSON.stringify(content))
     .digest("hex");

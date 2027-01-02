@@ -168,12 +168,13 @@ describe("request", () => {
     closedAt: null,
     gaveUpAt: null,
     reason: "left_open_after_merge",
+    entry: "mcp",
   };
 
   test("adds a plan to an Issue without one", () => {
     addIssueItem();
 
-    closures.request("I_1", "left_open_after_merge", LATER);
+    closures.request("I_1", "left_open_after_merge", LATER, "mcp");
 
     expect(rows()).toEqual([REQUESTED_AGAIN]);
   });
@@ -183,7 +184,7 @@ describe("request", () => {
     complete();
     closures.markGaveUp("I_1", REQUESTED);
 
-    closures.request("I_1", "left_open_after_merge", LATER);
+    closures.request("I_1", "left_open_after_merge", LATER, "mcp");
 
     expect(rows()).toEqual([REQUESTED_AGAIN]);
   });
@@ -204,7 +205,7 @@ describe("request", () => {
     settle();
     const before = rows();
 
-    closures.request("I_1", "left_open_after_merge", LATER);
+    closures.request("I_1", "left_open_after_merge", LATER, "mcp");
 
     expect(rows()).toEqual(before);
   });

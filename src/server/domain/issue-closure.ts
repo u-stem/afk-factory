@@ -44,7 +44,7 @@ export function issueCloseStateOf(
  *
  * - `no_change_needed`: 人が、変更不要で完了にして、「元の Issue も閉じる」を選んだ
  * - `children_done`: タスクをサブタスクに分け、サブタスクがすべて完了したので、ファクトリーが親を完了にした
- * - `left_open_after_merge`: PR のマージで完了した後に、元の Issue が開いたまま残っていたので、人が閉じると選んだ。状態の履歴の理由ではない
+ * - `left_open_after_merge`: PR のマージで完了した後に、元の Issue が開いたまま残っていたので、人か、任せたエージェントが閉じると選んだ。状態の履歴の理由ではない
  */
 export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
 
@@ -98,7 +98,7 @@ export function issueClosingNoticeText(
       return [
         FACTORY_POST_MARKER,
         `${APP_NAME} がこの Issue のタスク ${workItemRef(workItemNumber)} を、PR のマージで完了にしました。`,
-        "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
+        "その後も Issue が開いていたので、この Issue を閉じました。",
       ].join("\n");
   }
 }

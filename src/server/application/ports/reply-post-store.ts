@@ -53,7 +53,7 @@ export type PostableFinding = {
    */
   readonly commentNodeId: string | null;
   /**
-   * 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。
+   * 指摘を書いたレビューを、投稿を頼んで書いたか。
    * 頼んだレビューの指摘には、「レビューの投稿」が切れていても、返信する。
    */
   readonly reviewPostRequested: boolean;
@@ -89,7 +89,7 @@ export type PostableBodyFinding = {
    */
   readonly reviewDatabaseId: number | null;
   /**
-   * 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。
+   * 指摘を書いたレビューを、投稿を頼んで書いたか。
    * 頼んだレビューの指摘には、「レビューの投稿」が切れていても、返信する。
    */
   readonly reviewPostRequested: boolean;

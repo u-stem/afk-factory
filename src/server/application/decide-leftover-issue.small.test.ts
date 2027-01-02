@@ -116,25 +116,39 @@ function setUp(
   return { decide, calls, shownClosable };
 }
 
-const REQUESTED = [["request", "I_1", "left_open_after_merge", NOW], ["round"]];
+const REQUESTED = [
+  ["request", "I_1", "left_open_after_merge", NOW, "screen"],
+  ["round"],
+];
 
 describe("createDecideLeftoverIssue", () => {
   test("plans to close the Issue and asks for a round", () => {
     const { decide, calls } = setUp();
 
-    expect([decide("item-1", "close"), calls]).toEqual([
-      { ok: true },
-      REQUESTED,
-    ]);
+    expect([
+      decide("item-1", { action: "close", entry: "screen" }),
+      calls,
+    ]).toEqual([{ ok: true }, REQUESTED]);
   });
 
   test("keeps the Issue without asking for a round", () => {
     const { decide, calls } = setUp();
 
-    expect([decide("item-1", "keep"), calls]).toEqual([
-      { ok: true },
-      [["keep", "I_1", NOW]],
-    ]);
+    expect([
+      decide("item-1", { action: "keep", entry: "screen" }),
+      calls,
+    ]).toEqual([{ ok: true }, [["keep", "I_1", NOW, "screen"]]]);
+  });
+
+  test.each([
+    ["close", "request"],
+    ["keep", "keep"],
+  ] as const)("records the entry that chose to %s", (action, written) => {
+    const { decide, calls } = setUp();
+
+    decide("item-1", { action, entry: "mcp" });
+
+    expect([calls[0]?.[0], calls[0]?.at(-1)]).toEqual([written, "mcp"]);
   });
 
   test.each(["close", "keep"] as const)(
@@ -142,7 +156,7 @@ describe("createDecideLeftoverIssue", () => {
     (action) => {
       const { decide, calls } = setUp();
 
-      expect([decide("item-2", action), calls]).toEqual([
+      expect([decide("item-2", { action, entry: "screen" }), calls]).toEqual([
         { ok: false, reason: "not_found" },
         [],
       ]);
@@ -167,7 +181,7 @@ describe("createDecideLeftoverIssue", () => {
     (_name, action: LeftoverIssueAction, target) => {
       const { decide, calls } = setUp({ target });
 
-      expect([decide("item-1", action), calls]).toEqual([
+      expect([decide("item-1", { action, entry: "screen" }), calls]).toEqual([
         { ok: false, reason: "issue_not_decidable" },
         [],
       ]);
@@ -179,7 +193,7 @@ describe("createDecideLeftoverIssue", () => {
       target: { closure: { ...PENDING, gaveUpAt: READ_AT } },
     });
 
-    decide("item-1", "close");
+    decide("item-1", { action: "close", entry: "screen" });
 
     expect(calls).toEqual(REQUESTED);
   });
@@ -190,18 +204,18 @@ describe("createDecideLeftoverIssue", () => {
     test("refuses to close it", () => {
       const { decide, calls } = setUp(OTHER);
 
-      expect([decide("item-1", "close"), calls]).toEqual([
-        { ok: false, reason: "issue_in_other_repository" },
-        [],
-      ]);
+      expect([
+        decide("item-1", { action: "close", entry: "screen" }),
+        calls,
+      ]).toEqual([{ ok: false, reason: "issue_in_other_repository" }, []]);
     });
 
     test("keeps it", () => {
       const { decide, calls } = setUp(OTHER);
 
-      decide("item-1", "keep");
+      decide("item-1", { action: "keep", entry: "screen" });
 
-      expect(calls).toEqual([["keep", "I_1", NOW]]);
+      expect(calls).toEqual([["keep", "I_1", NOW, "screen"]]);
     });
   });
 
@@ -211,7 +225,7 @@ describe("createDecideLeftoverIssue", () => {
       registeredId: "R_2",
     });
 
-    expect(decide("item-1", "close")).toEqual({
+    expect(decide("item-1", { action: "close", entry: "screen" })).toEqual({
       ok: false,
       reason: "issue_in_other_repository",
     });
@@ -251,10 +265,10 @@ describe("createDecideLeftoverIssue", () => {
           registeredId,
         });
 
-        expect([shownClosable(), decide("item-1", "close").ok]).toEqual([
-          expected,
-          expected,
-        ]);
+        expect([
+          shownClosable(),
+          decide("item-1", { action: "close", entry: "screen" }).ok,
+        ]).toEqual([expected, expected]);
       },
     );
   });
@@ -262,7 +276,7 @@ describe("createDecideLeftoverIssue", () => {
   test("does not close an Issue whose link to the item is gone", () => {
     const { decide } = setUp({ issue: null });
 
-    expect(decide("item-1", "close")).toEqual({
+    expect(decide("item-1", { action: "close", entry: "screen" })).toEqual({
       ok: false,
       reason: "issue_in_other_repository",
     });

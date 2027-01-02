@@ -10,6 +10,7 @@ import {
 import type { ChangeRequestStop, WorkItemRunSummary } from "@/shared/api-types";
 import { postMergeBandText } from "@/shared/post-merge-text";
 import {
+  ISSUE_CLOSE_OVER_MCP_TEXT,
   PR_MERGED_DONE_TEXT,
   REREVIEW_KEPT_TEXT,
   stallBandTextOf,
@@ -40,6 +41,7 @@ function reasonItem(overrides: Partial<BandReasonItem> = {}): BandReasonItem {
     startBlocker: null,
     doneReason: null,
     issueClose: null,
+    issueDecidedOverMcp: null,
     rereviewPending: null,
     relabelKept: false,
     findingFixWait: null,
@@ -327,6 +329,13 @@ describe("bandOf", () => {
       reason: reasonItem({ status: "done" }),
       text: undefined,
       label: "完了の理由",
+    },
+    {
+      name: "a choice about the Issue that was made over MCP",
+      band: bandItem({ status: "done" }),
+      reason: reasonItem({ status: "done", issueDecidedOverMcp: "close" }),
+      text: ISSUE_CLOSE_OVER_MCP_TEXT,
+      label: "元の Issue",
     },
     {
       name: "nothing to say",

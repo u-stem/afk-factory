@@ -45,7 +45,7 @@ type PhoneApiOptions = {
 
 const API_PREFIX = "/api";
 
-// タスクの追加元と、人の判断(承認、やり直し、結果の確認、入力待ちへの回答)の入口を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものや判断されたものを、後から見分けるためである。
+// タスクの追加元と、人の判断(承認、やり直し、結果の確認、入力待ちへの回答、PR を閉じる、投稿の依頼、残った Issue の扱い)の入口を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものや判断されたものを、後から見分けるためである。
 function fromPhone(useCases: ApiUseCases): ApiUseCases {
   return {
     ...useCases,
@@ -74,6 +74,14 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
       useCases.continueWorkItem(id, { ...input, entry: "phone" }),
     completeNoChange: (id, input) =>
       useCases.completeNoChange(id, { ...input, entry: "phone" }),
+    closeAndRetryWorkItem: (id, input) =>
+      useCases.closeAndRetryWorkItem(id, { ...input, entry: "phone" }),
+    closeAndCancelWorkItem: (id, input) =>
+      useCases.closeAndCancelWorkItem(id, { ...input, entry: "phone" }),
+    requestReviewPost: (id, input) =>
+      useCases.requestReviewPost(id, { ...input, entry: "phone" }),
+    decideLeftoverIssue: (id, input) =>
+      useCases.decideLeftoverIssue(id, { ...input, entry: "phone" }),
   };
 }
 

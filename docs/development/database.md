@@ -616,6 +616,7 @@
 | `push_allowed_sha`     | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                                                                     |
 | `push_allowed_at`      | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                                                           |
 | `close_reason`         | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                                                         |
+| `close_entry`          | text    | PR を閉じる操作を送った入口。NULL なら、GitHub で閉じたか、列を足す前か、PR を閉じていない                                          |
 | `human_commit_count`   | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                                                              |
 | `merge_commit_sha`     | text    | PR のマージのコミットの SHA。NULL ならマージされていないか、gh が答えなかったか、この列を足す前のマージ                             |
 | `post_merge_ci`        | text    | マージのコミットの、マージの後の CI の結果。`passed`、`failed`、`none`。NULL ならまだ決まっていないか、見張っていない               |
@@ -963,6 +964,11 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
   - PR を閉じた実行は、`work_item_status_changes` の、その実行の理由 `pr_closed` の行で見分ける
     - 実行の `result` は成功のまま残るので、実行の行だけでは見分けられないため
+- `close_entry` は、ファクトリーが PR を閉じたときに書く
+  - 値は、domain の `DECISION_ENTRIES` である
+  - gh が終わりを返さず、閉じたか分からなかったときは、書かない
+    - 後で、利用者が GitHub で閉じたときに、取り違えないため
+  - 理由を後から選び直しても、書き換えない
 - `close_reason` と `human_commit_count` は、実行ごとに持つ
   - やり直すと新しい実行ができ、前の実行の値は残るため
 - `human_commit_count` は、PR がマージされたと見つけたときに書く
@@ -2087,21 +2093,26 @@
 | `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。最初から閉じていたときも、書く |
 | `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない           |
 | `reason`         | text    | 閉じた理由。NOT NULL。既定値 `no_change_needed`                     |
+| `entry`          | text    | 残った Issue を閉じると選んだ入口。NULL なら、ほかの予定か古い行    |
 
 - 元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
   - 対象は、次の3つである
     - 変更不要で完了にしたタスク
     - サブタスクがすべて完了した親
-    - PR のマージで完了した後に残った Issue を、人が閉じると選んだタスク
+    - PR のマージで完了した後に残った Issue を、閉じると選んだタスク
+      - 選ぶのは、人か、任せたエージェントである
   - 流れは、[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」にある
   - 行を足すのは、人が閉じると選んで、元が Issue のタスクを完了にするトランザクションである
     - 完了にするのと同じトランザクションで書く
     - 同じ Issue の行が、すでにあれば、何も変えない
   - サブタスクがすべて完了して、ファクトリーが親を完了にするトランザクションでも、行を足す
     - このときは、人の選びを待たない
-  - マージの後に残った Issue を、人が閉じると選んだときも、行を足す
+  - マージの後に残った Issue を、閉じると選んだときも、行を足す
     - タスクはもう完了しているので、完了のトランザクションとは別に書く
-    - あきらめた行があれば、`requested_at` と `reason` を入れ直し、`gave_up_at` を NULL に戻す
+    - 選んだ入口を、`entry` に書く
+      - 値は、domain の `DECISION_ENTRIES` である
+    - あきらめた行があれば、`requested_at` と `reason` と `entry` を入れ直す
+      - `gave_up_at` は NULL に戻す
     - 済んでいない行と、閉じた行は、変えない
   - 閉じないと選んだタスクと、元が Issue でないタスクには、行を書かない
 - `reason` は、予定を足すときに書く
@@ -2149,7 +2160,8 @@
 | `open_seen_at`   | integer | 開いていると最後に読めた時刻。NULL なら、読めたことがない        |
 | `unreadable_at`  | integer | 最後の読み出しが失敗した時刻。NULL なら、最後に読めている        |
 | `closed_seen_at` | integer | 閉じていると読めた時刻。NULL なら、読めていない                  |
-| `kept_at`        | integer | 人が残すと決めた時刻。NULL なら、決めていない                    |
+| `kept_at`        | integer | 残すと決めた時刻。NULL なら、決めていない                        |
+| `kept_entry`     | text    | 残すと決めた入口。NULL なら、決めていないか、列を足す前の行      |
 
 - マージの後に見張りが読んだ、元の Issue の様子を、Issue の記録ごとに1行で持つ
   - 流れは、[pipeline.md](../factory/pipeline.md) の「マージの後に残った元の Issue」にある
@@ -2244,32 +2256,33 @@
 
 ### pull_request_reviews
 
-| 列                   | 型      | 意味                                                                                           |
-| -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `id`                 | text    | 主キー。NOT NULL                                                                               |
-| `github_node_id`     | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー            |
-| `run_id`             | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                       |
-| `head_sha`           | text    | レビューした PR の先頭のコミット。NOT NULL                                                     |
-| `viewer_login`       | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                   |
-| `config_sha`         | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                        |
-| `mode`               | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                  |
-| `trigger`            | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                 |
-| `executed`           | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                     |
-| `stop_reason`        | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                    |
-| `previous_review_id` | text    | 頼みが見せた、前のレビューの ID。NULL なら、見せていないか、頼みを作る前                       |
-| `previous_shown`     | integer | 前のレビューの指摘のうち、先頭から見せた件数。NULL なら、`previous_review_id` と同じ           |
-| `reads_started`      | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                   |
-| `reads_audited`      | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                     |
-| `reads_total`        | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                               |
-| `reads_matched`      | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                                 |
-| `reads_outside`      | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                               |
-| `reads_unconfirmed`  | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                 |
-| `reads_unknown`      | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
-| `changes`            | text    | 準備で決めた、PR の変更の範囲の JSON 文字列。NULL なら、決められなかったか、書く前             |
-| `diff_read_files`    | text    | 差分を終わりまで返したファイルのパスの JSON 配列。NOT NULL。既定値 `[]`                        |
-| `draft_policy`       | text    | 準備のときの、レビューの投稿方法の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`  |
-| `post_requested_at`  | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
-| `created_at`         | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
+| 列                     | 型      | 意味                                                                                          |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `id`                   | text    | 主キー。NOT NULL                                                                              |
+| `github_node_id`       | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー           |
+| `run_id`               | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                      |
+| `head_sha`             | text    | レビューした PR の先頭のコミット。NOT NULL                                                    |
+| `viewer_login`         | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                  |
+| `config_sha`           | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                       |
+| `mode`                 | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                 |
+| `trigger`              | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                |
+| `executed`             | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                    |
+| `stop_reason`          | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                   |
+| `previous_review_id`   | text    | 頼みが見せた、前のレビューの ID。NULL なら、見せていないか、頼みを作る前                      |
+| `previous_shown`       | integer | 前のレビューの指摘のうち、先頭から見せた件数。NULL なら、`previous_review_id` と同じ          |
+| `reads_started`        | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                  |
+| `reads_audited`        | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                    |
+| `reads_total`          | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                              |
+| `reads_matched`        | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                                |
+| `reads_outside`        | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                              |
+| `reads_unconfirmed`    | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                |
+| `reads_unknown`        | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                  |
+| `changes`              | text    | 準備で決めた、PR の変更の範囲の JSON 文字列。NULL なら、決められなかったか、書く前            |
+| `diff_read_files`      | text    | 差分を終わりまで返したファイルのパスの JSON 配列。NOT NULL。既定値 `[]`                       |
+| `draft_policy`         | text    | 準備のときの、レビューの投稿方法の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others` |
+| `post_requested_at`    | integer | あとからの投稿を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`）           |
+| `post_requested_entry` | text    | 頼んだ入口。NULL なら、頼んでいないか、列を足す前の行                                         |
+| `created_at`           | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                          |
 
 - レビューの実行1回につき、1行を持つ
   - 足すのは、準備で PR の先頭を決めたときである
@@ -2286,13 +2299,15 @@
   - `relabel`: 確認待ちのタスクに、ラベルが付け直された
   - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが始めた
   - 自動の再レビューの上限は、新しい側から続く `reply` の数で数える（[limits.md](../factory/limits.md) の「自動の再レビューの上限」）
-- `post_requested_at` は、人が頼んだ印である
-  - 印があるレビューは、「レビューの投稿」が切れていても、見張りが書く（[pipeline.md](../factory/pipeline.md) の「人が頼む投稿」）
+- `post_requested_at` は、人か、任せたエージェントが頼んだ印である
+  - 印があるレビューは、「レビューの投稿」が切れていても、見張りが書く（[pipeline.md](../factory/pipeline.md) の「あとから頼む投稿」）
   - 記録がなく、まだ頼んでいないとき、頼んだ時刻を書く
   - 投稿しなかった記録を消して、頼み直したときも、書き換える
   - 記録がなく、もう頼んであるときは、書き換えない
   - 消さない
   - 準備が行を書き換えても、触らない
+  - 頼んだ入口を、`post_requested_entry` に一緒に書く
+    - 値は、domain の `DECISION_ENTRIES` である
 - `draft_policy` は、準備のときの設定の値である
   - 投稿のときの設定と比べて、厳しい方に合わせるため
   - 厳しさの順は、`all`、`others`、`none` である
@@ -3100,6 +3115,7 @@
 | `mcp_document_approval`          | integer | 要件と設計の承認を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
 | `mcp_result_answers`             | integer | 結果の確認と回答を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
 | `mcp_work_requests`              | integer | 作業の依頼を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                             |
+| `mcp_github_writes`              | integer | GitHub への書き込みを、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                    |
 | `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                             |
 | `auto_update_interval_hours`     | integer | 自動の更新の間に空ける時間。NOT NULL。0、1、3、6、12、24。0は空けない。既定値 3            |
 | `audit_item_product_id`          | text    | タスクの行き先のプロダクトの ID。NULL なら、作らない                                       |
@@ -3136,6 +3152,7 @@
   - `mcp_document_approval`
   - `mcp_result_answers`
   - `mcp_work_requests`
+  - `mcp_github_writes`
   - `auto_update`
   - `auto_update_interval_hours`
   - `commit_signature`

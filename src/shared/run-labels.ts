@@ -1055,6 +1055,46 @@ export function doneReasonText(
   }
 }
 
+/** MCP の入口が、マージの後に残った元の Issue を閉じると選んだことの文。置き場所は `doneReasonText` と同じである。 */
+export const ISSUE_CLOSE_OVER_MCP_TEXT =
+  "MCP から元の Issue を閉じるよう依頼しました。";
+
+// MCP の入口が、マージの後に残った元の Issue を開いたまま残すと選んだことの文。
+const ISSUE_KEPT_OVER_MCP_TEXT =
+  "MCP から元の Issue を開いたまま残すと決めました。";
+
+const ISSUE_DECIDED_TEXTS = {
+  close: ISSUE_CLOSE_OVER_MCP_TEXT,
+  keep: ISSUE_KEPT_OVER_MCP_TEXT,
+} as const satisfies Record<IssueDecision, string>;
+
+/** マージの後に残った元の Issue について、MCP の入口が選んだこと。選んでいないタスクは、null か省く。詳細の API が返す。 */
+export type IssueDecidedField = {
+  readonly issueDecidedOverMcp?: IssueDecision | null | undefined;
+};
+
+type IssueDecision = "close" | "keep";
+
+/**
+ * MCP の入口が、残った元の Issue の扱いを選んだ、完了のタスクの文を決める。置き場所は `doneReasonText` と同じである。
+ *
+ * 完了の理由の文があるタスクには、出さない。
+ *
+ * @param item タスクの状態、完了の理由、MCP の入口が選んだこと。
+ * @returns 文。出すものがなければ undefined。
+ */
+export function issueDecidedText(
+  item: Pick<WorkItemSummary, "status"> & DoneReasonField & IssueDecidedField,
+): string | undefined {
+  const { issueDecidedOverMcp: decided } = item;
+  if (item.status !== "done" || decided === null || decided === undefined) {
+    return undefined;
+  }
+  return doneReasonText(item) === undefined
+    ? ISSUE_DECIDED_TEXTS[decided]
+    : undefined;
+}
+
 /**
  * 指摘への返信を受けて、レビューのタスクが、再レビューを待っているときの文。
  * 置き場所は `doneReasonText` と同じである。

@@ -136,9 +136,15 @@ function setUp(overrides: Partial<Scene> = {}) {
     written: "requested",
     ...overrides,
   };
-  const calls: { reads: number; writes: string[]; woken: number } = {
+  const calls: {
+    reads: number;
+    writes: string[];
+    entries: string[];
+    woken: number;
+  } = {
     reads: 0,
     writes: [],
+    entries: [],
     woken: 0,
   };
   const request = createRequestReviewPost({
@@ -151,8 +157,9 @@ function setUp(overrides: Partial<Scene> = {}) {
         calls.reads > 0 && scene.reviewAfterRead !== "same"
           ? scene.reviewAfterRead
           : scene.review,
-      requestPost: (reviewId) => {
+      requestPost: (reviewId, _at, entry) => {
         calls.writes.push(reviewId);
+        calls.entries.push(entry);
         return scene.written;
       },
     },
@@ -174,21 +181,31 @@ describe("createRequestReviewPost", () => {
   test("accepts the request for a review that was not posted", async () => {
     const { request } = setUp();
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({ ok: true });
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({ ok: true });
   });
 
   test("writes the request for the review", async () => {
     const { request, calls } = setUp();
 
-    await request("item-1", { runId: "run-1" });
+    await request("item-1", { runId: "run-1", entry: "screen" });
 
     expect(calls.writes).toEqual(["review-1"]);
+  });
+
+  test("writes the entry that asked", async () => {
+    const { request, calls } = setUp();
+
+    await request("item-1", { runId: "run-1", entry: "mcp" });
+
+    expect(calls.entries).toEqual(["mcp"]);
   });
 
   test("wakes the round that writes the review", async () => {
     const { request, calls } = setUp();
 
-    await request("item-1", { runId: "run-1" });
+    await request("item-1", { runId: "run-1", entry: "screen" });
 
     expect(calls.woken).toBe(1);
   });
@@ -196,7 +213,7 @@ describe("createRequestReviewPost", () => {
   test("accepts a review that has no record while the posting is off", async () => {
     const { request, calls } = setUp({ review: review({ post: null }) });
 
-    await request("item-1", { runId: "run-1" });
+    await request("item-1", { runId: "run-1", entry: "screen" });
 
     expect(calls.writes).toEqual(["review-1"]);
   });
@@ -206,13 +223,17 @@ describe("createRequestReviewPost", () => {
       settings: { pullRequestReview: true, pullRequestReviewPosting: true },
     });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({ ok: true });
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({ ok: true });
   });
 
   test("answers that there is no item", async () => {
     const { request } = setUp({ item: undefined });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -225,21 +246,24 @@ describe("createRequestReviewPost", () => {
   ])("refuses %s", async (_name, item) => {
     const { request, calls } = setUp({ item });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.writes]).toEqual(
-      [
-        {
-          ok: false,
-          reason: "not_postable",
-        },
-        [],
-      ],
-    );
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.writes,
+    ]).toEqual([
+      {
+        ok: false,
+        reason: "not_postable",
+      },
+      [],
+    ]);
   });
 
   test("refuses while the review of pull requests is off", async () => {
     const { request } = setUp({ settings: { pullRequestReview: false } });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "not_postable",
     });
@@ -248,7 +272,9 @@ describe("createRequestReviewPost", () => {
   test("refuses an item that has no review to post", async () => {
     const { request } = setUp({ review: undefined });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "not_postable",
     });
@@ -257,10 +283,10 @@ describe("createRequestReviewPost", () => {
   test("refuses a result that is not the newest one", async () => {
     const { request, calls } = setUp();
 
-    expect([await request("item-1", { runId: "run-0" }), calls.reads]).toEqual([
-      { ok: false, reason: "run_changed" },
-      0,
-    ]);
+    expect([
+      await request("item-1", { runId: "run-0", entry: "screen" }),
+      calls.reads,
+    ]).toEqual([{ ok: false, reason: "run_changed" }, 0]);
   });
 
   test.each([
@@ -280,10 +306,10 @@ describe("createRequestReviewPost", () => {
   ])("refuses a review that is %s", async (_name, post) => {
     const { request, calls } = setUp({ review: review({ post }) });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.reads]).toEqual([
-      { ok: false, reason: "not_postable" },
-      0,
-    ]);
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.reads,
+    ]).toEqual([{ ok: false, reason: "not_postable" }, 0]);
   });
 
   test("succeeds without writing when the request is there already", async () => {
@@ -292,7 +318,7 @@ describe("createRequestReviewPost", () => {
     });
 
     expect([
-      await request("item-1", { runId: "run-1" }),
+      await request("item-1", { runId: "run-1", entry: "screen" }),
       [calls.reads, calls.writes],
     ]).toEqual([{ ok: true }, [0, []]]);
   });
@@ -302,15 +328,16 @@ describe("createRequestReviewPost", () => {
       pullRequest: { ok: true, value: snapshot({ headSha: "b".repeat(40) }) },
     });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.writes]).toEqual(
-      [
-        {
-          ok: false,
-          reason: "head_moved",
-        },
-        [],
-      ],
-    );
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.writes,
+    ]).toEqual([
+      {
+        ok: false,
+        reason: "head_moved",
+      },
+      [],
+    ]);
   });
 
   test.each(["closed", "merged"] as const)(
@@ -320,7 +347,9 @@ describe("createRequestReviewPost", () => {
         pullRequest: { ok: true, value: snapshot({ state }) },
       });
 
-      expect(await request("item-1", { runId: "run-1" })).toEqual({
+      expect(
+        await request("item-1", { runId: "run-1", entry: "screen" }),
+      ).toEqual({
         ok: false,
         reason: "pull_request_not_open",
       });
@@ -330,7 +359,9 @@ describe("createRequestReviewPost", () => {
   test("refuses a pull request that GitHub does not return", async () => {
     const { request } = setUp({ pullRequest: { ok: true, value: null } });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "pull_request_not_open",
     });
@@ -341,15 +372,16 @@ describe("createRequestReviewPost", () => {
       pullRequest: { ok: false, failure: "gh_network" },
     });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.writes]).toEqual(
-      [
-        {
-          ok: false,
-          reason: "read_failed",
-        },
-        [],
-      ],
-    );
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.writes,
+    ]).toEqual([
+      {
+        ok: false,
+        reason: "read_failed",
+      },
+      [],
+    ]);
   });
 
   test("checks the record again after it read the pull request", async () => {
@@ -357,15 +389,16 @@ describe("createRequestReviewPost", () => {
       reviewAfterRead: review({ post: { ...SKIPPED, state: "posted" } }),
     });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.writes]).toEqual(
-      [
-        {
-          ok: false,
-          reason: "not_postable",
-        },
-        [],
-      ],
-    );
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.writes,
+    ]).toEqual([
+      {
+        ok: false,
+        reason: "not_postable",
+      },
+      [],
+    ]);
   });
 
   test("succeeds without writing when another request came in while it read", async () => {
@@ -373,15 +406,16 @@ describe("createRequestReviewPost", () => {
       reviewAfterRead: review({ post: null, requestedAt: NOW }),
     });
 
-    expect([await request("item-1", { runId: "run-1" }), calls.writes]).toEqual(
-      [{ ok: true }, []],
-    );
+    expect([
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+      calls.writes,
+    ]).toEqual([{ ok: true }, []]);
   });
 
   test("does not wake the round for a request that was there already", async () => {
     const { request, calls } = setUp({ written: "already" });
 
-    await request("item-1", { runId: "run-1" });
+    await request("item-1", { runId: "run-1", entry: "screen" });
 
     expect(calls.woken).toBe(0);
   });
@@ -389,7 +423,9 @@ describe("createRequestReviewPost", () => {
   test("answers a conflict when the store refuses the write", async () => {
     const { request } = setUp({ written: "not_requestable" });
 
-    expect(await request("item-1", { runId: "run-1" })).toEqual({
+    expect(
+      await request("item-1", { runId: "run-1", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "conflict",
     });

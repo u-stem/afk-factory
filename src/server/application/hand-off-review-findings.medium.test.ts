@@ -744,7 +744,7 @@ describe("a review that a human asked to post", () => {
     addOrigin();
   });
 
-  // 人が「GitHub に投稿する」を頼んだ印を付ける。
+  // あとからの投稿を頼んだ印を付ける。
   function askForPost() {
     db.run(
       sql`UPDATE pull_request_reviews SET post_requested_at = ${START.getTime()} WHERE id = 'review-record'`,

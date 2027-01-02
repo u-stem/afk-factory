@@ -38,7 +38,10 @@
 
   /* 3.5rem は、操作の高さ(2.875rem)と、帯との間(0.625rem)である。 */
   /* 決める操作の帯が出ている間は、操作を隠すので、足さない。 */
-  :root:has([data-floating-actions]):not(:has([data-decision-bar])) {
+  /* 隣のタブに用意しているだけの帯(`inert` の中。`tab-swipe.tsx`)は、出ていないので、数えない。下の2つも同じである。 */
+  :root:has([data-floating-actions]):not(
+      :has([data-decision-bar]:not([inert] *))
+    ) {
     --floating-actions-space: 3.5rem;
   }
 
@@ -320,7 +323,7 @@ html[data-reordering] * {
   }
 
   /* キーボードで選んだ要素を、帯の裏に隠さない。上の帯の `scroll-padding-top` と同じ考え方で、高さは部品が測る。 */
-  :root:has([data-decision-bar]) {
+  :root:has([data-decision-bar]:not([inert] *)) {
     scroll-padding-bottom: calc(
       var(--decision-bar-height, 0px) + var(--bottom-bar-space) + 0.5rem
     );
@@ -334,7 +337,7 @@ html[data-reordering] * {
   }
 
   /* スマホでは、帯の下に、下の帯との隙間ができる。文書の切れ端が見えないよう、隙間を地の色で埋める。 */
-  :root:has([data-decision-bar]) [data-bottom-bar]::before {
+  :root:has([data-decision-bar]:not([inert] *)) [data-bottom-bar]::before {
     top: 0;
     background: var(--background);
   }

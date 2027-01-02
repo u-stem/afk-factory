@@ -105,6 +105,7 @@ const RUN: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,
@@ -2528,6 +2529,33 @@ describe("a setup item", () => {
             "the pull request text was not written because the run used up the budget",
         });
       });
+    });
+
+    test("does not push when only a point before the marks are arranged has secrets", async () => {
+      const world = setUp({
+        prText: { ...PR_OUTPUT, reviewPoints: ['key="a b"'] },
+        textScan: ({ body }) =>
+          body.includes('key="a b"')
+            ? {
+                kind: "found",
+                findings: [
+                  {
+                    kind: "pr_text",
+                    rule: "github-pat",
+                    field: "body",
+                    line: 1,
+                  },
+                ],
+              }
+            : { kind: "clean" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "leak_found",
+        [],
+      ]);
     });
 
     test("tells that the agent did not report the points in the form", async () => {

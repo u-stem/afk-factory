@@ -45,6 +45,7 @@ import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
+  detailTabsOf,
   isReportEntry,
   resultViewOf,
 } from "@/client/features/work-items/lib/investigation-result";
@@ -92,7 +93,7 @@ export type WorkLogData = {
  * @param runs タスクの実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
- * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときと、まだ読めていないときは null で、何も出さない。
+ * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。隣のタブを開いている間は、先に読んだもの。まだ読めていないときは null で、何も出さない。
  * @param focusLastStatement 作業ログのタブへ、最後の文を求めて着いたか(URL の問い合わせ `at`)。
  * @param onSelectLogRun 作業ログのタブで回を選んだときに、実行の ID を渡す。
  */
@@ -200,8 +201,7 @@ function WorkItemDetailView({
   // 現在地の印の状態は、目次の部品(`ReportOutline`)が持つ。ここで持つと、スクロールのたびに、画面全体と報告を描き直すため。
   const resultView = resultViewOf(item, runs);
   const [failedRunId, setFailedRunId] = useState<string | null>(null);
-  const outlineEntries =
-    tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
+  const resultOutline = outlineEntriesFor(resultView, failedRunId);
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。タスクが並ぶ画面にする。
   const listView = listViewOfStatus(item.status);
   const parent = useMemo<ScreenLink>(
@@ -273,6 +273,84 @@ function WorkItemDetailView({
     [actions, starts, audit, deleteItem],
   );
   const focusActions = () => focusCurrentAction(actionsGroup.current);
+  const tabs = detailTabsOf(item);
+  // タブの本文。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
+  // 見出しのまとまりから本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。
+  const bodyOf = (name: DetailTab, shown: boolean) => (
+    <div className="mt-9">
+      {name === "description" ? (
+        <>
+          <ItemDescription
+            key={item.id}
+            description={item.description}
+            overview={item.overview}
+          />
+          <WorkItemImages
+            itemId={item.id}
+            images={item.images}
+            failures={item.imageFailures}
+          />
+          <DefectSections cause={item.cause} defects={item.defects} />
+        </>
+      ) : name === "result" ? (
+        <>
+          {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}
+          {resultOutline.length > 0 && (
+            <div className="mb-6 @3xl:hidden">
+              <ReportOutline variant="inline" entries={resultOutline} />
+            </div>
+          )}
+          <DetailResult
+            itemId={item.id}
+            view={resultView}
+            kind={item.kind}
+            canRetry={actions.includes("retry")}
+            onFail={setFailedRunId}
+          />
+        </>
+      ) : name === "log" ? (
+        workLog !== null && (
+          <WorkLogView
+            itemId={item.id}
+            stop={shownInputRequest(item.status, item.inputRequest)}
+            runs={runs}
+            run={
+              runs.find((candidate) => candidate.id === workLog.runId) ?? null
+            }
+            kind={item.kind}
+            log={workLog.log}
+            states={logStates}
+            onToggle={toggleLogEntry}
+            onRecord={recordLogSections}
+            shown={shown}
+            focusLast={shown && focusLastStatement}
+            onSelectRun={onSelectLogRun}
+            now={now}
+          />
+        )
+      ) : (
+        <DetailRunsTab
+          item={item}
+          runs={runs}
+          facts={facts}
+          gate={gate}
+          pullRequest={pullRequest}
+          ciFiles={ciFiles}
+          fixLimit={fixLimit}
+          now={now}
+          toggled={toggledAttempts}
+          onToggle={toggleAttempt}
+          onRedo={dialogs.openGateRedo}
+          onRedoMockup={() => dialogs.mockupRedo.setOpen(true)}
+          onRedoFromRequirements={
+            requirementsRedoTarget === undefined
+              ? undefined
+              : dialogs.openRequirementsRedo
+          }
+        />
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -299,11 +377,24 @@ function WorkItemDetailView({
         // スマホの幅では、見出しの下の札(`DetailChips`)と、下から出る面に替える。
         aside={
           onPhone ? undefined : (
-            <DetailAside properties={properties} outline={outlineEntries} />
+            <DetailAside
+              properties={properties}
+              outline={tab === "result" ? resultOutline : NO_OUTLINE}
+            />
           )
         }
         commands={commands}
-        tabs={<DetailTabs tab={tab} item={item} />}
+        tabs={{
+          list: <DetailTabs tab={tab} item={item} />,
+          panels: {
+            count: tabs.length,
+            current: tabs.indexOf(tab),
+            render: (index, shown) => {
+              const name = tabs[index];
+              return name === undefined ? null : bodyOf(name, shown);
+            },
+          },
+        }}
         toolbar={
           <DetailToolbar
             bar={bar}
@@ -319,82 +410,7 @@ function WorkItemDetailView({
             onDelete={deleteItem}
           />
         }
-      >
-        {/* 見出しのまとまりから本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。 */}
-        <div className="mt-9">
-          {tab === "description" ? (
-            <>
-              <ItemDescription
-                key={item.id}
-                description={item.description}
-                overview={item.overview}
-              />
-              <WorkItemImages
-                itemId={item.id}
-                images={item.images}
-                failures={item.imageFailures}
-              />
-              <DefectSections cause={item.cause} defects={item.defects} />
-            </>
-          ) : tab === "result" ? (
-            <>
-              {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}
-              {outlineEntries.length > 0 && (
-                <div className="mb-6 @3xl:hidden">
-                  <ReportOutline variant="inline" entries={outlineEntries} />
-                </div>
-              )}
-              <DetailResult
-                itemId={item.id}
-                view={resultView}
-                kind={item.kind}
-                canRetry={actions.includes("retry")}
-                onFail={setFailedRunId}
-              />
-            </>
-          ) : tab === "log" ? (
-            workLog !== null && (
-              <WorkLogView
-                itemId={item.id}
-                stop={shownInputRequest(item.status, item.inputRequest)}
-                runs={runs}
-                run={
-                  runs.find((candidate) => candidate.id === workLog.runId) ??
-                  null
-                }
-                kind={item.kind}
-                log={workLog.log}
-                states={logStates}
-                onToggle={toggleLogEntry}
-                onRecord={recordLogSections}
-                focusLast={focusLastStatement}
-                onSelectRun={onSelectLogRun}
-                now={now}
-              />
-            )
-          ) : (
-            <DetailRunsTab
-              item={item}
-              runs={runs}
-              facts={facts}
-              gate={gate}
-              pullRequest={pullRequest}
-              ciFiles={ciFiles}
-              fixLimit={fixLimit}
-              now={now}
-              toggled={toggledAttempts}
-              onToggle={toggleAttempt}
-              onRedo={dialogs.openGateRedo}
-              onRedoMockup={() => dialogs.mockupRedo.setOpen(true)}
-              onRedoFromRequirements={
-                requirementsRedoTarget === undefined
-                  ? undefined
-                  : dialogs.openRequirementsRedo
-              }
-            />
-          )}
-        </div>
-      </Page>
+      />
       <DetailPhoneActions
         actions={bar}
         controls={controls}

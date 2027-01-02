@@ -117,6 +117,7 @@ src/client/hooks/use-inline-add-form.ts
 src/client/hooks/use-inline-input-focus.ts
 src/client/hooks/use-is-on-route.ts
 src/client/hooks/use-live-polling.ts
+src/client/hooks/use-loaded-ahead.ts
 src/client/hooks/use-media-query.ts
 src/client/hooks/use-menu-frame.ts
 src/client/hooks/use-minute-clock.ts

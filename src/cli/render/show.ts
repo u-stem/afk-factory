@@ -29,6 +29,7 @@ import {
 } from "@/shared/children-progress-text";
 import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
+import { closedOverMcpLines } from "@/shared/close-reason-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import {
@@ -164,6 +165,7 @@ import {
   failureTextWithPlace,
   inputQueuedText,
   isStopRun,
+  issueDecidedText,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
   REPORT_UNREADABLE_TEXT,
@@ -313,6 +315,11 @@ function statusCell(
   );
 }
 
+// 完了のタスクの「状態」の下の文。完了の理由がなければ、MCP の入口が残った元の Issue の扱いを選んだことを言う。
+function doneNoteOf(detail: Detail): string | undefined {
+  return doneReasonText(detail) ?? issueDecidedText(detail);
+}
+
 function attributes(
   detail: Detail,
   runs: Runs,
@@ -353,6 +360,7 @@ function attributes(
   // - 確認待ちは、ここに出さない。PR の衝突は「PR が」の節に、修正依頼の待ちは「修正依頼」の節に出る
   // - マージ後の CI の問題は、ここではなく「マージ後」の行の下に出る
   // - 調査とレビューの確認待ちは、帯を持たない画面と違い、結果が出たことを1行で言う。結果のタブへ行く手がかりになる
+  // - MCP の入口が、残った元の Issue の扱いを選んだことは、画面と同じく、完了の理由がないときに出す
   // - 並べる順は、画面と違う。着手できない理由、完了の理由、再レビュー待ちは、状態が重ならないので、順は結果に効かない
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
@@ -375,7 +383,7 @@ function attributes(
           },
           env,
         ) ??
-        doneReasonText(detail));
+        doneNoteOf(detail));
   // 失敗したタスクでは、画面の知らせの帯と同じく、理由の下に、人がすることを続ける。
   const advice = failureAdviceOf({ ...detail, run });
   for (const text of [note, advice].filter((line) => line !== undefined)) {
@@ -1366,8 +1374,8 @@ function runRow(
   const { kind, originItem } = detail;
   // 既定のブランチを取り込んだことは、失敗の理由や変更の要約とは別の行に、結果によらず出す。
   const tail = [
-    ...resolvesConflictLines(run).flatMap((line) =>
-      dimSentence(line, env, "    "),
+    ...[...resolvesConflictLines(run), ...closedOverMcpLines(run)].flatMap(
+      (line) => dimSentence(line, env, "    "),
     ),
     ...failureTailLines(run, detail.number, env),
     ...costBreakdownLines(run, kind, env),

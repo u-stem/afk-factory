@@ -1,7 +1,7 @@
 /**
- * 要件と設計の確認を、MCP の入口から読み、書き直しを頼み、承認して、PR の確認待ちまで進める。
+ * 要件と設計の確認を、MCP の入口から読み、書き直しを頼み、承認して、PR の確認待ちまで進め、できた PR を閉じる。
  *
- * 断る条件と結果の形は、`src/server/presentation/mcp-gate*.small.test.ts` が確かめている。
+ * 断る条件と結果の形は、`src/server/presentation/` の `mcp-gate*.small.test.ts` と `mcp-github-writes.small.test.ts` が確かめている。
  * ここで守るのは、本物のサーバーのプロセスで、画面と同じ判断の関数が MCP の入口に渡り、承認した実行が、そのまま進むことである。
  */
 
@@ -69,7 +69,7 @@ async function callTool(
   return JSON.parse(text);
 }
 
-test("an agent reads the documents over MCP, sends one back, approves both, and the run goes on to a pull request", async ({
+test("an agent reads the documents over MCP, sends one back, approves both, and closes the pull request that the run makes", async ({
   factory,
 }) => {
   const { url } = factory;
@@ -140,5 +140,21 @@ test("an agent reads the documents over MCP, sends one back, approves both, and 
       first?.requirements?.approvedEntry,
       second?.design?.approvedEntry,
     ]).toEqual(["mcp", "mcp"]);
+  });
+
+  await test.step("the pull request is closed over MCP, and the item is canceled", async () => {
+    const [run] = await readRuns(url, id);
+    await callTool(url, "close_pull_request", {
+      id,
+      prNumber: run?.prNumber,
+      reason: "approach",
+      next: "cancel",
+    });
+    const [closed] = await readRuns(url, id);
+    expect([
+      (await readItem(url, id)).status,
+      closed?.closeReason,
+      closed?.closeEntry,
+    ]).toEqual(["canceled", "approach", "mcp"]);
   });
 });

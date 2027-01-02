@@ -124,7 +124,7 @@ function finishedFixOf(
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`resolves` は、中身の ID ごとの、返信したスレッドを解決した結果の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
- * `postRequest` は、人が「GitHub に投稿する」を頼める状態。頼みを受ける側と同じ関数(`requestStandingOf`)で、頼める候補のレビュー(`ReviewPostStore.findRequestable`)から決める。候補は、確認待ちのタスクの、いちばん新しい実行で、報告を読み戻せるものだけである。
+ * `postRequest` は、あとからの投稿を頼める状態。頼みを受ける側と同じ関数(`requestStandingOf`)で、頼める候補のレビュー(`ReviewPostStore.findRequestable`)から決める。候補は、確認待ちのタスクの、いちばん新しい実行で、報告を読み戻せるものだけである。
  * `reviewOn` は、「PR のレビュー」が入っているか。切れている間は、見張りが投稿を流さないので、頼んだ投稿も書かれない。
  * `handoff` は、レビューの実行の、指摘を元のタスクの修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
@@ -531,7 +531,7 @@ export function createListRuns(deps: {
     const listed = deps.runs.listByWorkItem(workItemId);
     const ownRunIds = new Set(listed.map((run) => run.id));
     const resuming = deps.stopResumes();
-    // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
+    // 投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
     const candidate = deps.reviewPosts.findRequestable(workItemId);
     const standing = requestStandingOf(candidate, deps.settings.get());
     return listed.map((run) => {

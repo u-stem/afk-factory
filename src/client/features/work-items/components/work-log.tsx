@@ -798,6 +798,7 @@ function SectionView({
  * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
  * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。
  * @param onRecord 初めて見せた区切りの開閉(鍵は `logSectionKey`、値は開いているか)を渡す。画面は、状態の表へ書き残す。描き直しをまたいで同じ関数を渡す。
+ * @param shown このログを見せているか。隣のタブに用意しているだけなら偽で、区切りの開閉を書き残さず、終わりへ付いていくこともしない。
  * @param focusLast 問い合わせ `at` が、最後の文を求めているか。求めていれば、読めた後に1回だけ、最後の文を含む区切りを開き、その文が見える位置へ、動かさずに移る(`revealTargetOf`)。人が区切りを閉じても、引き戻さない。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
@@ -812,6 +813,7 @@ export function WorkLogView({
   states,
   onToggle,
   onRecord,
+  shown,
   focusLast,
   onSelectRun,
   now,
@@ -831,6 +833,7 @@ export function WorkLogView({
   states: ReadonlyMap<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
   onRecord: (record: ReadonlyMap<string, boolean>) => void;
+  shown: boolean;
   focusLast: boolean;
   onSelectRun: (runId: string) => void;
   now: number;
@@ -864,7 +867,7 @@ export function WorkLogView({
   // 描いた後(`useEffect`)だと、その前に、古い表から決め直す描画が割り込み、開いた区切りが1枠だけ閉じうる。
   // 書き残すと、次の描画で `record` は空になるので、繰り返さない。
   useLayoutEffect(() => {
-    if (record.size > 0) onRecord(record);
+    if (shown && record.size > 0) onRecord(record);
   });
   // リンクで着いたとき、最初の描画で開いた区切りを、状態の表へ書き、最後の文が見える位置へ移る。
   // 区切りは、描く時点で開いているので、高さの動きはなく、移る位置は描いた直後に決まる。
@@ -878,6 +881,7 @@ export function WorkLogView({
   });
   useLandOnLastStatement(reveal);
   useFollowBottom({
+    shown,
     runId: run?.id ?? null,
     lastId: entries.at(-1)?.id ?? null,
     running,

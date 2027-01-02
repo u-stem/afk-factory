@@ -11,6 +11,9 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
+import type { CloseReason } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -68,6 +71,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,
@@ -102,6 +106,12 @@ type Options = {
   /** 状態の履歴が、PR を閉じたと残している実行の ID。 */
   readonly closedRunIds?: readonly string[];
   readonly removeError?: Error;
+  /** 並んでいる依頼の中身の種別。テストが書き換えると、途中で依頼が来たことになる。 */
+  readonly queued?: ChangeRequestEntryKind[];
+  /** 閉じる前から実行にある、閉じた理由。 */
+  readonly storedReason?: CloseReason;
+  /** 重なったもう1つの操作が、先に残した入口。 */
+  readonly storedEntry?: DecisionEntry;
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
   readonly hold?: { active: boolean };
   /** PR の状態を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
@@ -145,7 +155,11 @@ function setUp(options: Options = {}) {
         const found = [...inReview, run(id)].find((r) => r.id === id);
         return found === undefined
           ? undefined
-          : { ...found, closeReason: null };
+          : {
+              ...found,
+              closeReason: options.storedReason ?? null,
+              closeEntry: options.storedEntry ?? null,
+            };
       },
       update: (id, changes) => {
         steps.push("update run");
@@ -154,6 +168,28 @@ function setUp(options: Options = {}) {
       },
     },
     hold: { active: () => options.hold?.active === true },
+    changeRequests: {
+      findQueued: (workItemId) => {
+        const kinds = options.queued ?? [];
+        return kinds.length === 0
+          ? undefined
+          : {
+              id: "request-1",
+              workItemId,
+              originRunId: "run-1",
+              entries: kinds.map((kind, index) => ({
+                id: `entry-${index}`,
+                kind,
+                github: null,
+                body: "Rename it.",
+                reply: null,
+              })),
+              requestedAt: NOW,
+              runId: null,
+              withdrawnAt: null,
+            };
+      },
+    },
     pullRequests: {
       state: async () => {
         steps.push("state");
@@ -204,7 +240,11 @@ function setUp(options: Options = {}) {
   };
 }
 
-const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+const INPUT = {
+  closeReason: "approach",
+  prNumber: 7,
+  entry: "screen",
+} as const;
 
 describe("createCloseAndCancelWorkItem while the factory holds new work", () => {
   test("refuses with factory_held", async () => {
@@ -348,7 +388,7 @@ describe("createCloseAndCancelWorkItem", () => {
           actor: "human",
           reason: "pr_closed",
           runId: "run-1",
-          run: { closeReason: "approach" },
+          run: { closeReason: "approach", closeEntry: "screen" },
           withdrawRequests: true,
         },
       },
@@ -392,9 +432,10 @@ describe("createCloseAndCancelWorkItem", () => {
   test("returns pr_changed when the pull request is not the one confirmed", async () => {
     const { closeAndCancel } = setUp();
 
-    expect(
-      await closeAndCancel("item-1", { closeReason: "approach", prNumber: 8 }),
-    ).toEqual({ ok: false, reason: "pr_changed" });
+    expect(await closeAndCancel("item-1", { ...INPUT, prNumber: 8 })).toEqual({
+      ok: false,
+      reason: "pr_changed",
+    });
   });
 
   test.each(["merged", "closed"] as const)(
@@ -475,6 +516,19 @@ describe("createCloseAndCancelWorkItem", () => {
   });
 
   describe("when the item was not finished after gh closed the pull request", () => {
+    test("records the entry that closed it, without a reason", async () => {
+      const { closeAndCancel, updates } = setUp({
+        finished: false,
+        storedAfterClose: item("running"),
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "mcp" } },
+      ]);
+    });
+
     test("answers closed_not_finished", async () => {
       const { closeAndCancel } = setUp({
         finished: false,
@@ -518,8 +572,36 @@ describe("createCloseAndCancelWorkItem", () => {
       await closeAndCancel("item-1", INPUT);
 
       expect(updates).toEqual([
-        { id: "run-1", changes: { closeReason: "approach" } },
+        {
+          id: "run-1",
+          changes: { closeReason: "approach", closeEntry: "screen" },
+        },
       ]);
+    });
+
+    test("records the entry and keeps the reason that is there already", async () => {
+      const { closeAndCancel, updates } = setUp({
+        ...sync,
+        storedReason: "defect",
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "mcp" } },
+      ]);
+    });
+
+    test("keeps the entry and the reason of the call that was recorded first", async () => {
+      const { closeAndCancel, updates } = setUp({
+        ...sync,
+        storedReason: "defect",
+        storedEntry: "screen",
+      });
+
+      await closeAndCancel("item-1", { ...INPUT, entry: "mcp" });
+
+      expect(updates).toEqual([]);
     });
 
     test("leaves the worktree and the branch to the sync, which cleans up after its own finish", async () => {
@@ -574,5 +656,114 @@ describe("createCloseAndCancelWorkItem", () => {
 
       expect(errors).toEqual([failing.removeError]);
     });
+  });
+});
+
+describe("createCloseAndCancelWorkItem while a change request waits", () => {
+  const OVER_MCP = { ...INPUT, entry: "mcp" } as const;
+
+  test.each<ChangeRequestEntryKind>([
+    "screen",
+    "conflict",
+    "review_comment",
+    "review",
+    "issue_comment",
+  ])("does not let MCP drop a request with %s", async (kind) => {
+    const { closeAndCancel, steps } = setUp({ queued: ["delegated", kind] });
+
+    const result = await closeAndCancel("item-1", OVER_MCP);
+
+    expect([result, steps]).toEqual([
+      { ok: false, reason: "change_request_waiting" },
+      [],
+    ]);
+  });
+
+  test.each<ChangeRequestEntryKind>([
+    "delegated",
+    "delegated_conflict",
+    "auto_conflict",
+    "auto_ci",
+    "review_finding",
+  ])("lets MCP drop a request made of %s", async (kind) => {
+    const { closeAndCancel } = setUp({ queued: [kind] });
+
+    expect(await closeAndCancel("item-1", OVER_MCP)).toEqual({ ok: true });
+  });
+
+  test.each(["screen", "phone"] as const)(
+    "closes for a person on the %s whatever waits",
+    async (entry) => {
+      const { closeAndCancel } = setUp({ queued: ["screen"] });
+
+      expect(await closeAndCancel("item-1", { ...INPUT, entry })).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("does not close when a request of a person comes while it reads the state", async () => {
+    const queued: ChangeRequestEntryKind[] = [];
+    const { closeAndCancel, steps } = setUp({
+      queued,
+      onState: () => {
+        queued.push("screen");
+      },
+    });
+
+    const result = await closeAndCancel("item-1", OVER_MCP);
+
+    expect([result, steps]).toEqual([
+      { ok: false, reason: "change_request_waiting" },
+      ["state"],
+    ]);
+  });
+});
+
+describe("createCloseAndCancelWorkItem for a pull request that is approved or set to auto-merge", () => {
+  const OVER_MCP = { ...INPUT, entry: "mcp" } as const;
+  const open = (
+    approved: boolean | null,
+    autoMerge: boolean | null,
+  ): PullRequestStatus => ({
+    state: "open",
+    mergeable: "mergeable",
+    baseRefName: "main",
+    headSha: null,
+    approved,
+    autoMerge,
+  });
+
+  test.each([
+    ["it is approved", open(true, false), "pull_request_approved"],
+    ["it is set to auto-merge", open(false, true), "auto_merge_enabled"],
+    ["its approval cannot be read", open(null, false), "close_failed"],
+    ["its auto-merge cannot be read", open(false, null), "close_failed"],
+  ] as const)(
+    "does not let MCP close it when %s",
+    async (_case, status, reason) => {
+      const { closeAndCancel, steps } = setUp({ status });
+
+      const result = await closeAndCancel("item-1", OVER_MCP);
+
+      expect([result, steps]).toEqual([{ ok: false, reason }, ["state"]]);
+    },
+  );
+
+  test.each(["screen", "phone"] as const)(
+    "closes an approved one with auto-merge for a person on the %s",
+    async (entry) => {
+      const { closeAndCancel } = setUp({ status: open(true, true) });
+
+      expect(await closeAndCancel("item-1", { ...INPUT, entry })).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("closes for a person when the approval cannot be read", async () => {
+    const { closeAndCancel } = setUp({ status: open(null, null) });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({ ok: true });
   });
 });

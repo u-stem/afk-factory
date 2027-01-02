@@ -2,6 +2,7 @@ import type { AutoReviewReason } from "@/server/domain/auto-review";
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { ConsentedPush } from "@/server/domain/consented-push-chain";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { RevisionPush } from "@/server/domain/finding-fix-rereview";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
@@ -152,8 +153,10 @@ export type Run = NewRun & {
   readonly pushAllowedSha: string | null;
   /** 人が承認した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
-  /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
+  /** PR をマージせずに閉じた理由。人が画面で選ぶか、閉じる操作が渡す。まだ選んでいないか、PR を閉じていなければ null。 */
   readonly closeReason: CloseReason | null;
+  /** PR を閉じて中止かやり直しにした入口。ファクトリーが閉じていなければ null。 */
+  readonly closeEntry: DecisionEntry | null;
   /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
   readonly humanCommitCount: number | null;
   /** 修正の実行が指す、PR を作った実行。PR を作る実行は null。 */

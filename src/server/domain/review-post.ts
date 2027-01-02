@@ -112,7 +112,7 @@ const FALLBACK_REASONS = ["body_only", "commit_rejected"] as const;
  * - `label_not_yours`: ラベルが、あなたが付けたものと確かめられない
  * - `repository_renamed`: 書く先のリポジトリの名前が、記録した名前と違う。作り直されたか、名前が変わった
  * - `waiting_expired`: 未送信のレビューを待つ間に、期間を過ぎた
- * - `head_moved`: 人が投稿を頼んだ後に、PR の先頭が、レビューした版から動いていた。古い版についての文を、書かない
+ * - `head_moved`: 投稿を頼んだ後に、PR の先頭が、レビューした版から動いていた。古い版についての文を、書かない
  */
 const SKIPPED_REASONS = [
   "head_moved",
@@ -298,7 +298,7 @@ export function isReviewPostSettled(post: {
   );
 }
 
-// 人が頼めば、あとから投稿できる、投稿しなかった理由。投稿を試す前に決まった理由のうち、今は、決めた条件が外れているもの。
+// 頼めば、あとから投稿できる、投稿しなかった理由。投稿を試す前に決まった理由のうち、今は、決めた条件が外れているもの。
 // PR が閉じられたことなどの、世界の側の理由と、試して断られた理由は、頼んでも変わらないので、含めない。
 const REQUESTABLE_SKIPPED_REASONS: readonly ReviewPostReason[] = [
   "before_enabled",
@@ -307,7 +307,7 @@ const REQUESTABLE_SKIPPED_REASONS: readonly ReviewPostReason[] = [
 ];
 
 /**
- * 人が頼む投稿(「GitHub に投稿する」)の、頼める状態。
+ * あとから頼む投稿(「GitHub に投稿する」)の、頼める状態。
  *
  * - `requestable`: 今、頼める
  * - `requested`: もう頼んであり、見張りが書くのを待っている
@@ -317,7 +317,7 @@ export type ReviewPostRequestStanding =
   "requestable" | "requested" | "unavailable";
 
 /**
- * レビューの投稿を、人が頼めるかを、保存した記録だけから決める。
+ * レビューの投稿を、頼めるかを、保存した記録だけから決める。
  *
  * 頼めるのは、書くつもりで試していないレビューだけである。
  * - 記録がなく、「レビューの投稿」が切れている。入っていれば、見張りが書くので、頼まなくてよい
@@ -342,7 +342,7 @@ export function reviewPostRequestStanding(input: {
 }
 
 /**
- * 投稿しなかった記録が、人が頼めば投稿できる理由のものかを答える。
+ * 投稿しなかった記録が、頼めば投稿できる理由のものかを答える。
  *
  * @param post 投稿の記録。
  */
@@ -355,11 +355,11 @@ export function isRequestableSkip(post: ReviewPost): boolean {
 }
 
 /**
- * 人が頼んだ投稿を、PR の今の姿に照らして、書いてよいかを決める。
+ * 頼んだ投稿を、PR の今の姿に照らして、書いてよいかを決める。
  *
  * PR が開いていて、先頭がレビューした版のままであることを求める。
  * 先頭が動いていれば、報告は古い版についてのものなので、書かない。「やり直す」でレビューをもう一度行う。
- * 自動の投稿は、先頭が動いても、動いたと断って書く。人が頼んだ投稿は、今の PR についての文として読まれるので、書かない。
+ * 自動の投稿は、先頭が動いても、動いたと断って書く。頼んだ投稿は、今の PR についての文として読まれるので、書かない。
  *
  * @param pullRequest 読み直した PR の状態と先頭。
  * @param reviewedHeadSha レビューした先頭のコミット。
@@ -380,10 +380,10 @@ export function judgeRequestedPost(
 /**
  * 投稿する期間(`POST_WINDOW_MS`)の起点を返す。
  *
- * ふつうは、レビューが終わった時刻である。人が頼んだ投稿は、頼んだ時刻を、起点にする。古いレビューを、頼んだ後に、期間切れで、書けなくしないため。
+ * ふつうは、レビューが終わった時刻である。頼んだ投稿は、頼んだ時刻を、起点にする。古いレビューを、頼んだ後に、期間切れで、書けなくしないため。
  *
  * @param finishedAt レビューが終わった時刻。
- * @param requestedAt 人が頼んだ時刻。頼んでいなければ null。
+ * @param requestedAt 頼んだ時刻。頼んでいなければ null。
  */
 export function reviewPostWindowStart(
   finishedAt: Date,

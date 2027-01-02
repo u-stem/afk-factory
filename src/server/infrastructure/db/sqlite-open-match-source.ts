@@ -15,7 +15,7 @@ import {
   UNFINISHED,
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
-// 元の Issue が、完了した後も開いたまま残っているタスク。閉じたと読めたものと、人が残すと決めたものは除く。
+// 元の Issue が、完了した後も開いたまま残っているタスク。閉じたと読めたものと、残すと決めたものは除く。
 const LEFT_OPEN = sql`${workItems.id} IN (
   SELECT ${githubIssues.workItemId} FROM ${githubIssues}
   JOIN ${githubIssueLeftovers} ON ${githubIssueLeftovers.githubNodeId} = ${githubIssues.githubNodeId}

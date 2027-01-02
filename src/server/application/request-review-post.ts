@@ -7,6 +7,7 @@ import type {
 } from "@/server/application/ports/review-post-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { requestStandingOf } from "@/server/application/review-post-request-standing";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { judgeRequestedPost } from "@/server/domain/review-post";
 
 /**
@@ -36,20 +37,24 @@ type RequestReviewPostResult =
 
 export type RequestReviewPost = (
   id: string,
-  input: { readonly runId: string },
+  input: {
+    readonly runId: string;
+    /** 頼んだ入口。頼んだ印と一緒に残す。 */
+    readonly entry: DecisionEntry;
+  },
 ) => Promise<RequestReviewPostResult>;
 
 /**
- * 投稿していないレビューを、人が「GitHub に投稿する」で、あとから投稿するよう頼むユースケースを作る。
+ * 投稿していないレビューを、人が「GitHub に投稿する」で、または任せたエージェントが、あとから投稿するよう頼むユースケースを作る。
  *
  * 書くのは、このユースケースではない。頼んだ印を書く(`ReviewPostStore.requestPost`)だけで、書くのは、見張りの投稿の段(`createPostPullRequestReviews`)である。
  * 書く関所は、ふつうの投稿と同じである。投稿の実装は、1つしかない。
- * 人が押したことが、この1件の同意なので、「レビューの投稿」が切れていても頼める。「PR のレビュー」が切れていれば、頼めない。
+ * 人が押したこと(か、書き込みを任せたエージェントが頼んだこと)が、この1件の同意なので、「レビューの投稿」が切れていても頼める。「PR のレビュー」が切れていれば、頼めない。
  *
  * 次をすべて確かめる。外れたら、何も書かない。
  * 1. タスクが確認待ちのレビューで、「PR のレビュー」が入っている
- * 2. 人が読んだ実行(`runId`)が、報告を持つ最新の実行である。やり直した後の新しい結果を、読まずに投稿しない
- * 3. 投稿の記録がないか、人が頼めば投稿できる理由で投稿しなかった記録である(`reviewPostRequestStanding`)。すでに頼んであれば、何も書かずに成功する。押し直しや、重なった呼び出しで、2回書かないため
+ * 2. 頼む側が読んだ実行(`runId`)が、報告を持つ最新の実行である。やり直した後の新しい結果を、読まずに投稿しない
+ * 3. 投稿の記録がないか、頼めば投稿できる理由で投稿しなかった記録である(`reviewPostRequestStanding`)。すでに頼んであれば、何も書かずに成功する。押し直しや、重なった呼び出しで、2回書かないため
  * 4. PR が開いていて、先頭がレビューした版のままである(`judgeRequestedPost`)。動いていれば、報告は古い版についての文なので、書かない。「やり直す」でレビューをもう一度行う
  * PR を読んだ後に、1から3をもう一度確かめる。読んでいる間に、タスクか投稿の記録が動いたかもしれないためである。この確かめから書き込みまで、await を挟まない。
  * 見張りは、書く直前に、PR をもう一度読んで、同じことを確かめる。
@@ -119,6 +124,7 @@ export function createRequestReviewPost(deps: {
     const written = deps.store.requestPost(
       again.review.reviewId,
       deps.clock.now(),
+      input.entry,
     );
     if (written === "not_requestable") return { ok: false, reason: "conflict" };
     if (written === "requested") deps.onRequested();

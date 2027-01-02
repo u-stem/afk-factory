@@ -56,6 +56,23 @@ function WorkRequestsRow({ enabled }: { enabled: boolean }) {
   );
 }
 
+// 「GitHub への書き込み」の行。
+function GithubWritesRow({ enabled }: { enabled: boolean }) {
+  const writes = useFactorySwitch(
+    "mcpGithubWrites",
+    enabled,
+    "GitHub への書き込みを切り替えられませんでした。もう一度試してください。",
+  );
+  return (
+    <SwitchSettingRow
+      title="GitHub への書き込み"
+      description="エージェントが PR を閉じ、レビューを投稿し、残った Issue を閉じます。"
+      checked={writes.checked}
+      onCheckedChange={(next) => void writes.setChecked(next)}
+    />
+  );
+}
+
 /**
  * 設定の画面の「MCP」のページの、「任せる操作」の箱。MCP で接続したエージェントに任せる操作の入切を置く。
  *
@@ -70,6 +87,7 @@ export function McpDelegationGroup({ factory }: { factory: Factory | null }) {
       <DocumentApprovalRow enabled={factory.settings.mcpDocumentApproval} />
       <ResultAnswersRow enabled={factory.settings.mcpResultAnswers} />
       <WorkRequestsRow enabled={factory.settings.mcpWorkRequests} />
+      <GithubWritesRow enabled={factory.settings.mcpGithubWrites} />
     </SettingGroup>
   );
 }

@@ -39,7 +39,7 @@ export type HandoffCandidate = {
   readonly trusted: boolean;
   /** 投稿の記録の状態。記録がなければ null。 */
   readonly post: ReviewPostState | null;
-  /** 人が「GitHub に投稿する」を頼んだ印があるか。頼んで、まだ記録がないレビューは、書くのを待つ。 */
+  /** あとからの投稿を頼んだ印があるか。頼んで、まだ記録がないレビューは、書くのを待つ。 */
   readonly postRequested: boolean;
   /** レビューの実行が終わった時刻。投稿と同じ期間(`POST_WINDOW_MS`)を過ぎたレビューは、渡さない。 */
   readonly finishedAt: Date;

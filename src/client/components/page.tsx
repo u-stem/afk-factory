@@ -7,7 +7,11 @@ import {
   type PageCommandGroup,
   useProvidePageCommands,
 } from "@/client/components/page-commands";
-import { TabBody, TabSwipe } from "@/client/components/tab-swipe";
+import {
+  TabBodies,
+  type TabPanels,
+  TabSwipe,
+} from "@/client/components/tab-swipe";
 import { WrappedText } from "@/client/components/wrapped-text";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
@@ -58,7 +62,8 @@ export function HeaderBack({
  * 長い本文を読んでいる途中でも、「戻る」と操作まで戻らずに済むようにするため。
  * 読み上げの順は、帯、見出し、本文になる。
  *
- * `tabs` を渡すと、見出しの下、本文の上にタブの並び(`PageTabs`)を置く。`aside` があるときは、本文の列の上に置く。
+ * `tabs` を渡すと、見出しの下にタブの並び(`PageTabs`)を、その下にタブの本文を置く。`aside` があるときは、本文の列の上に置く。
+ * そのとき `children` は使わない。本文は、タブごとに `tabs` が持つ。
  *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
@@ -74,6 +79,7 @@ export function HeaderBack({
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
+ * @param tabs タブの並びと、タブごとの本文。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
 export function Page({
@@ -99,7 +105,7 @@ export function Page({
   pullArea?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
-  tabs?: ReactNode;
+  tabs?: { readonly list: ReactNode; readonly panels: TabPanels } | undefined;
   commands?: PageCommandGroup | undefined;
   children?: ReactNode;
 }) {
@@ -171,9 +177,9 @@ export function Page({
           ) : (
             <TabSwipe>
               <div className={aside === undefined ? "mt-6" : undefined}>
-                {tabs}
+                {tabs.list}
               </div>
-              <TabBody>{children}</TabBody>
+              <TabBodies panels={tabs.panels} />
             </TabSwipe>
           )}
         </div>

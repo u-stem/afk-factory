@@ -99,6 +99,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       mcpDocumentApproval: settings.mcpDocumentApproval,
       mcpResultAnswers: settings.mcpResultAnswers,
       mcpWorkRequests: settings.mcpWorkRequests,
+      mcpGithubWrites: settings.mcpGithubWrites,
       autoUpdate: settings.autoUpdate,
       autoUpdateIntervalHours: settings.autoUpdateIntervalHours,
       timeLimitMinutes: settings.timeLimitMinutes,

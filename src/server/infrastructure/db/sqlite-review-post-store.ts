@@ -17,6 +17,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import {
   attemptsAfterBegin,
@@ -69,7 +70,7 @@ const POSTING_ID = 1;
 // 投稿の候補にするタスクの状態。結果が出たタスクと、完了にしたタスク。
 const POSTABLE_STATUSES = ["reported", "done"] as const;
 
-// 人が頼めるタスクの状態。結果を読んでいる確認待ちだけである。完了にしたタスクは、頼めない。
+// 投稿を頼めるタスクの状態。結果を読んでいる確認待ちだけである。完了にしたタスクは、頼めない。
 const REQUESTABLE_STATUSES = ["reported"] as const;
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
@@ -231,7 +232,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           isNull(workItems.deletedAt),
           inArray(workItems.status, [...where.statuses]),
           isLatestRunOfItem(db),
-          // 人が頼んだ投稿は、確認待ちの間だけ書く。タスクを完了にしたら、頼みは取り下げたものとして書かない。
+          // 頼んだ投稿は、確認待ちの間だけ書く。タスクを完了にしたら、頼みは取り下げたものとして書かない。
           or(
             isNull(pullRequestReviews.postRequestedAt),
             eq(workItems.status, "reported"),
@@ -345,7 +346,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       )[0];
     },
 
-    requestPost(reviewId, at) {
+    requestPost(reviewId, at, entry) {
       return db.transaction(
         (tx) => {
           const asked = tx
@@ -370,7 +371,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .run();
           }
           tx.update(pullRequestReviews)
-            .set({ postRequestedAt: at })
+            .set({ postRequestedAt: at, postRequestedEntry: entry })
             .where(eq(pullRequestReviews.id, reviewId))
             .run();
           return "requested" as const;
@@ -930,6 +931,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           changes: pullRequestReviews.changes,
           diffReadFiles: pullRequestReviews.diffReadFiles,
           requestedAt: pullRequestReviews.postRequestedAt,
+          requestedEntry: pullRequestReviews.postRequestedEntry,
           post: pullRequestReviewPosts,
         })
         .from(pullRequestReviews)
@@ -994,6 +996,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                   .all().length,
           post: row.post === null ? null : toPost(row.post),
           requested: row.requestedAt !== null,
+          requestedEntry: storedDecisionEntry(row.requestedEntry),
           mode,
           reads: {
             started: row.readsStarted,

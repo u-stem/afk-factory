@@ -28,9 +28,15 @@ function viewport() {
  * 付いていく間に人がスクロールしたら、すぐやめる。
  * 付いていく動きは、次の動きを始めるときと、画面を離れるときにだけ止める。付いていかない描画では、続いている動きを止めない。
  *
- * @param position 見せている実行の ID と、いちばん後ろの件の鍵と、実行が進行中か。
+ * 見せていない間(隣のタブに用意しているだけのとき)は、実行がないものとして扱う。見せ始めたときも、実行を替えたときと同じく、動かさない。
+ *
+ * @param log 見せている実行の ID と、いちばん後ろの件の鍵と、実行が進行中か。`shown` は、ログを見せているか。
  */
-export function useFollowBottom(position: LogPosition): void {
+export function useFollowBottom({
+  shown,
+  ...log
+}: LogPosition & { readonly shown: boolean }): void {
+  const position = shown ? log : { ...log, runId: null };
   const seen = useRef(position);
   const follow = useRef(false);
   const frame = useRef(0);

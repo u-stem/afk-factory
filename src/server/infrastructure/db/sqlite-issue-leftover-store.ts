@@ -4,6 +4,7 @@ import type {
   IssueLeftoverStore,
   IssueLeftoverTarget,
 } from "@/server/application/ports/issue-leftover-store";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import type { LeftoverObservation } from "@/server/domain/issue-leftover";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -136,11 +137,43 @@ export function createSqliteIssueLeftoverStore(
       );
     },
 
-    keep(issueId, at) {
+    keep(issueId, at, entry) {
       db.update(githubIssueLeftovers)
-        .set({ keptAt: at })
+        .set({ keptAt: at, keptEntry: entry })
         .where(eq(githubIssueLeftovers.githubNodeId, issueId))
         .run();
+    },
+
+    decisionOf(workItemId) {
+      const row = db
+        .select({
+          keptAt: githubIssueLeftovers.keptAt,
+          keptEntry: githubIssueLeftovers.keptEntry,
+          reason: githubIssueClosures.reason,
+          entry: githubIssueClosures.entry,
+          closedAt: githubIssueClosures.closedAt,
+          gaveUpAt: githubIssueClosures.gaveUpAt,
+        })
+        .from(githubIssues)
+        .leftJoin(
+          githubIssueLeftovers,
+          eq(githubIssueLeftovers.githubNodeId, githubIssues.githubNodeId),
+        )
+        .leftJoin(
+          githubIssueClosures,
+          eq(githubIssueClosures.githubNodeId, githubIssues.githubNodeId),
+        )
+        .where(eq(githubIssues.workItemId, workItemId))
+        .get();
+      if (row === undefined) return undefined;
+      if (row.keptAt !== null) {
+        return { action: "keep", entry: storedDecisionEntry(row.keptEntry) };
+      }
+      // 閉じた後のコメントだけをあきらめた予定は、閉じてあるので、選んだことが効いている。
+      const stands = row.closedAt !== null || row.gaveUpAt === null;
+      return row.reason === "left_open_after_merge" && stands
+        ? { action: "close", entry: storedDecisionEntry(row.entry) }
+        : undefined;
     },
   };
 }

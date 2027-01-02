@@ -50,6 +50,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
           {
             closeReason: c.req.valid("json").reason,
             prNumber: c.req.valid("json").prNumber,
+            entry: "screen",
           },
         );
         if (result.ok) return c.body(null, 204);
@@ -75,6 +76,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
           {
             closeReason: c.req.valid("json").reason,
             prNumber: c.req.valid("json").prNumber,
+            entry: "screen",
           },
         );
         if (result.ok) return c.body(null, 204);
@@ -111,7 +113,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       async (c) => {
         const result = await useCases.requestReviewPost(
           c.req.valid("param").id,
-          { runId: c.req.valid("json").runId },
+          { runId: c.req.valid("json").runId, entry: "screen" },
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -204,10 +206,10 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       pathParams(idPath),
       jsonBody(leftoverIssueBody),
       (c) => {
-        const result = useCases.decideLeftoverIssue(
-          c.req.valid("param").id,
-          c.req.valid("json").action,
-        );
+        const result = useCases.decideLeftoverIssue(c.req.valid("param").id, {
+          action: c.req.valid("json").action,
+          entry: "screen",
+        });
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);

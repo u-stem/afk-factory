@@ -32,6 +32,7 @@ import type {
   RunSummary,
 } from "@/server/application/ports/run-repository";
 import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
+import { storedDecisionEntry } from "@/server/domain/decision-entry";
 import { isFlowPattern } from "@/server/domain/flow-pattern";
 import {
   GATE_DOCUMENTS,
@@ -111,6 +112,7 @@ const RUN_COLUMNS = {
   pushAllowedSha: runs.pushAllowedSha,
   pushAllowedAt: runs.pushAllowedAt,
   closeReason: runs.closeReason,
+  closeEntry: runs.closeEntry,
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
   continuesRunId: runs.continuesRunId,
@@ -148,6 +150,7 @@ type RunRow = Omit<
   | "fixStageSpent"
   | "pauseReason"
   | "closeReason"
+  | "closeEntry"
   | "pattern"
   | "placeKind"
   | "report"
@@ -168,6 +171,7 @@ type RunRow = Omit<
   readonly fixStageSpent: string | null;
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
+  readonly closeEntry: string | null;
   readonly pattern: string | null;
   readonly placeKind: string | null;
 };
@@ -303,6 +307,7 @@ function toRunSummary(
       fixStageSpent: readSpend(parseJsonColumn(row.fixStageSpent)),
       pauseReason,
       closeReason,
+      closeEntry: storedDecisionEntry(row.closeEntry),
       pattern,
       placeKind,
     };

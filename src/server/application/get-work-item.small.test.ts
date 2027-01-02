@@ -6,7 +6,10 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
-import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
+import type {
+  IssueLeftoverTarget,
+  LeftoverDecision,
+} from "@/server/application/ports/issue-leftover-store";
 import type {
   Audited,
   AuditLookup,
@@ -146,6 +149,7 @@ const RUN: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,
@@ -300,6 +304,8 @@ function setUp(
     closure?: IssueClosureRecord;
     /** 元の Issue が残っていないかを確かめる対象。省くと、対象でない。 */
     leftover?: IssueLeftoverTarget;
+    /** マージの後に残った Issue について、選んだこと。省くと、何も選んでいない。 */
+    decision?: LeftoverDecision;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
     /** 状態の履歴の最後の1行の入口。省くと、残っていない。 */
@@ -425,7 +431,10 @@ function setUp(
         id === REVIEW_LINK.id ? intake.reviewPullRequest : intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
     },
-    leftovers: { findTarget: () => intake.leftover },
+    leftovers: {
+      findTarget: () => intake.leftover,
+      decisionOf: () => intake.decision,
+    },
     runs: {
       // 控えは、PR を作った実行の ID で引く。ほかの ID では、何もない。
       prBodies: (originRunId) =>
@@ -600,6 +609,7 @@ describe("createGetWorkItem", () => {
       runningFix: null,
       doneReason: null,
       issueClose: null,
+      issueDecidedOverMcp: null,
       issueLeftover: null,
       review: null,
       audit: null,
@@ -3282,5 +3292,30 @@ describe("the audit of the merged pull request", () => {
     });
 
     expect(found?.auditRequestable).toBe(false);
+  });
+});
+
+describe("the choice about a left open Issue that was made over MCP", () => {
+  const decidedOf = (
+    decision: LeftoverDecision,
+    status: WorkItem["status"] = "done",
+  ) =>
+    setUp({ ...ITEM, status }, undefined, "succeeded", undefined, [], {
+      decision,
+    })("id-1")?.issueDecidedOverMcp;
+
+  test.each(["close", "keep"] as const)("is told (%s)", (action) => {
+    expect(decidedOf({ action, entry: "mcp" })).toBe(action);
+  });
+
+  test.each(["screen", "phone", null] as const)(
+    "is not told for a choice from %s",
+    (entry) => {
+      expect(decidedOf({ action: "close", entry })).toBeNull();
+    },
+  );
+
+  test("is not told for an item that is not done", () => {
+    expect(decidedOf({ action: "close", entry: "mcp" }, "todo")).toBeNull();
   });
 });

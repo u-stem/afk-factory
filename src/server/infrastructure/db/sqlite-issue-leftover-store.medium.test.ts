@@ -281,6 +281,7 @@ describe("record", () => {
           unreadableAt: null,
           closedSeenAt: FIRST,
           keptAt: null,
+          keptEntry: null,
         },
       ]);
     },
@@ -299,7 +300,7 @@ describe("keep", () => {
       FIRST,
     );
 
-    store.keep("I_a", SECOND);
+    store.keep("I_a", SECOND, "screen");
 
     expect([listedIds(), store.findTarget("a")]).toEqual([["b"], undefined]);
   });
@@ -314,7 +315,7 @@ describe("keep", () => {
       store = createSqliteIssueLeftoverStore(db);
       addMerged("a");
       store.record(new Map([["I_a", "open"]]), FIRST);
-      store.keep("I_a", FIRST);
+      store.keep("I_a", FIRST, "screen");
       store.record(new Map([["I_a", "open"]]), SECOND);
       db.$client.close();
 
@@ -325,5 +326,85 @@ describe("keep", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("decisionOf", () => {
+  // 閉じる予定の行を足す。`changes` で、理由と、あきらめたかと、入口を変える。
+  function addClosure(
+    changes: Partial<typeof githubIssueClosures.$inferInsert> = {},
+  ) {
+    db.insert(githubIssueClosures)
+      .values({
+        githubNodeId: "I_a",
+        requestedAt: FIRST,
+        reason: "left_open_after_merge",
+        entry: "mcp",
+        ...changes,
+      })
+      .run();
+  }
+
+  function readOpen() {
+    addMerged("a");
+    store.record(new Map([["I_a", "open"]]), FIRST);
+  }
+
+  test("answers nothing for an Issue that nobody decided about", () => {
+    readOpen();
+
+    expect(store.decisionOf("a")).toBeUndefined();
+  });
+
+  test("answers who chose to keep the Issue open", () => {
+    readOpen();
+
+    store.keep("I_a", SECOND, "mcp");
+
+    expect(store.decisionOf("a")).toEqual({ action: "keep", entry: "mcp" });
+  });
+
+  test("answers who chose to close the Issue", () => {
+    readOpen();
+
+    addClosure();
+
+    expect(store.decisionOf("a")).toEqual({ action: "close", entry: "mcp" });
+  });
+
+  test("answers an unknown entry as none", () => {
+    readOpen();
+
+    addClosure({ entry: "carrier_pigeon" });
+
+    expect(store.decisionOf("a")).toEqual({ action: "close", entry: null });
+  });
+
+  test.each([
+    ["gave up", { gaveUpAt: SECOND }],
+    ["was made by the completion", { reason: "no_change_needed" }],
+  ])("does not count a plan to close that %s", (_case, changes) => {
+    readOpen();
+
+    addClosure(changes);
+
+    expect(store.decisionOf("a")).toBeUndefined();
+  });
+
+  test("still answers who closed the Issue when only its comment was given up", () => {
+    readOpen();
+
+    addClosure({ closedAt: FIRST, gaveUpAt: SECOND });
+
+    expect(store.decisionOf("a")).toEqual({ action: "close", entry: "mcp" });
+  });
+
+  test("counts the choice to keep over a plan that gave up", () => {
+    readOpen();
+    addClosure({ gaveUpAt: SECOND });
+
+    store.keep("I_a", SECOND, "screen");
+
+    expect(store.decisionOf("a")).toEqual({ action: "keep", entry: "screen" });
   });
 });
