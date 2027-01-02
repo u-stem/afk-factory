@@ -4,7 +4,7 @@ import type { CiFinding } from "@/server/domain/ci-exposure";
 import { ciSection } from "@/server/domain/ci-section";
 
 const POLICY_NOTICE = [
-  "既定の `workflowChanges`（`hold`）はエージェントが人の承認なしにワークフローを変えることを防ぎます。既にあるワークフローがエージェントの push したコードを CI の secrets や権限とともに動かすことは防ぎません。",
+  "既定の `workflowChanges`（`hold`）は承認のないワークフローの変更が push されることを防ぎます。既にあるワークフローがエージェントの push したコードを CI の secrets や権限とともに動かすことは防ぎません。",
   "この方針は設定のファイルの `workflowChanges` で変えられます。",
 ].join("\n\n");
 

@@ -100,6 +100,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       mcpResultAnswers: settings.mcpResultAnswers,
       mcpWorkRequests: settings.mcpWorkRequests,
       mcpGithubWrites: settings.mcpGithubWrites,
+      mcpWorkflowApproval: settings.mcpWorkflowApproval,
       autoUpdate: settings.autoUpdate,
       autoUpdateIntervalHours: settings.autoUpdateIntervalHours,
       timeLimitMinutes: settings.timeLimitMinutes,

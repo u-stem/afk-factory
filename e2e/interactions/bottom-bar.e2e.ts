@@ -10,7 +10,7 @@
 
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { barGround, misreportBar, watchGround } from "./bar-ground";
 import { openScreen } from "./screen";
@@ -64,6 +64,110 @@ test("the mark of the shown screen slides sideways only, also from a scrolled sc
   ]);
   expect(mark?.x).toBeCloseTo(chosen?.x ?? 0, 0);
   expect(mark?.width).toBeCloseTo(chosen?.width ?? 0, 0);
+});
+
+test("the mark moves as soon as an item is pressed, before the screen is read", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/overview", "統計");
+  // 一覧の読み終わりを止めておく。
+  const gate = Promise.withResolvers<void>();
+  await page.route(/\/api\/work-items(\?|$)/, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const items = bar(page).getByRole("link", { name: "タスク" });
+  const stats = bar(page).getByRole("link", { name: "統計" });
+  const colorOf = (link: Locator) =>
+    link.evaluate((element) => getComputedStyle(element).color);
+  const chosen = await colorOf(stats);
+
+  await items.click();
+
+  const offset = async () => {
+    const [mark, item] = await Promise.all([
+      barGround(page).boundingBox(),
+      items.boundingBox(),
+    ]);
+    return Math.round((mark?.x ?? 0) - (item?.x ?? 0));
+  };
+  await expect.poll(offset).toBe(0);
+  expect(await colorOf(items)).toBe(chosen);
+  // 画面は、まだ統計のままである。読み上げには、描いている画面を伝える。
+  await expect(
+    page.getByRole("heading", { level: 1, name: "統計" }),
+  ).toBeVisible();
+  await expect(stats).toHaveAttribute("aria-current", "page");
+
+  gate.resolve();
+  await expect(items).toHaveAttribute("aria-current", "page");
+});
+
+test("the mark is drawn before the next screen is built, and never turns back", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/overview", "統計");
+  const menu = bar(page).getByRole("link", { name: "メニュー" });
+  // 画面を移り始める前に、印の移ったコマが描かれたかを覚える。移り先を組み立てる間は、コマが描かれないため。
+  await menu.evaluate((item) => {
+    const before = getComputedStyle(item).color;
+    let drawn = false;
+    const look = () => {
+      if (getComputedStyle(item).color === before) requestAnimationFrame(look);
+      // ここは描く前に呼ばれる。描かれた後に呼ばれるまで待つ。
+      else setTimeout(() => (drawn = true));
+    };
+    look();
+    const original = history.pushState.bind(history);
+    history.pushState = (...args) => {
+      document.documentElement.dataset.drawnFirst = String(drawn);
+      original(...args);
+    };
+  });
+
+  const seen = await watchGround(page, async () => {
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-current", "page");
+  });
+
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-drawn-first",
+    "true",
+  );
+  const places = seen.map(({ x }) => x);
+  expect(places).toEqual(places.toSorted((a, b) => a - b));
+});
+
+test("the mark turns back at once when the move is given up", async ({
+  page,
+}) => {
+  await openScreen(page, "/proposals", "提案");
+  // 一覧も、戻る先の提案も、読み終わりを止めておく。
+  const gate = Promise.withResolvers<void>();
+  await page.route(
+    /\/api\/(work-items(\?|$)|audit-proposals)/,
+    async (route) => {
+      await gate.promise;
+      await route.continue();
+    },
+  );
+  const offsetTo = async (name: string) => {
+    const [mark, item] = await Promise.all([
+      barGround(page).boundingBox(),
+      bar(page).getByRole("link", { name }).boundingBox(),
+    ]);
+    return Math.round((mark?.x ?? 0) - (item?.x ?? 0));
+  };
+  await bar(page).getByRole("link", { name: "タスク" }).click();
+  await expect.poll(() => offsetTo("タスク")).toBe(0);
+
+  await page.goBack({ waitUntil: "commit" });
+
+  await expect.poll(() => offsetTo("統計")).toBe(0);
+  gate.resolve();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "提案" }),
+  ).toBeVisible();
 });
 
 test("pressing the shown screen goes back to its top", async ({ page }) => {

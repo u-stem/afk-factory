@@ -416,7 +416,10 @@ describe("DIFF_OPTIONS", () => {
         (match) => match[1] ?? "",
       );
     const guards = optionsIn(/const DIFF_GUARDS = \[[^\]]*\]/);
-    const own = optionsIn(/async function textDiff\([\s\S]*?\.\.\.DIFF_GUARDS/);
+    // `textDiff` は、この引数だけを、2つのコミットの前に渡す。
+    const own = optionsIn(
+      /const UNIFIED_DIFF_ARGS = \[[\s\S]*?\.\.\.DIFF_GUARDS/,
+    );
     expect([...own, ...guards]).toEqual(DIFF_OPTIONS);
   });
 });

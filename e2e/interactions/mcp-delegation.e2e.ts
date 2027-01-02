@@ -1,5 +1,5 @@
 /**
- * 設定の「MCP」のページの「任せる操作」のスイッチを、キーボードで切ると、保存されることを確かめる。
+ * 設定の「MCP」のページの「任せる操作」のスイッチを、キーボードで切り替えると、保存されることを確かめる。
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 決まりの SSOT は docs/ui/settings.md の「「MCP」のページ」にある。
@@ -83,4 +83,22 @@ test("turning the delegation of GitHub writes off by the keyboard saves it", asy
   await expect
     .poll(async () => (await savedSettings(factory.url)).mcpGithubWrites)
     .toBe(false);
+});
+
+test("turning the delegation of workflow approval on by the keyboard saves it", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/mcp`, "設定");
+  const approval = page.getByRole("switch", {
+    name: "ワークフローの変更の承認",
+  });
+  await expect(approval).not.toBeChecked();
+
+  await approval.press("Space");
+
+  await expect(approval).toBeChecked();
+  await expect
+    .poll(async () => (await savedSettings(factory.url)).mcpWorkflowApproval)
+    .toBe(true);
 });

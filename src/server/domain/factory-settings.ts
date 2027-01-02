@@ -152,6 +152,12 @@ export type FactorySettings = LimitSettings & {
    */
   readonly mcpGithubWrites: boolean;
   /**
+   * true なら、MCP の入口が、CI のファイルの変更で push の前に止めた実行の、差分を読むツールと、push を許すツールを持つ。切れば、そのツールはない。
+   * 既定は false。変えた CI は、マージの前に動き、リポジトリの秘密に届きうるためである。
+   * エージェントが自分で制限を解けないよう、切り替えられるのは画面だけである。この Mac でシェルを使えるものは、止められない。
+   */
+  readonly mcpWorkflowApproval: boolean;
+  /**
    * true なら、サーバーが、新しいリリースを見つけたとき、動いている作業がない合間に、自分で更新を始める(`update-run.ts`)。
    * 入れると、main に入ったリリースのコードが、人が押さなくても、この Mac で動く。そのため、利用者の側の MCP の入口からは入れられない。
    * 自動進行(`autoRun`)とは別で、自動進行が切れていても働く。既定は false。
@@ -252,6 +258,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   mcpResultAnswers: true,
   mcpWorkRequests: true,
   mcpGithubWrites: true,
+  mcpWorkflowApproval: false,
   autoUpdate: false,
   autoUpdateIntervalHours: 3,
   timeLimitMinutes: 60,
@@ -315,6 +322,7 @@ const BOOLEAN_FIELDS = [
   "mcpResultAnswers",
   "mcpWorkRequests",
   "mcpGithubWrites",
+  "mcpWorkflowApproval",
   "autoUpdate",
 ] as const satisfies readonly (keyof FactorySettings)[];
 

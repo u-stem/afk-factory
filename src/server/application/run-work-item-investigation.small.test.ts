@@ -115,6 +115,7 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -482,6 +483,7 @@ function setUp(options: Options = {}) {
       },
       treeDiff: async () => [],
       writeTextDiff: async () => "",
+      fullContextDiff: async () => "",
       textDiff: async () =>
         "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const isReady = 0;\n+const isReady = 1;\n",
       listSymlinks: async () => [],

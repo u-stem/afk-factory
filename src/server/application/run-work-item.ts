@@ -1584,7 +1584,7 @@ function pauseForUsageLimit(
 
 // CI のファイルの変更で止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
 // 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
-// 止めたコミットと時刻を書き、承認した記録を消す。前もって書き込まれた承認を効かせないため。
+// 止めたコミットと時刻を書き、承認した記録(入口も)を消す。前もって書き込まれた承認を効かせないため。
 // タスクと実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForCiFiles(
   deps: RunWorkItemDeps,
@@ -1607,6 +1607,7 @@ function pauseForCiFiles(
       heldAt: now,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      pushAllowedEntry: null,
     },
   });
 }

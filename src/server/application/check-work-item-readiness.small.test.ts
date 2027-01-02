@@ -122,6 +122,7 @@ const PAUSED_FOR_LIMIT: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,

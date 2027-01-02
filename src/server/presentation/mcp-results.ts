@@ -2,7 +2,9 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { INTAKE_FAILURE_REASONS } from "@/server/application/github-intake-status";
+import { CI_FILE_CHANGES } from "@/server/application/list-ci-files";
 import { REPO_CONFIG_PROBLEMS } from "@/server/application/ports/repo-config";
+import { WORKFLOW_UNREAD_REASONS } from "@/server/application/read-workflow-changes";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import { AUTO_REVIEW_REASONS } from "@/server/domain/auto-review";
 import { CHANGE_REQUEST_ENTRY_KINDS } from "@/server/domain/change-request";
@@ -10,6 +12,7 @@ import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
+import { CI_FILE_KINDS } from "@/server/domain/ci-files";
 import {
   CI_FAILURE_CAUSES,
   CI_REPAIR_REASONS,
@@ -1210,4 +1213,32 @@ export const leftoverIssueList = z.object({
       digest: z.string(),
     }),
   ),
+});
+
+/** CI のファイルの変更の、読んで判断する中身。指紋(`digest`)は、この形の JSON から作る。パスと差分は、エージェントが書いた文。 */
+export const workflowChangesContent = z.object({
+  runId: z.string(),
+  head: z.string(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      change: z.enum(CI_FILE_CHANGES),
+      kind: z.enum(CI_FILE_KINDS),
+      modeChange: z
+        .object({ before: z.string(), after: z.string() })
+        .nullable(),
+      added: count.nullable(),
+      deleted: count.nullable(),
+      diff: z.string().nullable(),
+      hiddenCharacters: count,
+      unread: z.enum(WORKFLOW_UNREAD_REASONS).nullable(),
+    }),
+  ),
+  omitted: count,
+  approvable: z.boolean(),
+});
+
+/** 承認を待つ、CI のファイルの変更。 */
+export const waitingWorkflowChanges = workflowChangesContent.extend({
+  digest: z.string(),
 });
