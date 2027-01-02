@@ -339,9 +339,9 @@ html[data-reordering] * {
   }
 
   /* スマホでは、帯の下に、下の帯との隙間ができる。文書の切れ端が見えないよう、隙間を地の色で埋める。 */
+  /* 2px だけ重ねる。留まる帯は、底の端数が塗られず、文書が細く見えることがあるため。 */
   :root:has([data-decision-bar]:not([inert] *)) [data-bottom-bar]::before {
-    top: 0;
-    translate: none;
+    top: -2px;
     background: var(--background);
   }
 

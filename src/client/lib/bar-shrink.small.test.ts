@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { nextBarShrink, wideAt } from "@/client/lib/bar-shrink";
+import { carriedTo, nextBarShrink, wideAt } from "@/client/lib/bar-shrink";
 
 const END = 2000;
 
@@ -29,16 +29,22 @@ describe("nextBarShrink", () => {
   test("does not shrink on a page that hardly scrolls", () => {
     expect(smallAfter([12, 159], 159)).toBe(false);
   });
+});
 
-  test("keeps its size while a page that is read to its end grows", () => {
-    const atEnd = nextBarShrink(wideAt(END), END, END);
-
-    expect(nextBarShrink(atEnd, END + 400, END + 400).small).toBe(false);
+describe("carriedTo", () => {
+  test("keeps the whole bar where the page moved by itself", () => {
+    expect(carriedTo(wideAt(100), 900)).toEqual(wideAt(900));
   });
 
-  test("stays small while a page that is read to its end grows", () => {
-    const atEnd = nextBarShrink(wideAt(0), END, END);
+  test("keeps the small bar where the page moved by itself", () => {
+    const small = nextBarShrink(wideAt(0), 400, END);
 
-    expect(nextBarShrink(atEnd, END + 400, END + 400).small).toBe(true);
+    expect(carriedTo(small, 900)).toEqual({ small: true, turn: 900 });
+  });
+
+  test("is wide when the page moved to its top by itself", () => {
+    const small = nextBarShrink(wideAt(0), 400, END);
+
+    expect(carriedTo(small, 0)).toEqual(wideAt(0));
   });
 });

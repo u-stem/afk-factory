@@ -5,22 +5,14 @@
  *
  * `turn` は、流す向きが変わった所の、ページの位置(px)である。
  * 元の大きさの間はいちばん上の位置を、縮んでいる間はいちばん下の位置を覚え、そこからの距離で切り替える。
- * `atEnd` は、ページの終わりにいるか。
  */
-export type BarShrink = {
-  readonly small: boolean;
-  readonly turn: number;
-  readonly atEnd: boolean;
-};
+export type BarShrink = { readonly small: boolean; readonly turn: number };
 
 // 向きを変えてから、切り替えるまでの距離(px)。指の小さな揺れで、伸び縮みしないため。
 const TURN_DISTANCE_PX = 12;
 
 // 流せる長さが、これより短いページでは、縮めない(px)。縮めても、見える所がほとんど増えないため。
 const WORTH_PX = 160;
-
-// 終わりにいるとみなす、終わりからのずれ(px)。位置は小数になり、終わりの値に届かないことがあるため。
-const END_SLACK_PX = 1;
 
 /**
  * その位置で、元の大きさでいる様子。ここから下へ流した距離を測り直す。
@@ -29,15 +21,27 @@ const END_SLACK_PX = 1;
  * @returns 次の `nextBarShrink` に渡す様子。
  */
 export function wideAt(y: number): BarShrink {
-  return { small: false, turn: y, atEnd: false };
+  return { small: false, turn: y };
 }
 
 /**
- * スクロールの後の様子を返す。
+ * 人が流したのではなく、画面が自分で移った後の様子。大きさは変えず、そこから測り直す。
+ *
+ * ページの一番上へ移ったときだけは、元の大きさにする。
+ *
+ * @param state 今の様子。
+ * @param y 移った後の、ページの位置(px)。
+ * @returns 次の様子。
+ */
+export function carriedTo(state: BarShrink, y: number): BarShrink {
+  return y <= 0 ? wideAt(0) : { small: state.small, turn: y };
+}
+
+/**
+ * 人が流した後の様子を返す。
  *
  * ページの一番上では、必ず元の大きさにする。
  * iOS の跳ね返りは、ページの範囲の外の位置を知らせるので、範囲に収めてから測る。
- * 終わりにいるままページが伸びたとき(作業ログの追従)は、人が流したのではないので、大きさを変えない。
  *
  * @param state 今の様子。
  * @param scrollY 今の位置(px)。
@@ -51,11 +55,9 @@ export function nextBarShrink(
 ): BarShrink {
   const y = Math.max(0, Math.min(scrollY, maxScrollY));
   if (y === 0 || maxScrollY < WORTH_PX) return wideAt(y);
-  const atEnd = maxScrollY - y <= END_SLACK_PX;
   const { small } = state;
-  if (atEnd && state.atEnd) return { small, turn: y, atEnd };
   const turn = small ? Math.max(state.turn, y) : Math.min(state.turn, y);
   return Math.abs(y - turn) >= TURN_DISTANCE_PX
-    ? { small: !small, turn: y, atEnd }
-    : { small, turn, atEnd };
+    ? { small: !small, turn: y }
+    : { small, turn };
 }

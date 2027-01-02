@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { RevealTarget } from "@/client/features/work-items/lib/work-log";
+import { noteOwnScroll } from "@/client/lib/own-scroll";
 
 function landOn(entryId: string | null): void {
   const row =
@@ -10,6 +11,7 @@ function landOn(entryId: string | null): void {
       : document.querySelector(`[data-log-entry="${CSS.escape(entryId)}"]`);
   if (row === null) window.scrollTo({ top: 0, behavior: "instant" });
   else row.scrollIntoView({ block: "start", behavior: "instant" });
+  noteOwnScroll(window.scrollY);
 }
 
 /**

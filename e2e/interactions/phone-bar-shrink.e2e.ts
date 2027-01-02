@@ -9,6 +9,7 @@
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 
 import { openScreen } from "./screen";
 
@@ -148,8 +149,46 @@ for (const width of [390, 375, 320]) {
       };
     };
     await expect.poll(gaps).toEqual({ oneRow: true, apart: true });
+
+    // 見えない箱が、帯や質問のボタンを覆っていない。
+    await link(page, "タスク").click();
+    await expectWide(page);
+    await flow(page, 100);
+    await expectSmall(page, "タスク");
+    await ask(page).click();
+    await expect(
+      page.getByRole("dialog", { name: "アシスタント" }),
+    ).toBeVisible();
   });
 }
+
+test("the facts stay in reach beside the small bar when a task has no main action", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await openScreen(page, showcasePath("/items/:awaiting-input/runs"), /./);
+  await flow(page, 300);
+  await expectSmall(page, "タスク");
+
+  await actions(page).getByRole("button", { name: "項目を見る" }).click();
+
+  await expect(page.getByRole("dialog", { name: "項目" })).toBeVisible();
+});
+
+test("a phone on its side keeps the button for asking free", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await openScreen(page, showcasePath("/items/:screened/runs"), /./);
+  await flow(page, 300);
+  await expectSmall(page, "タスク");
+
+  await ask(page).click();
+
+  await expect(
+    page.getByRole("dialog", { name: "アシスタント" }),
+  ).toBeVisible();
+});
 
 test("the bar stays whole while a section waits for a decision", async ({
   page,
@@ -162,6 +201,118 @@ test("the bar stays whole while a section waits for a decision", async ({
   await flow(page, 300);
 
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(200);
+  await expectWide(page);
+});
+
+test("the bar is whole again when a section starts to wait for a decision", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath(LONG_RESULT), /./);
+  await flow(page, 300);
+  await expectSmall(page, "タスク");
+
+  // 読み直しで、決める操作の帯が現れるのをまねる。
+  await page.evaluate(() => {
+    const decision = document.createElement("div");
+    decision.dataset.decisionBar = "";
+    document.querySelector("main")?.append(decision);
+  });
+
+  await expectWide(page);
+});
+
+// 見本には進行中のタスクがない。応答を書き換えて、進行中で、呼ぶたびに文が増えるログに見せる。
+async function growLog(page: Page): Promise<{ readonly start: () => void }> {
+  const object = z.record(z.string(), z.unknown());
+  let extra = 0;
+  let growing = false;
+  await page.route(/\/api\/work-items\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const item = object.parse(await response.json());
+    await route.fulfill({ response, json: { ...item, status: "running" } });
+  });
+  await page.route(/\/api\/work-items\/[^/]+\/runs$/, async (route) => {
+    const response = await route.fetch();
+    const { items } = z
+      .object({ items: z.array(object) })
+      .parse(await response.json());
+    await route.fulfill({
+      response,
+      json: {
+        items: items.map((run) => ({
+          ...run,
+          phase: "implementing",
+          result: "running",
+          finishedAt: null,
+        })),
+      },
+    });
+  });
+  await page.route(/\/api\/.*\/log$/, async (route) => {
+    const response = await route.fetch();
+    const log = z
+      .object({ entries: z.array(object), headCut: z.boolean() })
+      .parse(await response.json());
+    if (growing) extra += 1;
+    const added = Array.from({ length: extra }, (_, n) => ({
+      kind: "text",
+      id: `added:${n}`,
+      at: "2027-01-01T00:00:00.000Z",
+      text: `増えた文 ${n + 1}\n\n続き`,
+      cut: false,
+      nested: false,
+    }));
+    await route.fulfill({
+      response,
+      json: {
+        ...log,
+        entries: [
+          ...log.entries.filter(({ kind }) => kind !== "end"),
+          ...added,
+        ],
+      },
+    });
+  });
+  return {
+    start: () => {
+      growing = true;
+    },
+  };
+}
+
+test("the bar keeps its size while the page follows a growing log by itself", async ({
+  page,
+}) => {
+  const log = await growLog(page);
+  await openScreen(page, showcasePath("/items/:review/log"), /./);
+  const launches = page.getByRole("button", { name: /^起動/ });
+  // 動いている起動は、開いて始まる。終わった起動も開き、流せる長さにする。
+  await expect(launches.last()).toHaveAttribute("aria-expanded", "true");
+  await launches.first().click();
+  const left = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.scrollHeight -
+        window.innerHeight -
+        window.scrollY,
+    );
+  // 開いた区切りは、伸びながら現れる。伸びきった終わりに着くまで流す。
+  await expect(async () => {
+    await flow(page, (await left()) + 20);
+    expect(await left()).toBeLessThan(1);
+  }).toPass();
+  await expectSmall(page, "タスク");
+  // 終わりのすぐ上で、帯を元に戻しておく。ここからも、増えた文に付いていく。
+  await flow(page, -20);
+  await expectWide(page);
+  const before = await scrollTop(page);
+
+  log.start();
+
+  await expect(page.getByText("増えた文 1")).toBeInViewport({
+    timeout: 15_000,
+  });
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(before + 20);
   await expectWide(page);
 });
 

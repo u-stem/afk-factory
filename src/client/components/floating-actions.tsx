@@ -36,8 +36,12 @@ export function FloatingActions({
         "transition-[translate]",
         BAR_SHRINK_MOTION,
         joinsBar
-          ? // 質問のボタンの左へ寄せ、真ん中を、帯の真ん中に合わせる。2.875rem は操作の高さ、0.625rem は、帯との間である。
-            "in-[:root:has([data-bottom-bar][data-small])]:-translate-x-[calc(var(--bottom-bar-small)+0.625rem)] in-[:root:has([data-bottom-bar][data-small])]:translate-y-[calc(var(--bottom-bar-height)+0.625rem-(var(--bottom-bar-small)-2.875rem)/2)]"
+          ? [
+              // 質問のボタンの左へ寄せ、真ん中を、帯の真ん中に合わせる。2.875rem は操作の高さ、0.625rem は、帯との間である。
+              "max-[30rem]:in-[:root:has([data-bottom-bar][data-small])]:-translate-x-[calc(var(--bottom-bar-small)+0.625rem)] max-[30rem]:in-[:root:has([data-bottom-bar][data-small])]:translate-y-[calc(var(--bottom-bar-height)+0.625rem-(var(--bottom-bar-small)-2.875rem)/2)]",
+              // 30rem は、帯の幅の上限(28rem)と両端の余白である。これより広いと、帯は真ん中に寄り、画面の右端に置く操作とは並ばない。
+              "min-[30rem]:in-[:root:has([data-bottom-bar][data-small])]:translate-y-[calc(var(--bottom-bar-height)-var(--bottom-bar-small))]",
+            ]
           : "in-[:root:has([data-bottom-bar][data-small])]:translate-y-[calc(var(--bottom-bar-height)-var(--bottom-bar-small))]",
       )}
     >

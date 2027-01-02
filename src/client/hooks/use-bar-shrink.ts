@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
-import { type BarShrink, nextBarShrink, wideAt } from "@/client/lib/bar-shrink";
+import {
+  type BarShrink,
+  carriedTo,
+  nextBarShrink,
+  wideAt,
+} from "@/client/lib/bar-shrink";
+import { restsWhereItWasPut } from "@/client/lib/own-scroll";
 
 // 人が決める操作の帯(`DecisionBar`)。画面の幅いっぱいなので、縮めても、空いた所へ降ろせない。
 // 隣のタブに用意しているだけの帯(`inert` の中)は、出ていないので、数えない。
-const DECISION_BAR = "[data-decision-bar]:not([inert] *)";
+const hasDecisionBar = () =>
+  document.querySelector("[data-decision-bar]:not([inert] *)") !== null;
 
 /**
  * スマホの下の帯を、本文を下へ流すと縮め、上へ少し戻すと元に戻す。広い幅では、何も見ない。
  *
  * 画面かタブを移ったら、元の大きさから始める。
- * 移った直後のスクロールは、前に見ていた位置へ戻す動きなので、縮めない。
- * 次の間も、縮めない。
- * - 決める操作の帯が出ている間
+ * 移った直後のスクロールは、前に見ていた位置へ戻す動きなので、大きさを変えない。作業ログが、増えた行に付いていく動きも同じである。
+ * 次の間は、縮めない。
+ * - 決める操作の帯が出ている間。縮んでいる間に現れたら、元に戻す
  * - キーボードで、帯の中を選んでいる間。今いる所が見えなくなるため
  *
  * @param path 見ている画面のパス。
@@ -43,13 +50,16 @@ export function useBarShrink(path: string): {
     if (!onPhone) return;
     let arriving = true;
     const keepsWide = () =>
-      document.querySelector(DECISION_BAR) !== null ||
+      hasDecisionBar() ||
       (byKeyboard.current &&
         document.querySelector("[data-bottom-bar] :focus") !== null);
     const onScroll = () => {
       const y = window.scrollY;
       const end = document.documentElement.scrollHeight - window.innerHeight;
-      const next = arriving ? wideAt(y) : nextBarShrink(state.current, y, end);
+      const next =
+        arriving || restsWhereItWasPut(y)
+          ? carriedTo(state.current, y)
+          : nextBarShrink(state.current, y, end);
       arriving = false;
       apply(next.small && keepsWide() ? wideAt(y) : next);
     };
@@ -70,10 +80,19 @@ export function useBarShrink(path: string): {
     };
   }, [onPhone, apply]);
 
+  const small = smallOn === path;
   const widen = useCallback(() => apply(wideAt(window.scrollY)), [apply]);
+  useEffect(() => {
+    if (!small) return;
+    const observer = new MutationObserver(() => {
+      if (hasDecisionBar()) widen();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [small, widen]);
   const onFocus = useCallback(() => {
     if (byKeyboard.current) widen();
   }, [widen]);
 
-  return { small: smallOn === path, widen, onFocus };
+  return { small, widen, onFocus };
 }

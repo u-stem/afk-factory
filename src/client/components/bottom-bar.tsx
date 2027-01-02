@@ -139,6 +139,13 @@ function BarLink({
   );
 }
 
+// 開いている画面が属する項目。どの項目の画面でもなければ undefined。
+function shownScreen(path: string) {
+  if (isWorkItemsPath(path)) return "workItems";
+  if (belongsToStats(path)) return "stats";
+  return isMenuPath(path) ? "menu" : undefined;
+}
+
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。
  *
@@ -160,17 +167,10 @@ export function BottomBar({
   onAsk: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const shown = useRouterState({
-    select: (state) => {
-      const { pathname } = drawnLocation(state);
-      if (isWorkItemsPath(pathname)) return "workItems";
-      if (belongsToStats(pathname)) return "stats";
-      return isMenuPath(pathname) ? "menu" : undefined;
-    },
-  });
   const path = useRouterState({
     select: (state) => drawnLocation(state).pathname,
   });
+  const shown = shownScreen(path);
   const { small, widen, onFocus } = useBarShrink(path);
   const toTop = () => scrollToTop(reduceMotion);
   const stayOnList = useStayOnList("", toTop);
@@ -210,8 +210,6 @@ export function BottomBar({
         "group/nav fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
         // 帯の周りで本文が切れて見えないよう、下へ向かって地の色に溶かす。
         "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:via-background/78 before:via-55% before:to-transparent",
-        // 帯が縮んだ分だけ、溶かす所も下げる。
-        "before:transition-[translate] before:duration-400 before:ease-[cubic-bezier(0.22,1,0.36,1)] data-small:before:translate-y-[calc(var(--bottom-bar-height)-var(--bottom-bar-small))]",
       )}
     >
       <div className="@container mx-auto flex max-w-md items-end justify-between">
