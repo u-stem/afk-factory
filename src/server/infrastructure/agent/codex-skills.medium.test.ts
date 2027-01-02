@@ -35,9 +35,9 @@ describe("readCodexSkills", () => {
   });
 
   test.each([
-    ["no head", "Steps", ""],
-    ["an empty head", "---\n\n---\nSteps", ""],
-    ["another head", "---\nname: a\n---\nSteps", ""],
+    ["no head", "Steps", "Steps"],
+    ["an empty file", "", ""],
+    ["a head without a description", "---\nname: a\n---\nSteps", "Steps"],
     [
       "a description of many lines",
       "---\ndescription: |\n  One\n  two\n---\n",
@@ -60,13 +60,5 @@ describe("readCodexSkills", () => {
     write("a", "---\ndisable-model-invocation: true\n---\nSteps");
 
     expect(readCodexSkills(ext, ["a"])).toEqual([]);
-  });
-
-  test("refuses a skill with hooks, which would be skipped in silence", () => {
-    write("a", "---\nhooks: { PreToolUse: [] }\n---\nSteps");
-
-    expect(() => readCodexSkills(ext, ["a"])).toThrow(
-      "codex cannot run the hooks of the skill a",
-    );
   });
 });

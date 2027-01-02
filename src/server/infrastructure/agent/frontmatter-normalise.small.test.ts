@@ -170,6 +170,12 @@ describe("normaliseFrontmatter", () => {
       );
     });
 
+    test("drops the keys after a first line with spaces and tabs", () => {
+      const content = "--- \t\nname: lint\nhooks: {}\n---\nbody\n";
+
+      expect(droppedOf("skill", content)).toEqual(["hooks"]);
+    });
+
     test("strips one byte order mark", () => {
       expect(emitted("skill", "\uFEFF---\nname: lint\n---\nbody\n")).toBe(
         '---\nname: "lint"\n---\nbody\n',

@@ -11986,6 +11986,29 @@ describe("a run of a repository that needs the confinement", () => {
       settings,
     } as const;
 
+    test("fails in the same way for the hooks of a skill", async () => {
+      const world = setUp({
+        ...confined,
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: true,
+          stage: { ...PRODUCT_STAGE, skillsWithHooks: ["deploy"] },
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "codex_unsupported",
+        "codex cannot be given yet: the hooks of the skills deploy",
+        [],
+      ]);
+    });
+
     test("starts no agent when the repository has what codex cannot be given", async () => {
       const world = setUp({ ...confined, repositoryStage: WITH_AGENT });
 

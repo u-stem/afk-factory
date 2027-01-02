@@ -62,6 +62,8 @@ function skillsNote(skills: readonly CodexSkill[]): string {
 - 依頼の文が名前を挙げた skill と、説明が作業に当てはまる skill は、始める前に \`SKILL.md\` を読み、その手順に従ってください。
 - 「Skill ツールで呼び出す」は、下のパスの \`SKILL.md\` を読むことです。
 - \`SKILL.md\` が指すほかのファイルは、同じフォルダにあります。
+- 手順の中の \`\${CLAUDE_SKILL_DIR}\` は、その \`SKILL.md\` のあるフォルダに読み替えてください。
+- 手順の中の \`\${CLAUDE_PLUGIN_ROOT}\` は、その2つ上のフォルダに読み替えてください。
 
 ${skills
   .map(
