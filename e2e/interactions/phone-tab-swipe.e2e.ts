@@ -8,7 +8,7 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page } from "@playwright/test";
 
-import { misreportBar, watchGround } from "./bar-ground";
+import { misreportBar, watchFirstMark, watchGround } from "./bar-ground";
 import { drawFinger } from "./finger";
 import { openScreen } from "./screen";
 
@@ -69,6 +69,60 @@ for (const [name, move] of [
     await expect(
       page.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
+  });
+}
+
+for (const [name, move] of [
+  ["a swipe", (page: Page) => drawFinger(page, RIGHT, LEFT)],
+  [
+    "a press",
+    (page: Page) =>
+      page.getByRole("main").locator("nav a", { hasText: "品質" }).click(),
+  ],
+] as const) {
+  test(`what a tab had chosen stays where it is as the tab opens after ${name}`, async ({
+    page,
+  }) => {
+    await openScreen(page, "/stats/overview", "統計");
+    // 隣のタブが用意されてから移る。用意した所から着くときに、中身が動いて見えないことを見る。
+    await expect(page.locator('[data-tab-body="beside"]')).toHaveCSS(
+      "display",
+      "flow-root",
+    );
+    await page.evaluate(() => {
+      const gaps = new Set<number>();
+      Object.assign(window, { gaps });
+      const look = () => {
+        const chosenTile = document.querySelector(
+          '[data-tab-body="shown"] [role="radio"][aria-checked="true"]',
+        );
+        const ground = chosenTile?.querySelector('[aria-hidden="true"]');
+        if (chosenTile !== null && ground !== null && ground !== undefined) {
+          gaps.add(
+            Math.round(
+              ground.getBoundingClientRect().x -
+                chosenTile.getBoundingClientRect().x,
+            ),
+          );
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+
+    await move(page);
+    await expectTab(page, "品質");
+    // 地が滑るとしたら、着いてから400msの間である。その間のコマも数える。
+    await page.evaluate(async () => {
+      for (let frames = 0; frames < 40; frames += 1)
+        await new Promise(requestAnimationFrame);
+    });
+
+    expect(
+      await page.evaluate(() =>
+        "gaps" in window && window.gaps instanceof Set ? [...window.gaps] : [],
+      ),
+    ).toEqual([0]);
   });
 }
 
@@ -144,11 +198,97 @@ test("the name of the tab lights up when the finger lifts, before the tab is rea
   await expectTab(page, "作業ログ");
 });
 
+test("a pressed tab is marked before its body is built", async ({ page }) => {
+  await openScreen(page, "/stats/overview", "統計");
+  const tab = page.getByRole("main").locator("nav a", { hasText: "費用" });
+  const markedFirst = await watchFirstMark(tab);
+
+  await tab.click();
+
+  await expect(page).toHaveURL(/\/stats\/costs/);
+  expect(await markedFirst()).toBe("true");
+});
+
+test("the line stays with the finger while a pressed tab is read", async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  await page.route(/\/api\/.*\/log\b/, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await openScreen(page, showcasePath("/items/:review/runs"), /./);
+  const tab = (text: string) =>
+    page.getByRole("main").locator("nav a", { hasText: text });
+  const leftOf = async (target: Locator) =>
+    (await target.boundingBox())?.x ?? Number.NaN;
+  const line = page.getByRole("main").locator('nav a [aria-hidden="true"]');
+  await tab("作業ログ").click();
+  await expect
+    .poll(async () => (await leftOf(line)) - (await leftOf(tab("作業ログ"))))
+    .toBe(0);
+
+  // 本文はまだ「状況」なので、下線は「状況」から、払った割合だけ寄る。
+  let reached = Number.NaN;
+  await drawFinger(page, RIGHT, { x: RIGHT.x - 60, y: Y }, 16, async () => {
+    reached = await leftOf(line);
+  });
+
+  expect(reached).toBeGreaterThan(await leftOf(tab("状況")));
+  expect(reached).toBeLessThan(await leftOf(tab("作業ログ")));
+  gate.resolve();
+});
+
+test("a pressed tab is marked before it is read, and no longer when it is given up", async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  await page.route(/\/api\/.*\/log\b/, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await openScreen(page, showcasePath("/items/:review/runs"), /./);
+  const tab = (text: string) =>
+    page.getByRole("main").locator("nav a", { hasText: text });
+  const color = (text: string) =>
+    tab(text).evaluate((element) => getComputedStyle(element).color);
+  const chosenColor = await color("状況");
+  // 下線が、どのタブの文字の下にあるか。
+  const lineOffset = (text: string) =>
+    tab(text).evaluate((element) => {
+      const line = element
+        .closest("nav")
+        ?.querySelector('[aria-hidden="true"] > span');
+      const word = element.querySelector("span");
+      return Math.round(
+        (line?.getBoundingClientRect().x ?? 0) -
+          (word?.getBoundingClientRect().x ?? 0) -
+          12,
+      );
+    });
+
+  await tab("作業ログ").click();
+
+  await expect.poll(() => color("作業ログ")).toBe(chosenColor);
+  await expect.poll(() => lineOffset("作業ログ")).toBe(0);
+  // 本文は、まだ「状況」のままである。
+  await expect(shown(page)).toContainText("1回目");
+
+  await tab("状況").click();
+  await expect.poll(() => color("状況")).toBe(chosenColor);
+  await expect.poll(() => lineOffset("状況")).toBe(0);
+  gate.resolve();
+});
+
 test("a swipe from far down a tab starts the next one under the bar, without a jump", async ({
   page,
 }) => {
   await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
   await settled(page);
+  // 設計の図は、後から描かれて、下にあるものを動かす。位置を測る前に待つ。
+  await expect(
+    page.getByRole("img", { name: "図", exact: true }),
+  ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect
     .poll(() => page.evaluate(() => window.scrollY))
