@@ -240,6 +240,7 @@ describe("localNamesOf", () => {
     ["on Alice Example's MacBook Pro", `on ${COMPUTER_PLACEHOLDER}`],
     ["ssh alices-macbook.local", `ssh ${COMPUTER_PLACEHOLDER}.local`],
     ["/Users/alice/Alice Example/a", `~/${PERSON_PLACEHOLDER}/a`],
+    ["Alice Example in /Users/alice/a", `${PERSON_PLACEHOLDER} in ~/a`],
   ])("replaces the names of the person and the computer in %p", (text, out) => {
     expect(replaceLocalFolders(text, named)).toBe(out);
   });
@@ -266,6 +267,15 @@ describe("localNamesOf", () => {
       ]).toEqual([text, false]);
     },
   );
+
+  test("replaces a folder that holds the name as a folder", () => {
+    const names = localNamesOf(
+      { ...PLACES, home: "/Users/Alice Example" },
+      "alice",
+      { person: "Alice Example", computers: [] },
+    );
+    expect(replaceLocalFolders("/Users/Alice Example/a", names)).toBe("~/a");
+  });
 
   test("finds a name that the markup splits", () => {
     expect(revealsLocalName("by Alice **Example**", named)).toBe(true);
