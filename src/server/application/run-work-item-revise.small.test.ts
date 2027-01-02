@@ -9952,6 +9952,23 @@ describe("the recording of a revision run", () => {
     ]).toEqual([true, false]);
   });
 
+  test("drops the recording of an earlier commit when the run no longer changes UI code", async () => {
+    const world = setUp({
+      ...RECORDING,
+      run: { ...PUBLISHING, recording: true },
+      recordings: [recordedAt("e".repeat(40))],
+      addedChanges: [fileChange("src/search.ts")],
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().result,
+      world.runRecordings.rows(),
+      world.captureComments,
+    ]).toEqual(["succeeded", [], []]);
+  });
+
   test("cleans up a recording that stopped on the way before it verifies", async () => {
     const world = setUp({
       ...RECORDING,

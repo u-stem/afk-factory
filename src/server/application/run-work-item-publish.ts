@@ -361,6 +361,13 @@ export async function publish(
     summary,
   });
   if (autoReview.kind === "failed") notes.push(autoReview.note);
+  // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
+  // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
+  const copy =
+    target.kind === "new" && !created.reused
+      ? { prBody: target.text.body }
+      : {};
+  keepCopyBeforePost(context, copy, captures !== undefined);
   // 録画と画像を貼れなくても、PR はあるので、実行は止めない。
   notes.push(
     ...(await postCaptureComment(context, captures, {
@@ -380,14 +387,19 @@ export async function publish(
       ? { autoReviewReasons: autoReview.reasons }
       : {}),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
-    // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
-    // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
-    ...(target.kind === "new" && !created.reused
-      ? { prBody: target.text.body }
-      : {}),
+    ...copy,
   };
   // PR はできているので、タスクが先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(context, "pr_created", finishedAt, succeeded, notes);
+}
+
+// 本文の控えを、録画と画像を貼る前に書く。貼る間に止まると、再開した実行は、この PR を既にあったものとして扱い、控えを残せないため。
+function keepCopyBeforePost(
+  { deps, run }: RunContext,
+  copy: { readonly prBody?: string },
+  posts: boolean,
+): void {
+  if (posts && copy.prBody !== undefined) deps.runs.update(run.id, copy);
 }
 
 /**

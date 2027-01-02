@@ -44,17 +44,18 @@ const commentsCaptures = ({ config }: RunContext): boolean =>
  * @param context 検証を通った、修正の実行。
  * @param head 検証した先頭のコミット。
  * @param files この実行が変えたファイルのパス。
- * @returns 録画と撮影の段に入ったか。条件に合わず、コマンドを流さなかったときも含む。
+ * @returns 画面のコードを変えた実行で、録画と撮影の段を終えたか。ほかの条件に合わず、コマンドを流さなかったときも含む。
  */
 export async function captureRevision(
   context: RunContext,
   head: string,
   files: readonly string[],
 ): Promise<boolean> {
-  if (!commentsCaptures(context) || !touchesUiCode(files)) return false;
+  if (!commentsCaptures(context)) return false;
+  // 画面のコードの変更がなくても呼ぶ。前の流れが残した録画と画像を、中で片づけるため。
   await recordScreen(context, head, files);
   await captureScreens(context, head, files);
-  return true;
+  return touchesUiCode(files);
 }
 
 /**

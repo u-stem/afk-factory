@@ -688,6 +688,8 @@ function setUp(options: Options = {}) {
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
   const captureComments: {
+    /** 貼る時点で、本文の控えを保存していたか。 */
+    readonly keptBody: boolean;
     number: number;
     files: readonly string[];
   }[] = [];
@@ -1125,6 +1127,7 @@ function setUp(options: Options = {}) {
       commentWithFiles: async ({ number, files }) => {
         captureComments.push({
           number,
+          keptBody: updates.some(({ prBody }) => typeof prBody === "string"),
           files: files.map(({ name }) => name),
         });
         return options.captureAnswer ?? { ok: true, detail: "" };
@@ -7455,6 +7458,14 @@ describe("createRunWorkItem", () => {
               world.latest().result,
               world.latest().failureDetail,
             ]).toEqual([[FILES], false, "succeeded", undefined]);
+          });
+
+          test("keeps the copy of the body before it posts", async () => {
+            const world = setUp(POSTING);
+
+            await world.start();
+
+            expect(world.captureComments[0]?.keptBody).toBe(true);
           });
 
           test("posts nothing when the config does not ask for it", async () => {

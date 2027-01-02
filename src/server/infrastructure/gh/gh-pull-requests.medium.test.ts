@@ -25,6 +25,7 @@ import {
   testGitEnv,
   useSnapshots,
 } from "@/server/infrastructure/git/test-git.test-support";
+import { usePrivateTemp } from "@/server/infrastructure/private-temp";
 import {
   createProcessRegistry,
   type ProcessRegistry,
@@ -2045,6 +2046,32 @@ describe("commentWithFiles", () => {
       await host({ command: fakeGh(script) }).commentWithFiles(INPUT),
       wrote(),
     ]).toEqual([{ ok: false, detail }, false]);
+  });
+
+  test("does not write when gh cannot start", async () => {
+    const command = join(folder, "no-such-gh");
+
+    expect(await host({ command }).commentWithFiles(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr view could not run or did not finish",
+    });
+  });
+
+  test("answers a failure when the temporary folder cannot be made", async () => {
+    const temp = join(folder, "private-temp");
+    mkdirSync(temp);
+    usePrivateTemp(temp);
+    try {
+      // コメントを読んだ後に、一時フォルダを作る場所がなくなる。
+      const gh = fakeGh(`rmdir "${temp}"\n${VIEWED([])}`);
+
+      const answer = await host({ command: gh }).commentWithFiles(INPUT);
+
+      expect([answer.ok, wrote()]).toEqual([false, false]);
+      expect(answer.detail).toStartWith("could not copy the files to attach: ");
+    } finally {
+      usePrivateTemp(undefined);
+    }
   });
 
   test("does not write when a file cannot be opened", async () => {

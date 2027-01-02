@@ -639,8 +639,9 @@ export function createGhPullRequests(options: {
       if (commented) return { ok: true, detail: "" };
       // 本人だけが読める一時フォルダに写して渡す。元のファイルは、リポジトリのコマンドが差し替えられる場所にあるため。
       // 本文の参照は、本文のファイルのフォルダから読まれるので、同じフォルダに置く。
-      const work = mkdtempSync(join(privateTemp(), "afk-comment-"));
+      let work: string | undefined;
       try {
+        work = mkdtempSync(join(privateTemp(), "afk-comment-"));
         const attached: string[] = [];
         for (const { name, open } of files) {
           const data = await open();
@@ -677,7 +678,7 @@ export function createGhPullRequests(options: {
           detail: `could not copy the files to attach: ${String(error)}`,
         };
       } finally {
-        rmSync(work, { recursive: true, force: true });
+        if (work !== undefined) rmSync(work, { recursive: true, force: true });
       }
     },
 

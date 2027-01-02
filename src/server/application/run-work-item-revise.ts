@@ -1651,7 +1651,7 @@ async function tryReadRangeChanges(
 /**
  * 修正の実行の作業を、同じ PR に push して、確認待ちへ戻す。
  *
- * PR を作る実行の `publish` とは別の手順である。PR の題は、変えない。PR にコメントは書かない。
+ * PR を作る実行の `publish` とは別の手順である。PR の題は、変えない。PR に書くコメントは、録画と画像を貼るものだけである。
  * 本文は、1回の書き換えで、次のものを変える(`withRefreshedProse`、`withRecord`)。
  * - 末尾の、ファクトリーの記録の折りたたみ
  * - 記録の前の文の閉じる語の包み

@@ -191,6 +191,12 @@ describe("prepareCaptureComment", () => {
     expect(prepared?.screens).toStartWith("**画面1**\n");
   });
 
+  test("keeps the names when the text is clean", async () => {
+    const prepared = await setUp({ shots: SHOTS }).prepare();
+
+    expect(prepared?.screens).toStartWith("**画面1: `設定`**\n");
+  });
+
   test("lets a stop through", async () => {
     const world: ReturnType<typeof setUp> = setUp({
       shots: SHOTS,
