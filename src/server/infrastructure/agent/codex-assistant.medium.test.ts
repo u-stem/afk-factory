@@ -91,7 +91,7 @@ async function answer(
 }
 
 describe("an answer of codex", () => {
-  test("is asked for without a record of the session, and only to read", async () => {
+  test("is asked for without a record of the session or a log, and only to read", async () => {
     const { requests } = await answer();
 
     expect(requests).toMatchObject([
@@ -102,6 +102,7 @@ describe("an answer of codex", () => {
         budgetUsd: 0.5,
         timeoutMs: 60_000,
         persistSession: false,
+        logFile: null,
         readOnly: true,
       },
     ]);
@@ -161,7 +162,7 @@ describe("an answer of codex", () => {
     });
 
     expect(events).toEqual([
-      { type: "text", text: "I look." },
+      { type: "answer", text: "I look." },
       { type: "tool", tool: "read_work_item", number: 12 },
       { type: "answer", text: "The answer." },
     ]);

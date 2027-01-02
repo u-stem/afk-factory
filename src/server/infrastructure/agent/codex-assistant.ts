@@ -18,13 +18,14 @@ import { toolEvents } from "@/server/infrastructure/agent/assistant-stream";
 import type { CodexItem } from "@/server/infrastructure/agent/codex-events";
 import type { CodexRunner } from "@/server/infrastructure/agent/codex-runner";
 
-// 出力の項目から、答えの文と、道具の呼び出しを読む。文は、書き終えたものが、1つずつ届く。
+// 出力の項目から、答えの文と、道具の呼び出しを読む。
+// 文は、書き終えたものが1つずつ届く。答えは最後の文なので、届くたびに、前の文と置き換える。
 function eventsOf(
   phase: "started" | "completed",
   item: CodexItem,
 ): readonly AssistantAgentEvent[] {
   if (phase === "completed" && item.type === "agent_message") {
-    return [{ type: "text", text: item.text }];
+    return [{ type: "answer", text: item.text }];
   }
   return phase === "started" && item.type === "mcp_tool_call"
     ? toolEvents({
@@ -113,7 +114,8 @@ export function createCodexAssistant(
         persistSession: false,
         jsonSchema: null,
         readOnly: true,
-        logFile: join(cwd, "agent.jsonl"),
+        // 答えと、道具が返したタスクの中身を、ファイルに残さない。
+        logFile: null,
         launchLabel: null,
         launchKey: null,
         onInit: () => {},

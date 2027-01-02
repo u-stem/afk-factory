@@ -151,10 +151,14 @@ function limited(resumeAt: Date | null): PausedRun {
   };
 }
 
+const CLAUDE_ONLY = { claude: true, codex: false };
+const CODEX_ONLY = { claude: false, codex: true };
+const BOTH = { claude: true, codex: true };
+
 describe("usageLimitEndsMs", () => {
   test("takes the end from a rejected report", () => {
     expect(
-      usageLimitEndsMs({ info: REJECTED, recordedAt: NOW }, [], false),
+      usageLimitEndsMs({ info: REJECTED, recordedAt: NOW }, [], CLAUDE_ONLY),
     ).toEqual([LATER.getTime()]);
   });
 
@@ -163,20 +167,20 @@ describe("usageLimitEndsMs", () => {
       usageLimitEndsMs(
         { info: { ...REJECTED, status: "allowed_warning" }, recordedAt: NOW },
         [],
-        false,
+        CLAUDE_ONLY,
       ),
     ).toEqual([]);
   });
 
   test("takes the end from a usage-limit pause", () => {
-    expect(usageLimitEndsMs(null, [limited(LATER)], false)).toEqual([
+    expect(usageLimitEndsMs(null, [limited(LATER)], CLAUDE_ONLY)).toEqual([
       LATER.getTime(),
     ]);
   });
 
   test("ignores a pause for another reason", () => {
     expect(
-      usageLimitEndsMs(null, [pausedRun("run-1", "item-1")], false),
+      usageLimitEndsMs(null, [pausedRun("run-1", "item-1")], CLAUDE_ONLY),
     ).toEqual([]);
   });
 
@@ -185,23 +189,31 @@ describe("usageLimitEndsMs", () => {
       usageLimitEndsMs(
         null,
         [{ ...pausedRun("run-1", "item-1"), resumeAt: LATER }],
-        false,
+        CLAUDE_ONLY,
       ),
     ).toEqual([LATER.getTime()]);
   });
 
-  // GPT のモデルをやめた人を、codex の枠が戻るまで待たせない。
+  // モデルを替えた人を、もう使わない CLI の枠が戻るまで待たせない。
   test.each([
-    ["while codex is used", true, [LATER.getTime()]],
-    ["no longer when only claude is used", false, []],
+    ["codex while both are used", "gpt-6.2-sol", BOTH, [LATER.getTime()]],
+    ["codex no longer with claude alone", "gpt-6.2-sol", CLAUDE_ONLY, []],
+    ["claude while both are used", "opus", BOTH, [LATER.getTime()]],
+    ["claude no longer with codex alone", null, CODEX_ONLY, []],
   ] as const)(
-    "heeds a pause for the limit of codex %s",
-    (_case, usesCodex, ends) => {
-      const run = { ...limited(LATER), lastRequestedModel: "gpt-6.2-sol" };
+    "heeds a pause for the limit of %s",
+    (_case, lastRequestedModel, clis, ends) => {
+      const run = { ...limited(LATER), lastRequestedModel };
 
-      expect(usageLimitEndsMs(null, [run], usesCodex)).toEqual([...ends]);
+      expect(usageLimitEndsMs(null, [run], clis)).toEqual([...ends]);
     },
   );
+
+  test("ignores the report of claude with codex alone", () => {
+    expect(
+      usageLimitEndsMs({ info: REJECTED, recordedAt: NOW }, [], CODEX_ONLY),
+    ).toEqual([]);
+  });
 });
 
 describe("autoResumeAtMs", () => {

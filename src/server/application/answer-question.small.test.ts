@@ -61,6 +61,15 @@ const REJECTED: RateLimitInfo = {
   windows: [],
 };
 
+// codex の5時間の枠を、`utilization` まで使った知らせ。
+const codexUsed = (utilization: number): RateLimitInfo => ({
+  status: "allowed",
+  resetsAt: null,
+  limitType: null,
+  observedAt: NOW,
+  windows: [{ key: "codex_five_hour", utilization, resetsAt: LATER }],
+});
+
 const COMPLETED: AssistantOutcome = {
   kind: "completed",
   costUsd: 0.02,
@@ -262,6 +271,11 @@ describe("a question that is refused", () => {
       { lastRateLimit: REJECTED },
       { reason: "usage_limited", untilMs: LATER.getTime() },
     ],
+    [
+      "the windows of codex are used up, and the base model is one of codex",
+      { agentModel: "gpt-6.2-sol", lastRateLimit: codexUsed(1) },
+      { reason: "usage_limited", untilMs: LATER.getTime() },
+    ],
   ])("says that %s", async (_case, options, refusal) => {
     const { answered } = setup(options);
 
@@ -399,6 +413,26 @@ describe("what the agent is asked", () => {
 
   test("does not ask for the login of codex with a model of claude", async () => {
     const { answered } = setup({ codexLogin: "logged_out" });
+
+    expect((await answered()).ok).toBe(true);
+  });
+
+  // 答える CLI の上限だけで決める。
+  test.each<[string, Setup]>([
+    [
+      "codex answers while claude is at its limit",
+      { agentModel: "gpt-6.2-sol", lastRateLimit: REJECTED },
+    ],
+    [
+      "codex answers while its windows have room",
+      { agentModel: "gpt-6.2-sol", lastRateLimit: codexUsed(0.99) },
+    ],
+    [
+      "claude answers while the windows of codex are used up",
+      { lastRateLimit: codexUsed(1) },
+    ],
+  ])("%s", async (_case, options) => {
+    const { answered } = setup(options);
 
     expect((await answered()).ok).toBe(true);
   });

@@ -23,7 +23,7 @@ export type AssistantRequest = {
  * 答えている間に起きたこと。
  *
  * - `text`: 書かれた文字の続き
- * - `answer`: 書き終えた答えの全文。最後に1回だけ届く。途中で書き直すと、`text` をつないだものと違うことがある
+ * - `answer`: 書き終えた答えの全文。それまでの文字と置き換える。途中で書き直すと、`text` をつないだものと違うことがある。codex は、文を書き終えるたびに届ける
  */
 export type AssistantAgentEvent =
   | { readonly type: "text"; readonly text: string }

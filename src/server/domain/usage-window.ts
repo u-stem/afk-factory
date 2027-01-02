@@ -70,6 +70,24 @@ export function blockingUsageWindow(
   return blocking;
 }
 
+/**
+ * 使い切った codex の枠が、解ける時刻を返す。
+ *
+ * codex は、上限に達したことを、使い切った枠でしか知らせない。codex だけで動く起動を、起こす前に断るために使う。
+ *
+ * @param windows 最後に知らされた枠。claude の枠は、見ない。
+ * @returns 解ける時刻(UTC のミリ秒)の並び。過ぎた時刻も含む。
+ */
+export function usedUpCodexEndsMs(windows: readonly UsageWindow[]): number[] {
+  return windows
+    .filter(
+      ({ key, utilization }) =>
+        (key === CODEX_FIVE_HOUR_KEY || key === CODEX_WEEKLY_KEY) &&
+        utilization >= 1,
+    )
+    .map(({ resetsAt }) => resetsAt.getTime());
+}
+
 function thresholdPercent(
   key: string,
   thresholds: Pick<

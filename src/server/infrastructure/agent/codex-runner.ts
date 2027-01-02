@@ -80,8 +80,10 @@ type RunnerOptions = {
 };
 
 /** Codex のモデルで動かす起動。 */
-export type CodexRequest = AgentRequest & {
+export type CodexRequest = Omit<AgentRequest, "logFile"> & {
   readonly model: CodexModel;
+  /** 出力を1行ずつ足すファイルの絶対パス。null なら、どこにも書かない。 */
+  readonly logFile: string | null;
   /** 出力の項目が、始まったときと終わったときに呼ぶ。終わりを待たずに、途中の文を見せる起動(アシスタント)だけが渡す。 */
   readonly onItem?: (phase: "started" | "completed", item: CodexItem) => void;
 };
@@ -548,7 +550,7 @@ function createReader(
  *
  * 道具の呼び出しを断る起動(`denyToolCalls`)と、道具を渡さない起動でも、読む道具は残る。codex には、道具を渡さない方法がないため。
  *
- * 標準出力は、1行ずつ、時刻と起動の印を足して `logFile` に追記する。
+ * 標準出力は、1行ずつ、時刻と起動の印を足して `logFile` に追記する(null なら書かない)。
  * 金額は、使ったトークン数を API の価格で換算したもので、セッションの合計である(`codexCostUsd`)。
  * 時間切れ、停止、後始末は、`superviseAgent` に任せる。
  *
@@ -634,10 +636,17 @@ async function runCodex(
     durationMs: elapsed(),
     rateLimit: null,
   });
+  const { logFile } = request;
+  const log = (line: string) => {
+    if (logFile !== null) appendFileSync(logFile, `${line}\n`);
+  };
   if (request.launchLabel !== null) {
-    appendFileSync(
-      request.logFile,
-      `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
+    log(
+      launchMarkerLine(
+        request.launchLabel,
+        options.clock.now(),
+        request.launchKey,
+      ),
     );
   }
   const { kind } = request.place;
@@ -675,10 +684,7 @@ async function runCodex(
     const reader = createReader(options, request, elapsed);
     const ending = await superviseAgent(started, {
       onLine: (line) => {
-        appendFileSync(
-          request.logFile,
-          `${loggedLine(line, options.clock.now(), prepared.profile)}\n`,
-        );
+        log(loggedLine(line, options.clock.now(), prepared.profile));
         return reader.onLine(line);
       },
       graceMs: options.resultGraceMs ?? RESULT_GRACE_MS,

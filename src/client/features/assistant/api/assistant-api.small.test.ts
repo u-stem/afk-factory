@@ -72,6 +72,7 @@ describe("askAssistant", () => {
   test.each([
     ["not logged in", { reason: "not_logged_in" }],
     ["a usage limit", { reason: "usage_limited", untilMs: 1000 }],
+    ["codex not logged in", { reason: "codex_not_logged_in" }],
     ["held", { reason: "held" }],
     ["busy", { reason: "assistant_busy" }],
   ])("tells the refusal (%s)", async (_case, refusal) => {

@@ -73,6 +73,12 @@ export function launchChoiceOf(
   };
 }
 
+/** エージェントを動かす CLI のうち、使うもの。 */
+export type UsedClis = {
+  readonly claude: boolean;
+  readonly codex: boolean;
+};
+
 /**
  * 設定が、どれかの目的に codex のモデルを選んでいるか。選んでいれば、codex のログインが要る。
  *
