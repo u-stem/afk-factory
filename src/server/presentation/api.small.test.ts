@@ -827,6 +827,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         ],
       },
     }),
+    getRunRepositories: () => ["acme/api", "acme/web"],
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
     getAuditProposal: () => AUDIT_PROPOSAL,
@@ -11826,6 +11827,84 @@ describe("GET /api/metrics", () => {
     expect(result).toEqual({
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("the scope of the statistics", () => {
+  const PATHS = [
+    "/api/metrics?",
+    "/api/metrics/series?since=2026-12-06&by=day&",
+    "/api/audit-proposals?",
+  ];
+
+  // 3つの経路が、ユースケースに渡した絞り込み。
+  async function scopesOf(query: string) {
+    const scopes: unknown[] = [];
+    const useCases = fakeUseCases({
+      getMetrics: (_period, scope) => {
+        scopes.push(scope);
+        return METRICS;
+      },
+      getMetricsSeries: ({ by }, scope) => {
+        scopes.push(scope);
+        return { ok: true, value: { by, buckets: [] } };
+      },
+      getAuditProposals: (_period, scope) => {
+        scopes.push(scope);
+        return AUDIT_PROPOSALS;
+      },
+    });
+    for (const path of PATHS) await send(useCases, `${path}${query}`);
+    return scopes;
+  }
+
+  test.each([
+    ["nothing", "", {}],
+    ["a product", `product=${ID}`, { productId: ID }],
+    ["no product", "product=none", { productId: null }],
+    ["a repository", "repository=acme%2Fweb", { repository: "acme/web" }],
+    [
+      "both",
+      `product=${ID}&repository=acme%2Fweb`,
+      { productId: ID, repository: "acme/web" },
+    ],
+    [
+      "the longest name",
+      `repository=${"a".repeat(200)}`,
+      { repository: "a".repeat(200) },
+    ],
+  ])("goes to the three readings alike (%s)", async (_case, query, scope) => {
+    expect(await scopesOf(query)).toEqual([scope, scope, scope]);
+  });
+
+  test.each([
+    ["an id of the wrong shape", "product=shop", "product"],
+    ["an empty product", "product=", "product"],
+    ["two products", `product=${ID}&product=none`, "product"],
+    ["an empty repository", "repository=", "repository"],
+    ["a name that is too long", `repository=${"a".repeat(201)}`, "repository"],
+  ])(
+    "is refused by the three routes alike (%s)",
+    async (_case, query, field) => {
+      const results = await Promise.all(
+        PATHS.map((path) => send(fakeUseCases(), `${path}${query}`)),
+      );
+
+      const refused = {
+        status: 400,
+        body: { errors: [{ field, code: "invalid_type" }] },
+      };
+      expect(results).toEqual([refused, refused, refused]);
+    },
+  );
+});
+
+describe("GET /api/run-repositories", () => {
+  test("returns the repositories that have records", async () => {
+    expect(await send(fakeUseCases(), "/api/run-repositories")).toEqual({
+      status: 200,
+      body: { repositories: ["acme/api", "acme/web"] },
     });
   });
 });

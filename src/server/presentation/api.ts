@@ -29,6 +29,7 @@ import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { phoneRoutes } from "@/server/presentation/routes/phones";
 import { presenceRoutes } from "@/server/presentation/routes/presence";
 import { productRoutes } from "@/server/presentation/routes/products";
+import { runRepositoryRoutes } from "@/server/presentation/routes/run-repositories";
 import { runRoutes } from "@/server/presentation/routes/runs";
 import { savedFilterRoutes } from "@/server/presentation/routes/saved-filters";
 import {
@@ -158,6 +159,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", dataLocationRoutes(useCases))
     .route("/", dockerRoutes(useCases))
     .route("/", metricsRoutes(useCases))
+    .route("/", runRepositoryRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))
     .route("/", runRoutes(useCases))

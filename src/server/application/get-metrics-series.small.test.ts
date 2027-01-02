@@ -53,6 +53,25 @@ function setup() {
 }
 
 describe("createGetMetricsSeries", () => {
+  test("asks for the numbers in the scope it was given", () => {
+    const scope = { productId: "product-1", repository: "acme/web" };
+    const asked: unknown[] = [];
+    const getMetricsSeries = createGetMetricsSeries({
+      getSeriesMetrics: (ranges, given) => {
+        asked.push(given);
+        return ranges.map(() => toSeriesMetrics(EMPTY));
+      },
+      clock: { now: () => NOW },
+    });
+
+    getMetricsSeries(
+      { since: "2026-12-01", until: "2026-12-02", by: "day" },
+      scope,
+    );
+
+    expect(asked).toEqual([scope]);
+  });
+
   test("asks for the numbers of all the buckets at once, oldest first", () => {
     const { asked, getMetricsSeries } = setup();
 

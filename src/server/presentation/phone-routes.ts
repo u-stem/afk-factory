@@ -33,6 +33,7 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "GET /factory",
   "GET /metrics",
   "GET /metrics/series",
+  "GET /run-repositories",
   "GET /repeated-failures",
   "GET /audit-proposals",
   "GET /audit-proposals/:number",

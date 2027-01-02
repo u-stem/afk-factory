@@ -8,6 +8,7 @@ import type {
   KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 
 /**
  * 監査の指摘が挙げた、ファクトリーの提案の台帳。読むだけである。
@@ -34,8 +35,12 @@ export interface AuditProposalStore {
    * 記録は、時刻の古い順に返す。同じ時刻なら、監査のタスクの ID、指摘の位置の順にする。
    *
    * @param period 期間。始まりは含み、終わりは含まない。
+   * @param scope 絞り込み。監査の数と記録の両方に、同じものを掛ける。プロダクトは監査のタスクで、リポジトリは監査の実行(報告を持つ最新のもの。報告がなければ最新のもの)で決める。実行がない監査だけは、タスクのリポジトリで決める。省くと絞らない。
    */
-  read(period: MetricsPeriod): {
+  read(
+    period: MetricsPeriod,
+    scope?: MetricsScope,
+  ): {
     readonly audits: AuditCounts;
     readonly rows: readonly AuditSightingRow[];
   };

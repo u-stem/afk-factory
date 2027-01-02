@@ -55,6 +55,7 @@ import {
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import { createGetRunRepositories } from "@/server/application/get-run-repositories";
 import { createGetRunSandbox } from "@/server/application/get-run-sandbox";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import {
@@ -815,10 +816,12 @@ beforeEach(() => {
       log: () => {},
     }),
     getMetrics,
+    getRunRepositories: createGetRunRepositories({ source: metricsSource }),
     getMetricsSeries: createGetMetricsSeries({
-      getSeriesMetrics: (ranges) =>
+      getSeriesMetrics: (ranges, scope) =>
         getSeriesMetrics(
           ranges.map(({ since, until }) => jstPeriod(since, until)),
+          scope,
         ),
       clock: systemClock,
     }),
@@ -5439,6 +5442,41 @@ describe("assembled metrics series API", () => {
     ),
   });
 
+  test("narrows the whole and the buckets alike, to nothing for a product that is not there", async () => {
+    await addPullRequests();
+    const range = "since=2026-12-01&until=2026-12-10";
+    const countsOf = async (scope: string) => {
+      const whole = z
+        .object({ pullRequestCount: z.number() })
+        .parse(await get(`/api/metrics?${range}&${scope}`));
+      const series = PullRequestCounts.parse(
+        await get(`/api/metrics/series?${range}&by=week&${scope}`),
+      );
+      return [
+        whole.pullRequestCount,
+        series.buckets.map((bucket) => bucket.metrics.pullRequestCount),
+      ];
+    };
+
+    expect([
+      await countsOf("product=none&repository=acme%2Fweb"),
+      await countsOf("repository=acme%2Fapi"),
+      await countsOf(`product=${crypto.randomUUID()}`),
+    ]).toEqual([
+      [3, [2, 1]],
+      [0, [0, 0]],
+      [0, [0, 0]],
+    ]);
+  });
+
+  test("lists the repositories of the runs for the choices of the scope", async () => {
+    await addPullRequests();
+
+    expect(await get("/api/run-repositories")).toEqual({
+      repositories: ["acme/web"],
+    });
+  });
+
   test("splits the pull requests of a range among the buckets", async () => {
     await addPullRequests();
 
@@ -5633,6 +5671,29 @@ describe("assembled audit proposals API", () => {
       audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
       proposals: [],
     });
+  });
+
+  test("narrows the audits and the proposals to the scope", async () => {
+    raiseProposal();
+    const read = async (query: string) => {
+      const body = z
+        .object({
+          audits: z.object({ total: z.number() }),
+          proposals: z.array(z.object({ number: z.number() })),
+        })
+        .parse(await get(`/api/audit-proposals?${query}`));
+      return [body.audits.total, body.proposals.length];
+    };
+
+    expect([
+      await read("product=none"),
+      await read(`product=${crypto.randomUUID()}`),
+      await read("repository=acme%2Fweb"),
+    ]).toEqual([
+      [1, 1],
+      [0, 0],
+      [0, 0],
+    ]);
   });
 
   test("returns a proposal that an audit raised, with the audit and its pull request", async () => {

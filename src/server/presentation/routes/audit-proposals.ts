@@ -12,7 +12,10 @@ import {
   queryParams,
 } from "@/server/presentation/routes/validators";
 import { auditProposalPath } from "@/server/presentation/schemas/audit-proposals";
-import { metricsQuery } from "@/server/presentation/schemas/metrics";
+import {
+  metricsScopeOf,
+  scopedMetricsQuery,
+} from "@/server/presentation/schemas/metrics";
 
 /**
  * 監査の提案のルート。一覧と詳細を読むだけである。案からタスクを足すのは、ファクトリーである(`createAddProposalItems`)。
@@ -23,11 +26,14 @@ import { metricsQuery } from "@/server/presentation/schemas/metrics";
 export function auditProposalRoutes(useCases: ApiUseCases) {
   return (
     new Hono()
-      .get("/audit-proposals", queryParams(metricsQuery), (c) => {
-        const { since, until } = c.req.valid("query");
+      .get("/audit-proposals", queryParams(scopedMetricsQuery), (c) => {
+        const { since, until, ...scope } = c.req.valid("query");
         return c.json(
           toAuditProposalsResponse(
-            useCases.getAuditProposals(jstPeriod(since, until)),
+            useCases.getAuditProposals(
+              jstPeriod(since, until),
+              metricsScopeOf(scope),
+            ),
           ),
           200,
         );

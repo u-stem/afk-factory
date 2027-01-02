@@ -28,6 +28,7 @@ import {
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
 import { isWorkItemStatus } from "@/server/domain/work-item";
+import { auditInScope } from "@/server/infrastructure/db/metrics-scope";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { within } from "@/server/infrastructure/db/run-filters";
 import {
@@ -391,7 +392,7 @@ export function createSqliteAuditProposalStore(
         });
     },
 
-    read(period) {
+    read(period, scope = {}) {
       // drizzle は、1つの表だけの select では、列の名前から表の名前を外す。副問い合わせの中で、内側と外側の `work_item_id` を見分けられなくなるので、表の名前を直に書く。
       const changed = (reason: string) =>
         sql<number>`exists (select 1 from work_item_status_changes as c where c.work_item_id = audits.work_item_id and c.reason = ${reason})`;
@@ -403,7 +404,12 @@ export function createSqliteAuditProposalStore(
           recorded: changed(AUDIT_RECORDED),
         })
         .from(audits)
-        .where(within(audits.createdAt, period))
+        .where(
+          and(
+            within(audits.createdAt, period),
+            auditInScope(audits.workItemId, scope),
+          ),
+        )
         .all();
       // 「問題なし」で完了にした監査は、その前に確認待ちを通っていても、問題なしと数える。
       const clean = counted.filter((row) => row.clean === 1).length;
@@ -432,7 +438,12 @@ export function createSqliteAuditProposalStore(
           eq(audits.workItemId, auditProposalSightings.workItemId),
         )
         .leftJoin(runs, eq(runs.id, audits.runId))
-        .where(within(auditProposalSightings.createdAt, period))
+        .where(
+          and(
+            within(auditProposalSightings.createdAt, period),
+            auditInScope(auditProposalSightings.workItemId, scope),
+          ),
+        )
         .orderBy(
           asc(auditProposalSightings.createdAt),
           asc(auditProposalSightings.workItemId),

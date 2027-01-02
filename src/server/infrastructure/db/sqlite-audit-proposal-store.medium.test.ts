@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -12,12 +13,15 @@ import {
   auditProposalSightings,
   audits,
   runs,
+  workItems,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const T1 = new Date("2026-12-01T00:00:00.000Z");
 const T2 = new Date("2026-12-02T00:00:00.000Z");
@@ -862,6 +866,201 @@ describe("read: the audits of the period", () => {
     addAudit("a2", { createdAt: T3 });
 
     expect(store().read({ since: null, until: T3 }).audits.total).toBe(1);
+  });
+});
+
+describe("read: in a scope", () => {
+  // 4つの監査を足し、どれも同じ案を挙げる。`gone` は、消したプロダクトである。
+  beforeEach(() => {
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
+    for (const id of ["shop", "gone"]) {
+      products.add({ id, name: id, createdAt: T1, updatedAt: T1 });
+    }
+    products.markDeleted("gone", T1);
+    for (const [id, productId, repository] of [
+      ["a1", "shop", "acme/web"],
+      ["a2", "shop", "acme/api"],
+      ["a3", null, "acme/web"],
+      ["a4", "gone", "acme/api"],
+    ] as const) {
+      // 見直した PR の実行は消えている。監査の実行もないので、監査のタスクの値で決まる。
+      addAudit(id, { pullRequest: false });
+      db.update(workItems)
+        .set({ productId, repository })
+        .where(eq(workItems.id, id))
+        .run();
+      report(id, [sighting()], T2, "reported", 1);
+    }
+  });
+
+  test.each<[string, MetricsScope, string[]]>([
+    ["nothing chosen", {}, ["a1", "a2", "a3", "a4"]],
+    ["a product", { productId: "shop" }, ["a1", "a2"]],
+    ["a repository", { repository: "acme/web" }, ["a1", "a3"]],
+    ["both", { productId: "shop", repository: "acme/web" }, ["a1"]],
+    ["no product, with the deleted one", { productId: null }, ["a3", "a4"]],
+    ["a product without audits", { productId: "none" }, []],
+  ])(
+    "keeps the audits and the sightings that match (%s)",
+    (_case, scope, ids) => {
+      const { audits: counts, rows } = store().read(ALL, scope);
+
+      expect([counts, rows.map(({ workItemId }) => workItemId)]).toEqual([
+        {
+          total: ids.length,
+          clean: 0,
+          found: ids.length,
+          unreadable: ids.length,
+        },
+        ids,
+      ]);
+    },
+  );
+});
+
+describe("read: in the scope of a repository, for an audit whose item names another one", () => {
+  const OLD = "acme/old";
+  const NEW = "acme/new";
+  const AT = { createdAt: T1, updatedAt: T1 };
+
+  function products() {
+    return createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
+  }
+
+  function register(id: string, fullName: string) {
+    products().addRepository({
+      id,
+      productId: "shop",
+      fullName,
+      githubId: `github-${id}`,
+      createdAt: T1,
+    });
+  }
+
+  function choose(repository: string | null) {
+    db.update(workItems)
+      .set({ productId: "shop", repository })
+      .where(eq(workItems.id, "a1"))
+      .run();
+  }
+
+  function addAuditRun(
+    repository: string,
+    run: { attempt: number; startedAt: Date; reported: boolean },
+  ) {
+    const repositoryOfRuns = createSqliteRunRepository(db);
+    const id = `audit-run-${run.attempt}`;
+    repositoryOfRuns.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id,
+      workItemId: "a1",
+      attempt: run.attempt,
+      repository,
+      branch: id,
+      startedAt: run.startedAt,
+    });
+    repositoryOfRuns.update(
+      id,
+      run.reported
+        ? {
+            result: "succeeded",
+            finishedAt: run.startedAt,
+            report: reportOf([]),
+          }
+        : { result: "failed", finishedAt: run.startedAt },
+    );
+  }
+
+  // 監査の数と、提案の行の数。
+  function found(scope: MetricsScope) {
+    const { audits: counts, rows } = store().read(ALL, scope);
+    return [counts.total, rows.length];
+  }
+
+  const inBoth = () => ({
+    [OLD]: found({ repository: OLD }),
+    [NEW]: found({ repository: NEW }),
+  });
+
+  beforeEach(() => {
+    products().add({ id: "shop", name: "shop", ...AT });
+    addAudit("a1", { pullRequest: false });
+    choose(OLD);
+    report("a1", [sighting()]);
+  });
+
+  test("counts it where it ran after the repository was renamed", () => {
+    register("r1", OLD);
+    addAuditRun(OLD, { attempt: 1, startedAt: T1, reported: true });
+    products().recordRepositoryCheck("r1", {
+      check: { result: "ok", checkedAt: T3 },
+      identity: { githubId: "github-r1", fullName: NEW },
+    });
+
+    expect([items().findById("a1")?.repository, inBoth()]).toEqual([
+      NEW,
+      { [OLD]: [1, 1], [NEW]: [0, 0] },
+    ]);
+  });
+
+  test("counts it where it ran after a registration wrote another name", () => {
+    choose(null);
+    register("r1", NEW);
+    addAuditRun(OLD, { attempt: 1, startedAt: T1, reported: true });
+    register("r2", "acme/third");
+
+    expect([items().findById("a1")?.repository, inBoth()]).toEqual([
+      NEW,
+      { [OLD]: [1, 1], [NEW]: [0, 0] },
+    ]);
+  });
+
+  test("counts it where it ran while it waits to run in another repository", () => {
+    addAuditRun(OLD, { attempt: 1, startedAt: T1, reported: true });
+    choose(NEW);
+
+    expect(inBoth()).toEqual({ [OLD]: [1, 1], [NEW]: [0, 0] });
+  });
+
+  test("follows the newest run that has a report", () => {
+    addAuditRun("acme/first", { attempt: 1, startedAt: T1, reported: true });
+    addAuditRun(OLD, { attempt: 2, startedAt: T2, reported: true });
+    addAuditRun(NEW, { attempt: 3, startedAt: T3, reported: false });
+
+    expect([found({ repository: "acme/first" }), inBoth()]).toEqual([
+      [0, 0],
+      { [OLD]: [1, 1], [NEW]: [0, 0] },
+    ]);
+  });
+
+  test("follows the newest run when none has a report", () => {
+    addAuditRun(OLD, { attempt: 1, startedAt: T1, reported: false });
+    addAuditRun(NEW, { attempt: 2, startedAt: T2, reported: false });
+
+    expect(inBoth()).toEqual({ [OLD]: [0, 0], [NEW]: [1, 1] });
+  });
+
+  test("follows the item when it has no run", () => {
+    expect(inBoth()).toEqual({ [OLD]: [1, 1], [NEW]: [0, 0] });
+  });
+
+  test("needs the product of the item too", () => {
+    addAuditRun(OLD, { attempt: 1, startedAt: T1, reported: true });
+
+    expect([
+      found({ productId: "shop", repository: OLD }),
+      found({ productId: null, repository: OLD }),
+    ]).toEqual([
+      [1, 1],
+      [0, 0],
+    ]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { and, or, sql } from "drizzle-orm";
 
 import type { OpenMatchSource } from "@/server/application/ports/open-match-source";
+import { ALIVE_PRODUCT } from "@/server/infrastructure/db/alive-product";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubIssueLeftovers,
@@ -11,7 +12,6 @@ import {
 import { matchesFilter } from "@/server/infrastructure/db/sqlite-work-filter";
 import {
   ALIVE,
-  ALIVE_PRODUCT,
   UNFINISHED,
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
 

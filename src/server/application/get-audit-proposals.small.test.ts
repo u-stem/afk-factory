@@ -32,16 +32,18 @@ const source = (number: number): AuditProposalSource => ({
 
 function setUp() {
   const periods: MetricsPeriod[] = [];
+  const scopes: unknown[] = [];
   const get = createGetAuditProposals({
     proposals: {
-      read: (period) => {
+      read: (period, scope) => {
         periods.push(period);
+        scopes.push(scope);
         return { audits: AUDITS, rows: [ROW] };
       },
       sources: () => [source(1), source(2)],
     },
   });
-  return { get, periods };
+  return { get, periods, scopes };
 }
 
 describe("createGetAuditProposals", () => {
@@ -51,6 +53,15 @@ describe("createGetAuditProposals", () => {
     get(PERIOD);
 
     expect(periods).toEqual([PERIOD]);
+  });
+
+  test("reads the ledger in the scope it was given", () => {
+    const { get, scopes } = setUp();
+    const scope = { productId: null, repository: "acme/blog" };
+
+    get(PERIOD, scope);
+
+    expect(scopes).toEqual([scope]);
   });
 
   test("returns the counts of the audits as they were read", () => {

@@ -1,5 +1,6 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { SeriesMetrics } from "@/server/domain/metrics";
+import type { MetricsScope } from "@/server/domain/metrics-scope";
 import {
   type DayRange,
   jstDayOf,
@@ -32,8 +33,10 @@ type GetMetricsSeriesResult =
   | { readonly ok: true; readonly value: MetricsSeries }
   | { readonly ok: false; readonly reason: SplitFailure };
 
+/** 区切りごとの数字を返す。絞り込みを省くと、全体の数字である。 */
 export type GetMetricsSeries = (
   input: MetricsSeriesInput,
+  scope?: MetricsScope,
 ) => GetMetricsSeriesResult;
 
 /**
@@ -44,23 +47,24 @@ export type GetMetricsSeries = (
  * 区切りごとに記録を読み直さないよう、すべての区切りの数字を、1回で頼む。
  *
  * @param deps 日付の範囲の数字を返す関数と、今日を決める時計。
- * @returns 問い合わせを受け取り、区切りごとの数字か、区切れない理由を返す関数。
+ * @returns 問い合わせと絞り込みを受け取り、区切りごとの数字か、区切れない理由を返す関数。
  */
 export function createGetMetricsSeries(deps: {
   /** 日付の範囲ごとの数字を、同じ順で返す。`GET /metrics` の数字から、期間だけの欄(`PeriodOnlyMetric`)を除いたものと同じ数字である。 */
   readonly getSeriesMetrics: (
     ranges: readonly DayRange[],
+    scope?: MetricsScope,
   ) => readonly SeriesMetrics[];
   readonly clock: Clock;
 }): GetMetricsSeries {
-  return ({ since, until, by }) => {
+  return ({ since, until, by }, scope) => {
     const split = splitDays(
       since,
       until ?? jstDayOf(deps.clock.now().getTime()),
       by,
     );
     if (!split.ok) return split;
-    const numbers = deps.getSeriesMetrics(split.value);
+    const numbers = deps.getSeriesMetrics(split.value, scope);
     const buckets = split.value.map((range, index) => {
       const metrics = numbers[index];
       if (metrics === undefined)

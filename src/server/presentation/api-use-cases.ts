@@ -30,6 +30,7 @@ import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
 import type { GetProduct } from "@/server/application/get-product";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import type { GetRunRepositories } from "@/server/application/get-run-repositories";
 import type { GetRunSandbox } from "@/server/application/get-run-sandbox";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -144,6 +145,8 @@ export type ApiUseCases = {
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
   readonly getMetricsSeries: GetMetricsSeries;
+  /** 統計の絞り込みで選べるリポジトリを返す。画面だけが読む。CLI と MCP の入口には出さない(docs/development/entries.md)。 */
+  readonly getRunRepositories: GetRunRepositories;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly getAuditProposals: GetAuditProposals;
   readonly getAuditProposal: GetAuditProposal;
