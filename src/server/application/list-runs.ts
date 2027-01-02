@@ -531,7 +531,7 @@ export function createListRuns(deps: {
     const listed = deps.runs.listByWorkItem(workItemId);
     const ownRunIds = new Set(listed.map((run) => run.id));
     const resuming = deps.stopResumes();
-    // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
+    // 投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
     const candidate = deps.reviewPosts.findRequestable(workItemId);
     const standing = requestStandingOf(candidate, deps.settings.get());
     return listed.map((run) => {

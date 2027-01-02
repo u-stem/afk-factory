@@ -1189,7 +1189,7 @@ const {
   ciExposure,
   // レビューする PR を読む。ラベルを付けた PR と、PR の状態と、着手の準備で読み直す PR の姿を読む。GitHub には何も書かない。
   reviewPullRequests: githubReviewPullRequests,
-  // 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い `timeoutMs` にする。
+  // 投稿を頼まれたときに、PR を1つ読む。API か MCP の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い `timeoutMs` にする。
   reviewPullRequestsForRequest: githubReviewPullRequestsForRequest,
   // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
   comments: githubComments,

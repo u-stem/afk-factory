@@ -178,7 +178,7 @@ function settlementFromRecord(
     }
   | undefined {
   // 実行を始めた時刻で比べる。実行の間に投稿を入れても、その実行の結果は書かない。
-  // 人が頼んだレビューは、頼んだこと自体が同意なので、さかのぼって書く。
+  // 投稿を頼んだレビューは、頼んだこと自体が同意なので、さかのぼって書く。
   if (
     review.requestedAt === null &&
     review.startedAt.getTime() < enabledAt.getTime()

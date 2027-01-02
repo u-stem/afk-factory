@@ -70,7 +70,7 @@ const POSTING_ID = 1;
 // 投稿の候補にするタスクの状態。結果が出たタスクと、完了にしたタスク。
 const POSTABLE_STATUSES = ["reported", "done"] as const;
 
-// 人が頼めるタスクの状態。結果を読んでいる確認待ちだけである。完了にしたタスクは、頼めない。
+// 投稿を頼めるタスクの状態。結果を読んでいる確認待ちだけである。完了にしたタスクは、頼めない。
 const REQUESTABLE_STATUSES = ["reported"] as const;
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
