@@ -11,13 +11,15 @@ function orNull(schema: unknown): unknown {
 function strict(schema: unknown): unknown {
   const parsed = objectSchema.safeParse(schema);
   if (!parsed.success) return schema;
-  const { properties, items, anyOf, required, ...rest } = parsed.data;
+  const { properties, items, anyOf, oneOf, required, ...rest } = parsed.data;
+  // 厳格な形は `oneOf` を断る。zod は、種類の欄で分ける和をこの語で書くが、種類が違えば当たるのは1つなので、`anyOf` でも意味は変わらない。
+  const choices = anyOf ?? oneOf;
   const fields = objectSchema.safeParse(properties);
   const needed = z.array(z.string()).catch([]).parse(required);
   return {
     ...rest,
     ...(items === undefined ? {} : { items: strict(items) }),
-    ...(Array.isArray(anyOf) ? { anyOf: anyOf.map(strict) } : {}),
+    ...(Array.isArray(choices) ? { anyOf: choices.map(strict) } : {}),
     ...(fields.success
       ? {
           properties: Object.fromEntries(
@@ -38,6 +40,7 @@ function strict(schema: unknown): unknown {
  *
  * 厳格な形は、項目をすべて必須にし、ほかの項目を断る。ほかの形を渡すと、API が誤りを返す。
  * 決まりは https://developers.openai.com/api/docs/guides/structured-outputs にある(2027-01-02 に確かめた)。
+ * どれか1つに当たる形(`oneOf`)も受けないので、`anyOf` に替える。
  * 省ける項目は、null を書ける必須の項目に替える。読む側は、null を、省いたのと同じに読むこと。
  *
  * @param jsonSchema `toAgentJsonSchema` が作った JSON Schema の文字列。
