@@ -83,7 +83,7 @@ import { ADDABLE_KINDS, isWorkItemKind } from "@/shared/work-item-labels";
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
-// 送信の印を置く localStorage のキー。値は、送った入力を `serializeDraft` で文字列にしたもの。
+// 送信の印を置く localStorage のキー。値は、下書きと同じ文字列(`serializeDraft`)。
 const SENT_DRAFT_STORAGE_KEY = "work-item-draft-sending";
 
 const sentDraftStore: SentDraftStore = {
@@ -197,6 +197,8 @@ export function useAddWorkItemForm(
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
   const [unconfirmed, setUnconfirmed] = useState(false);
+  // 今ある送信の印が、この画面の下書きのものか。知らせを出している間と、印を書いて送っている間だけ真にする。
+  const ownsMark = useRef(false);
   // 開いたまま、入力を空に戻した回数。
   const [emptied, setEmptied] = useState(0);
   const saveState = useSaveState(open);
@@ -218,6 +220,8 @@ export function useAddWorkItemForm(
     // 破棄した後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
     writeFailed.current = !writeDraft(values);
+    // 印は下書きと比べるので、送信中の入力や、開いたときの整えで下書きが変わったら、印もそろえる。
+    if (ownsMark.current) sentDraftStore.write(serializeDraft(values));
   }, [values]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
@@ -249,7 +253,8 @@ export function useAddWorkItemForm(
     const read: DraftRead<AddFormValues> = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
-    setUnconfirmed(restoreUnconfirmed(sentDraftStore, read));
+    ownsMark.current = restoreUnconfirmed(sentDraftStore, read);
+    setUnconfirmed(ownsMark.current);
     setValues((current) =>
       settleProductOnOpen(
         resolveOnOpen(read, current),
@@ -301,9 +306,10 @@ export function useAddWorkItemForm(
     eraseDraft();
   };
 
-  // 伝え終えた印を消す。伝えていないときは、ほかのウィンドウが送信中の印かもしれないので、触れない。
+  // 伝え終えた印を消す。この画面の下書きのものでなければ、ほかのウィンドウが送信中の印かもしれないので、触れない。
   const forgetSent = () => {
-    if (unconfirmed) sentDraftStore.write(null);
+    if (ownsMark.current) sentDraftStore.write(null);
+    ownsMark.current = false;
   };
 
   // 入力を変えたときに、前の追加の結果が分からないことの知らせを消す。
@@ -432,15 +438,18 @@ export function useAddWorkItemForm(
         recording: submitted.recording,
         docker: submitted.docker,
       };
+      ownsMark.current = marksSending;
       const result = await sendMarked({
         store: marksSending ? sentDraftStore : undefined,
-        draft: serializeDraft(submitted),
+        // 画像を待つ間に入力が変わっていることがある。送る入力ではなく、今の下書きを印にする。
+        draft: serializeDraft(latestValues.current),
         eraseDraft,
         send: () =>
           files.length === 0
             ? addWorkItem(body)
             : addWorkItemWithImages(body, files),
       });
+      ownsMark.current = false;
       if (result.ok) {
         const title = submitted.title.trim();
         // 開き直されていたら、「続けて追加」でなくても閉じない。下の「続けて追加」と同じく、一覧の読み直しを待ってから決める。

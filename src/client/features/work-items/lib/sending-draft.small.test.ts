@@ -94,6 +94,7 @@ describe("sendMarked", () => {
       eraseDraft: () => steps.push("erase"),
       send: async () => {
         steps.push("send");
+        setTimeout(() => steps.push("next task"), 0);
         return { ok };
       },
     });
@@ -107,9 +108,10 @@ describe("sendMarked", () => {
     });
   });
 
-  test("keeps the draft after a failure", async () => {
+  // ページを離れて打ち切られた送信では、次のタスクが動かず、印が残る。
+  test("keeps the draft after a failure, and the mark until the next task", async () => {
     expect(await sendOnce(false, true)).toEqual({
-      steps: ["mark sent", "send", "unmark"],
+      steps: ["mark sent", "send", "next task", "unmark"],
       result: { ok: false },
     });
   });

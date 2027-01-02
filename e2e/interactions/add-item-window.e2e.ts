@@ -17,7 +17,7 @@ const test = pipelineTest({ showcase: false });
 const TITLE = "画面の崩れを直す";
 const DESCRIPTION = "狭い幅で、金額の列がはみ出す。";
 const UNCONFIRMED =
-  "前の追加の結果を確認できませんでした。追加済みのことがあるので、一覧を確認してください。";
+  "前の追加の結果が分かりません。追加中か追加済みのことがあるので、少し待ってから一覧を確認してください。";
 const ADD_API = /\/api\/work-items(\/with-images)?$/;
 
 const titleOf = (page: Page) => page.getByRole("textbox", { name: "タイトル" });
@@ -228,19 +228,23 @@ for (const width of [840, 390]) {
   });
 }
 
+// 題だけを書いて追加を送り、答えを返さずに、送信中のままにする。
+async function startSending(page: Page, url: string): Promise<void> {
+  await openWindow(page, url);
+  await page.keyboard.type(TITLE);
+  await page.route(ADD_API, () => undefined);
+  const sending = page.waitForRequest(ADD_API);
+  await page.keyboard.press("Control+Enter");
+  await sending;
+}
+
 // 追加を送ったまま答えを止め、確認を押し切って閉じる。
 async function closeWhileSending(
   context: BrowserContext,
   url: string,
 ): Promise<void> {
   const page = await context.newPage();
-  await openWindow(page, url);
-  await page.keyboard.type(TITLE);
-  // 答えを返さず、送信中のままにする。
-  await page.route(ADD_API, () => undefined);
-  const sending = page.waitForRequest(ADD_API);
-  await page.keyboard.press("Control+Enter");
-  await sending;
+  await startSending(page, url);
 
   const asked = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
@@ -375,6 +379,124 @@ for (const { name, open } of SURFACES) {
       });
     }
   });
+}
+
+// 送信中に、ウィンドウを閉じずにページを離れる操作。
+const LEAVINGS: readonly {
+  readonly name: string;
+  readonly leave: (page: Page, url: string) => Promise<unknown>;
+}[] = [
+  { name: "reloading", leave: (page) => page.reload() },
+  {
+    name: "opening another address",
+    leave: (page, url) => page.goto(new URL("/settings/general", url).href),
+  },
+  { name: "going back", leave: (page) => page.goBack() },
+];
+
+for (const { name, leave } of LEAVINGS) {
+  test(`the result is still unknown after ${name} while sending an input that was changed since`, async ({
+    factory,
+    page,
+  }) => {
+    await openScreen(page, factory.url, "タスク");
+    await startSending(page, factory.url);
+    await titleOf(page).press("End");
+    await page.keyboard.type("。");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("work-item-draft")))
+      .toContain(`${TITLE}。`);
+
+    page.on("dialog", (dialog) => void dialog.accept());
+    await leave(page, factory.url);
+    await openWindow(page, factory.url);
+
+    await expect(titleOf(page)).toHaveValue(`${TITLE}。`);
+    await expect(page.getByText(UNCONFIRMED)).toBeVisible();
+  });
+}
+
+test("an input changed while sending leaves no word after the add failed", async ({
+  factory,
+  page,
+}) => {
+  await openWindow(page, factory.url);
+  await page.keyboard.type(TITLE);
+  const held = Promise.withResolvers<void>();
+  await page.route(ADD_API, async (route) => {
+    await held.promise;
+    await route.abort();
+  });
+  const sending = page.waitForRequest(ADD_API);
+  await page.keyboard.press("Control+Enter");
+  await sending;
+  await titleOf(page).press("End");
+  await page.keyboard.type("。");
+  held.resolve();
+  await expect(footerAlerts(page)).toHaveText(
+    "サーバーに接続できませんでした。もう一度試してください。",
+  );
+  await page.keyboard.type("。");
+
+  await openWindow(page, factory.url);
+
+  await expect(titleOf(page)).toHaveValue(`${TITLE}。。`);
+  await expect(footerAlerts(page)).toHaveCount(0);
+});
+
+// 戻すときに、画面が自分で整える下書き。整えた後の下書きに残らない語を `dropped` に置く。
+const ADJUSTED_DRAFTS = [
+  {
+    name: "the kind can no longer be chosen",
+    draft: { title: TITLE, kind: "setup", description: "" },
+    dropped: '"setup"',
+  },
+  {
+    name: "the product is gone",
+    draft: {
+      title: TITLE,
+      kind: "feature",
+      description: "",
+      productId: "00000000-0000-4000-8000-000000000000",
+    },
+    dropped: "productId",
+  },
+];
+
+for (const { name: surface, open } of SURFACES) {
+  for (const { name, draft, dropped } of ADJUSTED_DRAFTS) {
+    test(`${surface} keeps telling that the result is unknown when ${name}`, async ({
+      factory,
+      page,
+    }) => {
+      await openWindow(page, factory.url);
+      await page.evaluate((text) => {
+        localStorage.setItem("work-item-draft", text);
+        localStorage.setItem("work-item-draft-sending", text);
+      }, JSON.stringify(draft));
+
+      await open(page, factory.url);
+      await expect(page.getByText(UNCONFIRMED)).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(() => localStorage.getItem("work-item-draft")),
+        )
+        .not.toContain(dropped);
+
+      // 触らずに開き直す。
+      await open(page, factory.url);
+      await expect(titleOf(page)).toHaveValue(TITLE);
+      await expect(page.getByText(UNCONFIRMED)).toBeVisible();
+
+      // 伝えた後に入力を変えれば、知らせも印も消える。
+      await titleOf(page).press("End");
+      await page.keyboard.type("。");
+      await expect(page.getByText(UNCONFIRMED)).toHaveCount(0);
+      await open(page, factory.url);
+      await expect(titleOf(page)).toHaveValue(`${TITLE}。`);
+      await expect(page.getByText(UNCONFIRMED)).toHaveCount(0);
+    });
+  }
 }
 
 test("a mark that does not match the draft is dropped without a word", async ({
