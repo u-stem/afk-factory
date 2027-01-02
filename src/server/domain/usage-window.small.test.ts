@@ -5,6 +5,7 @@ import {
   mergeUsageWindows,
   type UsageWindow,
   usageWindowKind,
+  usedUpCodexEndsMs,
 } from "@/server/domain/usage-window";
 
 const NOW = new Date("2026-12-04T09:00:00.000Z");
@@ -23,6 +24,19 @@ function window(
 ): UsageWindow {
   return { key, utilization, resetsAt };
 }
+
+describe("usedUpCodexEndsMs", () => {
+  test("tells when the used up windows of codex come back", () => {
+    expect(
+      usedUpCodexEndsMs([
+        window("five_hour", 1),
+        window("codex_five_hour", 0.99),
+        window("codex_seven_day", 1, MUCH_LATER),
+        window("codex_15_minutes", 1),
+      ]),
+    ).toEqual([MUCH_LATER.getTime(), LATER.getTime()]);
+  });
+});
 
 describe("usageWindowKind", () => {
   test.each(["five_hour", "codex_five_hour"])(

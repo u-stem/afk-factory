@@ -81,9 +81,8 @@ export function blockingUsageWindow(
 export function usedUpCodexEndsMs(windows: readonly UsageWindow[]): number[] {
   return windows
     .filter(
-      ({ key, utilization }) =>
-        (key === CODEX_FIVE_HOUR_KEY || key === CODEX_WEEKLY_KEY) &&
-        utilization >= 1,
+      // 知らない長さの枠も、codex の枠なら、名前が `codex_` で始まる。
+      ({ key, utilization }) => key.startsWith("codex_") && utilization >= 1,
     )
     .map(({ resetsAt }) => resetsAt.getTime());
 }
