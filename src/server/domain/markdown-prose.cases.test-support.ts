@@ -610,4 +610,7 @@ export const VERIFIED_CASES: readonly (readonly [string, string])[] = [
   ["@(octocat x)", "\\@\\(octocat x\\)"],
   ["<a(b c)>", "`<a`\\(b c\\)\\>"],
   ["$(x y)$", "`$`\\(x y\\)`$`"],
+  ['"@octocat":""', '`"@octocat":""`'],
+  ['(#1)""', '`(#1)""`'],
+  ['("@octocat","")', '\\(`"@octocat",""`\\)'],
 ];

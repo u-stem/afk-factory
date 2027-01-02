@@ -140,13 +140,13 @@ function asciiRun(run: string): string {
   return parts.join("");
 }
 
-// 並びの `from` から `to` の前までを、置く文にする。両端から数えるだけで、正規表現を重ねない。
-function asciiPiece(
+// 並びの `from` から `to` の前までのうち、両端の区切りの記号を外した、残す範囲を求める。両端から数えるだけである。
+function coreRange(
   run: string,
   from: number,
   to: number,
   partners: ReadonlyMap<number, number>,
-): string {
+): { readonly start: number; readonly end: number } {
   let tail = to;
   while (tail > from && TRAILING_PUNCTUATION.has(run.charAt(tail - 1))) {
     tail -= 1;
@@ -165,6 +165,23 @@ function asciiPiece(
   while (end > Math.max(start, tail) && (partners.get(end - 1) ?? -1) < start) {
     end -= 1;
   }
+  // 外した始めの記号の相手が、残す範囲にあれば、その記号から残す。
+  // `"name":""` の終わりの `""` のように、終わりの記号が外れずに残ると、始めの `"` だけが外に出るため。
+  for (let at = from; at < start; at += 1) {
+    const partner = partners.get(at) ?? -1;
+    if (partner >= start && partner < end) return { start: at, end };
+  }
+  return { start, end };
+}
+
+// 並びの `from` から `to` の前までを、置く文にする。正規表現を重ねない。
+function asciiPiece(
+  run: string,
+  from: number,
+  to: number,
+  partners: ReadonlyMap<number, number>,
+): string {
+  const { start, end } = coreRange(run, from, to, partners);
   const core = run.slice(start, end);
   if (!LETTER_OR_DIGIT.test(core)) {
     // 記号だけの並び。バックスラッシュで消して置く。

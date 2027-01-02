@@ -138,6 +138,9 @@ describe("proseText on brackets and quotes", () => {
     ["an unpaired opening quote in parentheses", '("a)', '\\(\\"a\\)'],
     ["an unpaired quote in parentheses", '(a")', '\\(a\\"\\)'],
     ["a quote that crosses a parenthesis", '"a(b")', '\\"`a(b`\\"\\)'],
+    ["an empty value after a quoted key", '"name":""', '`"name":""`'],
+    ["empty quotes after parentheses", '(a)""', '`(a)""`'],
+    ["empty quotes at the end of a list", '("a","")', '\\(`"a",""`\\)'],
   ])("handles %s", (_case, text, expected) => {
     expect(proseText(text)).toBe(expected);
   });
@@ -161,6 +164,40 @@ describe("proseText on brackets and quotes", () => {
     );
   });
 });
+
+describe("proseText on nested pairs", () => {
+  test("never cuts a pair of parentheses or quotes that is closed in one run", async () => {
+    await expectForAll(
+      array(constantFrom("(", ")", '"', "a", ",", ":"), { maxLength: 10 }),
+      (characters) => {
+        const prose = proseText(nested(characters));
+        return Array.from(prose.matchAll(/`([^`]*)`/g), ([, span]) =>
+          Array.from(String(span)),
+        ).every((span) => nested(span) === span.join(""));
+      },
+    );
+  });
+});
+
+// 文字の並びから、丸括弧と引用符が、交わらずにすべて閉じた文を作る。既にそうなっている並びは、変えない。
+function nested(characters: readonly string[]): string {
+  const opened: string[] = [];
+  let text = "";
+  for (const character of characters) {
+    const closes = character === ")" ? "(" : character;
+    if (/[^()"]/.test(character)) {
+      text += character;
+    } else if (character !== "(" && opened.at(-1) === closes) {
+      opened.pop();
+      text += character;
+    } else if (character !== ")" && !(closes === '"' && opened.includes('"'))) {
+      opened.push(character);
+      text += character;
+    }
+  }
+  const closers = opened.reverse().map((mark) => (mark === "(" ? ")" : mark));
+  return text + closers.join("");
+}
 
 describe("flatText", () => {
   test("keeps the marks, and drops the line breaks and the invisible characters", () => {
