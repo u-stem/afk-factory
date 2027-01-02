@@ -70,6 +70,7 @@ test("a codex model of the review tells how to log in to codex", async ({
   await choose(page, REVIEW_MODEL, "GPT-6 Luna");
 
   await expect(note).toBeVisible();
+  await expect(note).toContainText("Codex のログインを確認できるまで");
   await expect(login).toBeVisible();
   await expect(page.getByText(/^CODEX_HOME=.* codex login$/)).toBeVisible();
 

@@ -66,6 +66,7 @@ import {
   isAutoCiOnly,
 } from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { choosesCodex } from "@/server/domain/launch-purpose";
 import { recentPhones } from "@/server/domain/phone";
@@ -86,7 +87,7 @@ type Factory = {
   };
   /** codex のログインと、ログインするためのコマンド。設定が codex のモデルを選んでいなければ null。 */
   readonly codexLogin: {
-    readonly loggedIn: boolean;
+    readonly state: CodexLoginState;
     readonly command: string;
   } | null;
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
@@ -331,18 +332,20 @@ export function createGetFactory(deps: {
   const readLogin = createLoginReader({
     name: "Claude Code",
     read: () => deps.status.login(deps.loginTimeoutMs),
+    unread: { loggedIn: false, expiresAt: null },
     clock: deps.clock,
     failures,
   });
   const readCodexLogin = createLoginReader({
     name: "Codex",
-    read: async () => ({
-      loggedIn: await deps.codexLogin.check(),
-      expiresAt: null,
-    }),
+    read: async () => {
+      const state = await deps.codexLogin.check(deps.loginTimeoutMs);
+      return state === "unread" ? undefined : state;
+    },
+    unread: "unread",
     clock: deps.clock,
     failures,
-    waitsForLogin: true,
+    waitsFor: (state) => state !== "logged_in",
   });
 
   // サーバーを起こした時刻。起こし直すと設定のファイルの記憶が消えるので、読み直すまでの間も、画面が読み直しを続ける起点にする。
@@ -538,16 +541,19 @@ export function createGetFactory(deps: {
     const usage = deps.status.lastRateLimit()?.info ?? null;
     // ログインの読み出しは、数秒かかることがある。実行と子のプロセスと止めを見るのは、読んだ後に、await を挟まずにまとめて行う。
     // 前に見ると、読む間に始まったものを、偽の「動いていない」として返してしまう。
-    const login = {
-      ...(await readLogin()),
-      command: deps.status.loginCommand(),
-    };
-    const codexLogin = choosesCodex(settings)
-      ? {
-          loggedIn: (await readCodexLogin()).loggedIn,
-          command: deps.codexLogin.loginCommand(),
-        }
-      : null;
+    // 2つを並べて読む。続けて読むと、待つ長さが足し合わさり、応答が `Bun.serve` に切られる長さを超えうるため。
+    const [loginStatus, codexLoginState] = await Promise.all([
+      readLogin(),
+      choosesCodex(settings) ? readCodexLogin() : null,
+    ]);
+    const login = { ...loginStatus, command: deps.status.loginCommand() };
+    const codexLogin =
+      codexLoginState === null
+        ? null
+        : {
+            state: codexLoginState,
+            command: deps.codexLogin.loginCommand(),
+          };
     // 更新の記録の読み出しも、await を挟むので、ここで済ませる。
     const update = await deps.updates.view();
     const running = activity.running();

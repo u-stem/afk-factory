@@ -690,7 +690,10 @@ describe("renderStatus: the login", () => {
   });
 
   test("shows the login of codex while one of its models is chosen", () => {
-    const codexLogin = { loggedIn: true, command: "codex login" };
+    const codexLogin = {
+      state: "logged_in",
+      command: "codex login",
+    } as const;
 
     expect(render(withAutoRun({ codexLogin }))).toContain(
       "    Codex のログイン  ログインしています",
@@ -709,11 +712,32 @@ describe("renderStatus: the login", () => {
     const command = "CODEX_HOME=/data/codex codex login";
 
     expect(
-      render(withAutoRun({ codexLogin: { loggedIn: false, command } }), MARKED)
+      render(
+        withAutoRun({ codexLogin: { state: "logged_out", command } }),
+        MARKED,
+      )
         .slice(6)
         .map((line) => line.trim()),
     ).toEqual(["✗ Codex のログイン  ログインしていません", command]);
   });
+
+  test.each([
+    ["missing", "codex が見つかりません。"],
+    ["unread", "ログインを確認できません。"],
+  ] as const)(
+    "gives no command for what a login does not solve (%s)",
+    (state, sentence) => {
+      const text = render(
+        withAutoRun({ codexLogin: { state, command: "codex login" } }),
+        MARKED,
+      ).join("\n");
+
+      expect([
+        text.includes(`✗ Codex のログイン  ${sentence}`),
+        text.includes("codex login"),
+      ]).toEqual([true, false]);
+    },
+  );
 
   test("does not mark a login that is fine", () => {
     expect(render(withAutoRun({}), MARKED)[5]).toBe(

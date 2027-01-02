@@ -184,7 +184,7 @@ const GITHUB_INTAKE = {
   },
 };
 
-const CODEX_LOGIN = { loggedIn: true, command: "codex login" };
+const CODEX_LOGIN = { state: "logged_in", command: "codex login" } as const;
 
 const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,

@@ -2775,7 +2775,7 @@ describe("renderDetail", () => {
       line.endsWith("エージェントが異常終了しました"),
     );
     expect(lines[reason + 1]?.trim()).toBe(
-      "下の出力と Claude のログインを確認してから、やり直してください。",
+      "下の出力と、エージェントのログインを確認してから、やり直してください。",
     );
   });
 

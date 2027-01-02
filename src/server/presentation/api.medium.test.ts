@@ -750,7 +750,7 @@ beforeEach(() => {
     }),
     getFactory: createGetFactory({
       codexLogin: {
-        check: async () => true,
+        check: async () => "logged_in",
         loginCommand: () => "codex login",
       },
       onFailure: () => {},

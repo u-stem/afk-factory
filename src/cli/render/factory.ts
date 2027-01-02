@@ -7,6 +7,7 @@ import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
 import { APP_NAME } from "@/shared/app-name";
 import { attentionItem, attentionText } from "@/shared/attention-text";
+import { codexLoginSentence } from "@/shared/codex-login-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
 import { isDecisionPauseReason } from "@/shared/run-failure-text";
@@ -229,16 +230,15 @@ function countRows(factory: Safe<Factory>): Row[] {
 // codex のログインの行。codex のモデルを選んでいないか、この欄を持たない古いサーバーなら、出さない。
 function codexLoginRows(login: Safe<Factory>["codexLogin"] | undefined): Row[] {
   if (login === null || login === undefined) return [];
-  const row = { label: "Codex のログイン" };
+  const row = {
+    label: "Codex のログイン",
+    value: codexLoginSentence(login.state),
+  };
+  if (login.state === "logged_in") return [row];
   return [
-    login.loggedIn
-      ? { ...row, value: "ログインしています" }
-      : {
-          ...row,
-          value: "ログインしていません",
-          mark: "failed",
-          command: toOneLine(login.command),
-        },
+    login.state === "logged_out"
+      ? { ...row, mark: "failed", command: toOneLine(login.command) }
+      : { ...row, mark: "failed" },
   ];
 }
 
