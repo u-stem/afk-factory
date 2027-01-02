@@ -108,7 +108,7 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     post_discarded: "下書きのレビューを人が破棄した",
     post_held: "レビューの投稿を関所が止めた",
     mention_found: "通知の印が残る文を含んでいた",
-    local_path: "この Mac のパスかユーザー名を含んでいた",
+    local_path: "この Mac のパスか名前を含んでいた",
     leak_found: "秘密の値を含んでいた",
     window_expired: "レビューが終わってから期間を過ぎた",
     origin_not_in_review: "この PR を作ったタスクが完了か中止か失敗になった",

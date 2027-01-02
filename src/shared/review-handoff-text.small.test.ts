@@ -89,10 +89,7 @@ describe("reviewHandoffLine", () => {
     ["post_discarded", "指摘2件は下書きのレビューを破棄したので渡していません"],
     ["post_held", "指摘2件はレビューの投稿を止めたので渡していません"],
     ["mention_found", "指摘2件は通知の印が残る文を含むので渡していません"],
-    [
-      "local_path",
-      "指摘2件はこの Mac のパスかユーザー名を含むので渡していません",
-    ],
+    ["local_path", "指摘2件はこの Mac のパスか名前を含むので渡していません"],
     ["leak_found", "指摘2件は秘密の値を含むので渡していません"],
     [
       "window_expired",

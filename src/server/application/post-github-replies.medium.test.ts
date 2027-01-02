@@ -188,7 +188,12 @@ function setUp(
       },
     },
     runs: createSqliteRunRepository(db),
-    local: { folders: config.folders, userName: "alice" },
+    local: {
+      folders: config.folders,
+      // リポジトリの持ち主と同じ、コンピューターの名前。
+      people: [{ name: "acme", placeholder: "AFKTORY_COMPUTER" }],
+      userName: "alice",
+    },
     markdown: createPostTextPreparer(),
     clock: { now: () => now },
     // 本当には眠らない。呼ばれた長さだけを控える。

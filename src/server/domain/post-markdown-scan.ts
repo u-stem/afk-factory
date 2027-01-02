@@ -32,7 +32,7 @@ export const MENTION_SHAPE = /@[A-Za-z0-9_]/;
 // 通知の宛先を含む、語の文字。`@types/node`、`@acme/web`、`react@18`、`a@example.com` の全体を、1つの語として読む。
 const WORD_CHARACTER = /^[A-Za-z0-9_.+/@~-]$/;
 
-// 名前の文字参照のうち、通知の宛先と、パスの区切りに関わるもの。ほかの名前は、そのままの文字として読む。
+// 名前の文字参照のうち、通知の宛先と、パスの区切りと、人の名前の区切りに関わるもの。ほかの名前は、そのままの文字として読む。
 // `fjlig` は、2文字の `fj` になる。英字になる名前の参照は、これだけである。
 const NAMED_REFERENCES: Readonly<Record<string, string>> = {
   commat: "@",
@@ -41,6 +41,7 @@ const NAMED_REFERENCES: Readonly<Record<string, string>> = {
   sol: "/",
   bsol: "\\",
   period: ".",
+  nbsp: "\u00a0",
 };
 
 // 数値の文字参照が、置き換えの文字(U+FFFD)になる範囲。CommonMark と同じ。

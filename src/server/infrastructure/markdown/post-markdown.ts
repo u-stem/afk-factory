@@ -135,16 +135,21 @@ function passEdits(
   });
   edits.push(...urlGlueEdits(text, inlineStarts));
   edits.push(...commandStartEdits(text, code));
-  for (const match of localFolderMatches(text, names)) {
-    if (findOverlap(kept, match.start, match.end) === undefined) {
-      edits.push({
-        start: match.start,
-        end: match.end,
-        text: match.placeholder,
-      });
-    }
-  }
-  return edits;
+  // パスと名前を、ほかの書き換えより先に当てる。`@` の語を包む書き換えなどが、名前の途中で切ると、残りが名前として読めなくなるため。
+  // 重なった書き換えは、次の回で当たる。
+  const local = localFolderMatches(text, names).filter(
+    ({ start, end }) => findOverlap(kept, start, end) === undefined,
+  );
+  return [
+    ...edits.filter(
+      ({ start, end }) => findOverlap(local, start, end) === undefined,
+    ),
+    ...local.map(({ start, end, placeholder }) => ({
+      start,
+      end,
+      text: placeholder,
+    })),
+  ];
 }
 
 // バッククォートの範囲の前に、空白を足す書き換え。
@@ -421,10 +426,10 @@ function neutraliseLineStart(line: string): string {
  * - 地の文の `@名前` を、コードの範囲(`` `@名前` ``)に包む。`@acme/web`、`react@18` の全体を、1つの語として包む。`&#64;` や `\@` で書いた `@` も、`@` として読む。リンクの説明の中は、包まない
  * - 画像(`![説明](宛先)`)を、リンクにする。リンクの中の画像は、説明の文字にする。画像は、コメントを開いた人の画面で読み込まれるため
  * - 行頭の、命令に読まれる語(`/approve`、`bors r+` など)の最初の1文字を、描画が変わらない書き方にする(`commandStartEdits`)
- * - この Mac のフォルダのパスを、短い名前に書き換える。コードの中も書き換える。`suggestion` の囲みの中だけは、書き換えない
+ * - この Mac のフォルダのパスと、本名とコンピューターの名前を、短い名前に書き換える。コードの中も書き換える。`suggestion` の囲みの中だけは、書き換えない
  * - 指摘の見出しの印(`[MUST]` など)と、囲みの印(`[!IMPORTANT]`)と同じラベルのリンクの定義を、文字にする
  * - 閉じていないコードの囲みを閉じる
- * コードの中は、フォルダの名前を除いて、1文字も変えない。
+ * コードの中は、この Mac のパスと名前を除いて、1文字も変えない。
  *
  * この規則は、地の文に現れる宛先(パッケージの名前、人の名前)が、通知を起こすのを防ぐためにある。
  * ファクトリーの読み方と、GitHub の描画の食い違いを突いた文に対しては、何も保証しない。

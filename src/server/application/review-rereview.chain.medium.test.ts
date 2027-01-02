@@ -74,6 +74,7 @@ const LOCAL = localNamesOf(
     home: "/Users/alice",
   },
   "alice",
+  { person: "", computers: [] },
 );
 
 // レビューは、下書きにせず、すぐ送る(`reviewDraft: "none"`)。下書きは、人が GitHub で送るまで、次の段へ進まない。

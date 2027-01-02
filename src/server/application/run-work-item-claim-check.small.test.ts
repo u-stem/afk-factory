@@ -259,7 +259,7 @@ function setUp(options: Setup = {}) {
         parse: (value) =>
           value === "answer" ? (options.judged ?? []) : undefined,
       },
-      local: options.local ?? { folders: [], userName: "" },
+      local: options.local ?? { folders: [], people: [], userName: "" },
       leaks: {
         scan: async () => ({ kind: "clean" }),
         scanText: async (input) => {
@@ -1052,6 +1052,7 @@ describe("checkBodyClaims", () => {
       const { context, prompts } = setUp({
         local: {
           folders: [{ path: "/Users/someone", placeholder: "~" }],
+          people: [],
           userName: "someone",
         },
         logs: { "run-1": log("cat /Users/someone/x.txt") },
@@ -1144,6 +1145,7 @@ describe("checkBodyClaims", () => {
         logs: { "run-1": log("bun run e2e") },
         local: {
           folders: [{ path: "/Users/someone", placeholder: "~" }],
+          people: [],
           userName: "someone",
         },
         judged: [

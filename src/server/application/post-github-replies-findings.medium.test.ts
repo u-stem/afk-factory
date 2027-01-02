@@ -193,7 +193,7 @@ function setUp(overrides: Partial<Config> = {}) {
     },
     leaks: { scanText: async () => config.leak },
     runs: createSqliteRunRepository(db),
-    local: { folders: [], userName: "alice" },
+    local: { folders: [], people: [], userName: "alice" },
     markdown: createPostTextPreparer(),
     clock: { now: () => now },
     pause: async (ms) => {

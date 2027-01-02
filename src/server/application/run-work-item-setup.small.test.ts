@@ -630,7 +630,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },
-    local: { folders: [], userName: "" },
+    local: { folders: [], people: [], userName: "" },
     logError: () => {},
     log: () => {},
     auditProposals: { known: () => [], numbers: () => new Set<number>() },
