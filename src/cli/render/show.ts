@@ -155,6 +155,7 @@ import {
   failedCheckHeader,
   failureAdviceOf,
   NO_COMMITS_DETAIL,
+  pushAllowedOverMcpLines,
 } from "@/shared/run-failure-text";
 import {
   attemptText,
@@ -1374,9 +1375,11 @@ function runRow(
   const { kind, originItem } = detail;
   // 既定のブランチを取り込んだことは、失敗の理由や変更の要約とは別の行に、結果によらず出す。
   const tail = [
-    ...[...resolvesConflictLines(run), ...closedOverMcpLines(run)].flatMap(
-      (line) => dimSentence(line, env, "    "),
-    ),
+    ...[
+      ...resolvesConflictLines(run),
+      ...closedOverMcpLines(run),
+      ...pushAllowedOverMcpLines(run),
+    ].flatMap((line) => dimSentence(line, env, "    ")),
     ...failureTailLines(run, detail.number, env),
     ...costBreakdownLines(run, kind, env),
   ];

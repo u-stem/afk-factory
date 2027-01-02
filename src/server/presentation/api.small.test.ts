@@ -7161,6 +7161,7 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             closeEntry: null,
+            pushAllowedEntry: null,
             prClosed: false,
             noCommitEnding: null,
             resolvesConflict: false,

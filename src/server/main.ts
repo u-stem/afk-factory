@@ -3342,6 +3342,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
   }),
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
+  // MCP の入口は、承認を任せる間だけ、一覧を土台にした読み(`createReadWorkflowChanges`)と、承認を使う。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
   // 設計に添えた画面のモックアップを返す。画面だけが読む。

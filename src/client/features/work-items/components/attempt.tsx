@@ -71,6 +71,7 @@ import {
 import { inputNoteLabel } from "@/shared/input-request-text";
 import { resolvesConflictLines } from "@/shared/pull-request-conflict-text";
 import { runHandoffLine } from "@/shared/review-handoff-text";
+import { pushAllowedOverMcpLines } from "@/shared/run-failure-text";
 import {
   type ContinuationHold,
   isRevisionRun,
@@ -228,6 +229,7 @@ export function Attempt({
   const factLines = [
     ...resolvesConflictLines(run),
     ...closedOverMcpLines(run),
+    ...pushAllowedOverMcpLines(run),
     ...attemptThreadResolveLines(run),
     attemptCautionLine(runs, run.id),
     attemptVersionLine(runs, run.id),

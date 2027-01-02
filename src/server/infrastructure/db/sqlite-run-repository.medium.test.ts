@@ -652,7 +652,7 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findById("run-1")?.closeEntry ?? null).toBe(read);
   });
 
-  test.each([
+  test.each<[string, string, DecisionEntry | null]>([
     ["the entry that approved the push", "mcp", "mcp"],
     ["an entry that this version does not know", "fax", null],
   ])("reads back %s", (_case, stored, read) => {

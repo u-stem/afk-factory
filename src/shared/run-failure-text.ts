@@ -1,4 +1,4 @@
-import type { FailureKind, WorkItemStatus } from "@/shared/api-types";
+import type { FailureKind, Run, WorkItemStatus } from "@/shared/api-types";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import {
   type DescribedItem,
@@ -164,9 +164,23 @@ export const DECISION_PAUSE_TEXTS = {
   design_review: GATE_DOCUMENT_TEXTS.design.waitingText,
 } as const;
 
-/** CI のファイルの変更で止めたタスクを、CLI が言う文と、承認の仕方。承認は、画面の「承認して進める」だけが書く。 */
+/** CI のファイルの変更で止めたタスクを、CLI が言う文と、承認の仕方。CLI を使う人に向けた案内で、CLI から承認する操作はないので、画面を指す。 */
 export const PUSH_WAITING_TEXT = "ワークフローの変更の確認を待っています";
 export const PUSH_APPROVAL_HINT = "承認は、画面の「承認して進める」で行います";
+
+const PUSH_ALLOWED_OVER_MCP_TEXT = "MCP からワークフローの変更を承認しました。";
+
+/**
+ * MCP の入口が CI のファイルの変更の push を許した実行の回に添える行を返す。画面の回と `afktory show` が、同じ文を出す。
+ *
+ * @param run 実行。`pushAllowedEntry` は、push を許した入口。欄を持たない古いサーバーでは undefined で、行を出さない。
+ * @returns 出す行。MCP の入口が許していなければ空。
+ */
+export function pushAllowedOverMcpLines(run: {
+  readonly pushAllowedEntry?: Run["pushAllowedEntry"] | undefined;
+}): readonly string[] {
+  return run.pushAllowedEntry === "mcp" ? [PUSH_ALLOWED_OVER_MCP_TEXT] : [];
+}
 
 /** 人が承認したことを言う文。続きがいつ始まるかの文を、後ろに続ける。 */
 export const APPROVED_TEXT = "承認しました。";

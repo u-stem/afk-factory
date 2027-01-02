@@ -835,6 +835,7 @@ function setUp(options: Options = {}) {
         return options.range?.diff ?? [];
       },
       writeTextDiff: async () => "",
+      fullContextDiff: async () => "",
       textDiff: async (_repository, from, to) =>
         options.textDiff?.(from, to) ?? "",
       listSymlinks: async () => [],

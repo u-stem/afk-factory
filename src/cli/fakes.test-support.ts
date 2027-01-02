@@ -549,6 +549,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     extensions: null,
     closeReason: null,
     closeEntry: null,
+    pushAllowedEntry: null,
     prClosed: false,
     noCommitEnding: null,
     resolvesConflict: false,

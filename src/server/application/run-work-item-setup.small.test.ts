@@ -462,6 +462,7 @@ function setUp(options: Options = {}) {
       },
       writePatch: async () => {},
       treeDiff: async () => [],
+      fullContextDiff: async () => "",
       textDiff: async () => "",
       writeTextDiff: async () => "",
       listSymlinks: async () => [],

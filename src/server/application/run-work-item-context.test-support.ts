@@ -951,7 +951,7 @@ export function fakeContext(
         prBodies: unused,
         prBodyHead: unused,
         targetShas: unused,
-        listByWorkItem: unused,
+        listByWorkItem: () => [],
       },
       runSessions: createFakeRunSessions(),
       runLaunches: createFakeRunLaunches(),
