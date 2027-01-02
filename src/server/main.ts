@@ -33,6 +33,7 @@ import { createAssistantSessions } from "@/server/application/assistant-sessions
 import { createAwayState } from "@/server/application/away-state";
 import { createAwayReader } from "@/server/application/away-summary";
 import { createBriefInputRequests } from "@/server/application/brief-input-requests";
+import { createCachedCodexLogin } from "@/server/application/cached-codex-login";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
@@ -856,8 +857,8 @@ const DEPENDENCY_CHECK_DEADLINE_MS = 30_000;
 // GitHub への返信を投稿する間隔。実行が終わった直後にも流す(`runSettled`)。
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
 
-// 画面の応答で、claude のログインを読むのを諦めるまでの時間。
-// Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
+// 画面の応答で、claude と codex のログインを読むのを、それぞれ諦めるまでの時間。2つは並べて読む。
+// Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude か codex が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
 // データのフォルダの大きさを測る時間の上限。66万ファイルで約12秒かかり、実行が動いていると延びる。
 // 画面は、待つ間も前に測れた値を出すので、長めにとる。超えたら諦める。
@@ -1268,13 +1269,18 @@ const agentDirs = {
   emptyGhConfig: dirs.emptyGhConfig,
   runsDir: dirs.runs,
 };
-const codexLogin = createCodexLogin({
-  command: "codex",
-  ...agentDirs,
-  loginDir: dirs.codexLogin,
-  registry,
-  log: logLine,
-});
+// 着手の確かめと画面の状態の読み出しで、答えも、諦めるまでの時間も分け合う。
+const codexLogin = createCachedCodexLogin(
+  createCodexLogin({
+    command: "codex",
+    ...agentDirs,
+    loginDir: dirs.codexLogin,
+    timeoutMs: API_LOGIN_TIMEOUT_MS,
+    registry,
+    log: logLine,
+  }),
+  systemClock,
+);
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
 // 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、タスクの詳細が読む。

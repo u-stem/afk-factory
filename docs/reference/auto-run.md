@@ -264,6 +264,7 @@ CLI では変えられません（[cli.md](./cli.md) の「できないこと」
   - 「codex が見つかりません」と出るときは、サーバーの PATH に `codex` がありません
     - サービスで動かしているときは、`afktory service install` をもう一度実行します
     - mise で入れたときは、mise の shims が PATH に要ります
+  - 「ログインを確認できません」と出るときは、`afktory service logs` で原因を見ます
 - Codex の利用の上限に達すると、そのレビューだけが失敗します
   - Claude で動く作業は、止まりません
   - 「枠の使用率」の設定は、Codex の枠を見ません
