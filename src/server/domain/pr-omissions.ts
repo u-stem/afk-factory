@@ -1,4 +1,8 @@
-import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
+import {
+  flatText,
+  proseText,
+  unescapeProse,
+} from "@/server/domain/markdown-prose";
 
 /**
  * 頼まれた部分を、誰が外したか。
@@ -110,6 +114,21 @@ function omissionLines(omitted: readonly PrOmission[] | undefined): string {
     "",
     "</details>",
   ].join("\n");
+}
+
+/**
+ * 節に入れる、エージェントの文の、記号を整える前の文を並べる。秘密の値の走査に渡す(`flatText`)。
+ *
+ * @param omitted エージェントが挙げた、入れなかった部分。読めなかったときは undefined。
+ * @returns 部分と理由。順は節と同じ。
+ */
+export function omissionSources(
+  omitted: readonly PrOmission[] | undefined,
+): string[] {
+  return (omitted ?? []).flatMap(({ part, reason }) => [
+    flatText(part),
+    flatText(reason),
+  ]);
 }
 
 /**

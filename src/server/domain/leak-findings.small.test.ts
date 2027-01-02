@@ -4,6 +4,7 @@ import {
   type CommitLeakFinding,
   leakFoundDetail,
   mergeCommitLeakDetail,
+  prSourceLeakDetail,
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
@@ -174,6 +175,23 @@ describe("leakFoundDetail", () => {
       "- and 1 more",
       "findings in commit messages cannot be allowed through .betterleaksignore; retrying has the agent write new commits",
     ]);
+  });
+});
+
+describe("prSourceLeakDetail", () => {
+  test("lists each rule once, with the place in words instead of a line", () => {
+    const findings: PrTextLeakFinding[] = [
+      { kind: "pr_text", rule: "github-pat", field: "body", line: 1 },
+      { kind: "pr_text", rule: "github-pat", field: "body", line: 3 },
+    ];
+
+    expect(prSourceLeakDetail(findings)).toBe(
+      [
+        "secrets were found in the pull request text; nothing was pushed",
+        "- github-pat in an answer of the agent that the factory puts in a section of the body",
+        "the pull request text cannot be allowed through .betterleaksignore; retrying has the agent write it again",
+      ].join("\n"),
+    );
   });
 });
 

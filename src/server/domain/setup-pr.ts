@@ -1,6 +1,6 @@
 import { COMMAND_LENGTH_LIMIT } from "@/server/domain/command-rules";
 import { codeSpanWithoutImages } from "@/server/domain/markdown-code";
-import { proseText } from "@/server/domain/markdown-prose";
+import { flatText, proseText } from "@/server/domain/markdown-prose";
 import { PR_SECTIONS } from "@/server/domain/pr-sections";
 
 /**
@@ -139,6 +139,22 @@ export function setupPrSections(
     bulletsOrNone(excluded),
     ci,
   ].join("\n\n");
+}
+
+/**
+ * 節に入れる、エージェントの文の、記号を整える前の文を並べる。秘密の値の走査に渡す(`flatText`)。
+ *
+ * コマンドは含まない。記号を整えずに、コードの範囲に入れるため。
+ *
+ * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
+ * @returns 人が決める点と、コマンドを入れなかった理由。
+ */
+export function setupNoteSources(notes: SetupPrNotes | undefined): string[] {
+  if (notes === undefined) return [];
+  return [
+    ...notes.reviewPoints,
+    ...notes.excluded.map(({ reason }) => reason),
+  ].map(flatText);
 }
 
 /**

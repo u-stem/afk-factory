@@ -583,8 +583,8 @@ type Options = {
   images?: Pick<RunWorkItemDeps, "images" | "imageFiles">;
   /** タスクの題。省くと、`ITEM` の題。 */
   itemTitle?: string;
-  /** エージェントが返した、PR の題と本文を読んだ結果。省くと、`PR_OUTPUT`。 */
-  prText?: Pick<ImplementationPrText, "title" | "body">;
+  /** エージェントが返した、PR の題と本文と、入れなかった部分を読んだ結果。省くと、`PR_OUTPUT`。 */
+  prText?: ImplementationPrText;
   /** タスクが選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
   /** 実行が始めたときに決めたパターン。タスクのパターンが選び直された後を表す。省くと、タスクのパターンと同じ。null なら、記録がない。 */
@@ -3617,6 +3617,44 @@ describe("createRunWorkItem", () => {
 
       expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
         [PR_OUTPUT.title, `${PR_OUTPUT.body}\n\n${NO_OMISSIONS}`],
+      ]);
+    });
+
+    test("scans the left out parts before the marks are arranged, after the body", async () => {
+      const world = setUp({
+        prText: {
+          ...PR_OUTPUT,
+          omitted: [
+            { part: "the key", reason: 'key="a b"', decidedBy: "agent" },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.textScans.at(-1)).toMatchObject({
+        title: "",
+        body: 'the key\n\nkey="a b"',
+      });
+    });
+
+    test("does not push when only the left out parts before the marks are arranged have secrets", async () => {
+      const world = setUp({
+        prText: {
+          ...PR_OUTPUT,
+          omitted: [
+            { part: "the key", reason: 'key="a b"', decidedBy: "agent" },
+          ],
+        },
+        textScan: ({ body }) =>
+          body.includes('key="a b"') ? TEXT_FOUND : { kind: "clean" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "leak_found",
+        [],
       ]);
     });
 
