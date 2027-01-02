@@ -24,6 +24,15 @@ import { EASE_OUT, SHEET_EXIT, SHEET_SPRING } from "@/client/lib/motion";
 const CLOSE_DISTANCE = 96;
 const CLOSE_VELOCITY = 500;
 
+/** 下から出る面の終わりに、縦に並べる操作。中のボタンを、幅いっぱいの、指で押せる大きさにする。 */
+export function SheetActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid gap-2 px-3 pt-4 pb-1 [&_button]:h-12 [&_button]:w-full [&_button]:rounded-full [&_button]:text-base [&_button]:font-semibold">
+      {children}
+    </div>
+  );
+}
+
 /**
  * スマホの幅で、画面の下からせり上がる面。画面を離れずに、短い中身を見せる。
  *

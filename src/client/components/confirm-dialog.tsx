@@ -2,7 +2,7 @@ import { m } from "motion/react";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
-import { BottomSheet } from "@/client/components/bottom-sheet";
+import { BottomSheet, SheetActions } from "@/client/components/bottom-sheet";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -116,7 +116,7 @@ export function ConfirmDialog({
         {inForm(
           <>
             {children?.(true)}
-            <div className="grid gap-2 px-3 pt-4 pb-1 [&_button]:h-12 [&_button]:w-full [&_button]:rounded-full [&_button]:text-base [&_button]:font-semibold">
+            <SheetActions>
               {action}
               <Button
                 asChild
@@ -127,7 +127,7 @@ export function ConfirmDialog({
                   キャンセル
                 </m.button>
               </Button>
-            </div>
+            </SheetActions>
           </>,
         )}
       </BottomSheet>

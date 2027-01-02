@@ -479,15 +479,44 @@ test("a tab that is only prepared changes nothing around it", async ({
 }) => {
   await openScreen(page, showcasePath("/items/:design-gate"), /./);
   const actions = page.getByRole("region", { name: "このタスクの操作" });
-  await expect(actions).toBeVisible();
+  const decide = actions.getByRole("button", { name: "承認・やり直し" });
 
-  // 隣の「状況」には、決める操作の帯がある。出ていれば、浮かせた操作を隠す。
+  // 隣の「状況」には、設計の確認がある。着くまでは、決めるボタンを浮かせない。
   await expect(beside(page).locator("[data-decision-bar]")).toHaveCount(1);
+  await expect(actions.getByRole("button")).toHaveCount(1);
 
-  await expect(actions).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "この設計で進める" }),
-  ).toHaveCount(0);
+  await drawFinger(page, RIGHT, LEFT);
+  await expectTab(page, "状況");
+  await expect(decide).toBeVisible();
+});
+
+test("the button to decide does not flash as a tab is swiped away from the end of its document", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
+  const decide = page.getByRole("button", { name: "承認・やり直し" });
+  await expect(decide).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "この設計で進める" })
+    .evaluate((button) =>
+      window.scrollBy({
+        top: button.getBoundingClientRect().bottom - window.innerHeight / 2,
+        behavior: "instant",
+      }),
+    );
+  await expect(decide).toHaveCount(0);
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const row = document.querySelector("[data-floating-actions]");
+      if (row?.textContent !== "") document.body.dataset["flashed"] = "";
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+
+  await drawFinger(page, LEFT, RIGHT);
+
+  await expectTab(page, "説明");
+  await expect(page.locator("body")).not.toHaveAttribute("data-flashed");
 });
 
 test("the last tab stays when there is nothing after it", async ({ page }) => {

@@ -11,7 +11,6 @@ import { cn } from "@/client/lib/utils";
  * 置いている間は、本文の終わりとトーストも、この並びを避ける(`index.css` の `data-floating-actions`)。
  * 幅に収まらなければ、折り返す。画面の外へはみ出させない。
  * 本文を流して帯が縮んでいる間は、帯と一緒に下がる。
- * 決める操作の帯(`DecisionBar`)が出ている間は、隠す。2段に重なって、文書を読む高さがなくなるためである。
  *
  * @param label 並びの、読み上げの名前。
  * @param joinsBar 帯が縮んでいる間に、帯と質問のボタンの間へ降ろすか。幅 320px でも、間に収まる並びだけで真にする。
@@ -32,7 +31,6 @@ export function FloatingActions({
       data-floating-actions
       className={cn(
         "fixed right-4 bottom-(--floating-actions-bottom) z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-2 md:hidden",
-        "in-[:root:has([data-decision-bar]:not([inert]_*))]:hidden",
         "transition-[translate]",
         BAR_SHRINK_MOTION,
         joinsBar

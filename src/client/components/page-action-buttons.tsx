@@ -4,7 +4,10 @@ import { m } from "motion/react";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
+import {
+  FLOATING_BUTTON,
+  FLOATING_SURFACE,
+} from "@/client/lib/floating-surface";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -26,15 +29,11 @@ export type PageAction = {
   readonly onPress: () => void;
 };
 
-// 下に浮かせるボタン。主な操作だけを塗り、ほかは、帯と同じ半透明の面に載せる。
-const FLOATING_BUTTON =
-  "h-[2.875rem] gap-2 rounded-full px-[1.125rem] text-read font-semibold shadow-lg has-[>svg]:px-[1.125rem]";
-
 /**
  * 詳細の画面の、操作のボタンの並び。広い幅では上の帯の右に、スマホの幅では下の帯の上に置く。
  *
  * どれかを待っている間は、どのボタンも押せない見た目にし、フォーカスは残す。
- * 下に浮かせるときは、先頭の操作を、親指にいちばん近い右端へ置く。
+ * 下に浮かせるときは、先頭の操作を、親指にいちばん近い右端へ置く。主な操作だけを塗り、ほかは、帯と同じ半透明の面に載せる。
  *
  * @param props.actions 操作。先頭が、主な操作である。
  * @param props.floating 下に浮かせるか。

@@ -84,7 +84,7 @@ test("a short pull leaves the sheet open, and Escape closes it", async ({
   await expect(sheet(page)).toHaveCount(0);
 });
 
-test("the facts move to the menu while there is something to decide", async ({
+test("the facts stay beside the button while there is something to decide", async ({
   page,
 }) => {
   await openScreen(
@@ -92,16 +92,14 @@ test("the facts move to the menu while there is something to decide", async ({
     showcasePath("/items/:requirements-gate/runs"),
     WAITS_FOR_REQUIREMENTS,
   );
-  await expect(
-    page.getByRole("button", { name: "この要件で進める" }),
-  ).toBeVisible();
-  await expect(actions(page)).toBeHidden();
+  await expect(actions(page).getByRole("button")).toHaveText([
+    "",
+    "承認・やり直し",
+  ]);
 
-  await more(page).click();
-  await page.getByRole("menuitem", { name: "項目を見る" }).click();
+  await actions(page).getByRole("button", { name: "項目を見る" }).click();
+
   await expect(sheet(page).getByText("登録日時")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(more(page)).toBeFocused();
 });
 
 test("the end of the page stays above the floating actions", async ({

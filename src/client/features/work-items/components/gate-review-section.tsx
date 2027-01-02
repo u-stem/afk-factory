@@ -1,6 +1,7 @@
 import { m, useIsPresent } from "motion/react";
-import { useId, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 
+import { SheetActions } from "@/client/components/bottom-sheet";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { WrappedText } from "@/client/components/wrapped-text";
@@ -10,6 +11,7 @@ import {
 } from "@/client/features/work-items/components/decision-bar";
 import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
+import { PhoneDecision } from "@/client/features/work-items/components/phone-decision";
 import { QuestionList } from "@/client/features/work-items/components/question-list";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
@@ -172,7 +174,10 @@ function RedoActions({
 
 // 見本が枠に出ていないので、承認できない理由。出た後も、行の場所と読み上げの領域を残す。
 // 場所を残すのは、承認のボタンの位置を動かさないため。領域を残すのは、途中で入った文が読み上げられるようにするため。
+// 現れたときから見本が出ていれば、場所も取らない。見本の出た後に開いた面に、訳のない空きを作らないため。
 function MockupHold({ id, state }: { id: string; state: MockupState }) {
+  const [unneeded] = useState(state === "shown");
+  if (unneeded && state === "shown") return null;
   return (
     <div className="mb-3 grid text-sm text-pretty text-muted-foreground *:[grid-area:1/1]">
       <p aria-hidden="true" className="invisible">
@@ -185,29 +190,36 @@ function MockupHold({ id, state }: { id: string; state: MockupState }) {
   );
 }
 
-// 節の最後の、押す前に読む文と、承認と、文書とモックアップを直させる操作。
+type GateChoicesProps = Omit<
+  Parameters<typeof RedoActions>[0],
+  "approving" | "leads"
+> & {
+  approval: ReturnType<typeof useGateApproval>;
+  beyond: string | undefined;
+  effect: string | undefined;
+  mockupState: MockupState | undefined;
+};
+
+// 押す前に読む文と、承認と、文書とモックアップを直させる操作。節の終わりと、スマホの幅の面の、両方に描く。
 // 今の設計ではできない答え(`beyond`)を選んだら、人が次にすることは、やり直しになるので、塗りのボタンを替える。
 // 見本を待つ確認(`mockupState` がある)では、見本が枠に出るまで、承認だけを止める。押したことは覚えない。
 // 見ていない見本を承認させないため。フォーカスを失わないよう、`disabled` は使わない。
-function GateDecision({
+// `end` は、節の終わりに描くときの、操作の並びを入れる ref。面に描くときは渡さない。
+function GateChoices({
+  end,
   gate,
   approval,
   beyond,
   effect,
   mockupState,
   ...redo
-}: Omit<Parameters<typeof RedoActions>[0], "approving" | "leads"> & {
-  approval: ReturnType<typeof useGateApproval>;
-  beyond: string | undefined;
-  effect: string | undefined;
-  mockupState: MockupState | undefined;
-}) {
+}: GateChoicesProps & { end?: RefObject<HTMLDivElement | null> }) {
   const reduceMotion = usePrefersReducedMotion();
   const holdId = useId();
   const held = mockupState !== undefined && mockupState !== "shown";
   const redoLeads = beyond !== undefined && gate.content.redoable;
-  return (
-    <DecisionBar>
+  const notes = (
+    <>
       {beyond !== undefined && (
         <p className="mb-3 text-sm text-pretty">
           {QUESTION_TEXTS.beyondDesign(beyond, gate.content.redoable)}
@@ -221,39 +233,97 @@ function GateDecision({
       {mockupState !== undefined && (
         <MockupHold id={holdId} state={mockupState} />
       )}
-      <DecisionActions>
-        <Button
-          asChild
-          variant={redoLeads ? "outline" : "default"}
-          className={cn(
-            "relative aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
-            redoLeads
-              ? "aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
-              : "aria-disabled:hover:bg-primary",
-            MOTION_BUTTON_TRANSITION,
-          )}
+    </>
+  );
+  const buttons = (
+    <>
+      <Button
+        asChild
+        variant={redoLeads ? "outline" : "default"}
+        className={cn(
+          "relative aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+          redoLeads
+            ? "aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
+            : "aria-disabled:hover:bg-primary",
+          MOTION_BUTTON_TRANSITION,
+        )}
+      >
+        <m.button
+          type="button"
+          onClick={held ? undefined : approval.approve}
+          aria-disabled={held || undefined}
+          aria-describedby={held ? holdId : undefined}
+          aria-busy={approval.approving || undefined}
+          {...tapMotion(reduceMotion || held)}
         >
-          <m.button
-            type="button"
-            onClick={held ? undefined : approval.approve}
-            aria-disabled={held || undefined}
-            aria-describedby={held ? holdId : undefined}
-            aria-busy={approval.approving || undefined}
-            {...tapMotion(reduceMotion || held)}
-          >
-            <PendingLabel pending={approval.pending} pendingText="承認中">
-              {approveLabelOf(gate)}
-            </PendingLabel>
-          </m.button>
-        </Button>
-        <RedoActions
-          gate={gate}
-          approving={approval.approving}
-          leads={redoLeads}
-          {...redo}
-        />
-      </DecisionActions>
+          <PendingLabel pending={approval.pending} pendingText="承認中">
+            {approveLabelOf(gate)}
+          </PendingLabel>
+        </m.button>
+      </Button>
+      <RedoActions
+        gate={gate}
+        approving={approval.approving}
+        leads={redoLeads}
+        {...redo}
+      />
+    </>
+  );
+  return end === undefined ? (
+    <>
+      <div className="px-3 pt-1 *:last:mb-0">{notes}</div>
+      <SheetActions>{buttons}</SheetActions>
+    </>
+  ) : (
+    <DecisionBar>
+      {notes}
+      <DecisionActions ref={end}>{buttons}</DecisionActions>
     </DecisionBar>
+  );
+}
+
+// 節の終わりの操作。スマホの幅では、文書を読んでいる間に、同じ操作を面に開くボタンも浮かせる。
+function GateDecision({
+  title,
+  version,
+  ...choices
+}: GateChoicesProps & { title: string; version: string }) {
+  const end = useRef<HTMLDivElement>(null);
+  const { gate, approval, onRedo, onRedoMockup, onRedoFromRequirements } =
+    choices;
+  const redoable =
+    gate.content.redoable ||
+    mockupRedoTargetOf(gate) !== undefined ||
+    onRedoFromRequirements !== undefined;
+  return (
+    <>
+      <GateChoices {...choices} end={end} />
+      <PhoneDecision
+        end={end}
+        label={redoable ? "承認・やり直し" : "承認"}
+        title={title}
+        version={version}
+        pending={approval.pending}
+      >
+        {(close) => (
+          <GateChoices
+            {...choices}
+            // 承認は、面が閉じ終えるのを待たずに送る。押してすぐ画面を離れても、送られるようにするため。
+            approval={{
+              ...approval,
+              approve: () => {
+                if (close()) approval.approve();
+              },
+            }}
+            onRedo={() => close(onRedo)}
+            onRedoMockup={() => close(onRedoMockup)}
+            onRedoFromRequirements={
+              onRedoFromRequirements && (() => close(onRedoFromRequirements))
+            }
+          />
+        )}
+      </PhoneDecision>
+    </>
   );
 }
 
@@ -263,6 +333,7 @@ function GateDecision({
  *
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
+ * スマホの幅では留めず、読んでいる間は、同じ操作を面に開くボタンを1つだけ浮かせる(`PhoneDecision`)。
  * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
  * 要点の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
@@ -308,6 +379,8 @@ export function GateReviewSection({
   const version = `${latest.run.id} ${latest.content.digest}`;
   const gate = useSteadyGate(latest, version);
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
+  const heading =
+    requirements === undefined ? texts.heading : COMBINED_GATE_TEXTS.heading;
   const questions = questionsOf(gate);
   const { choices, choose, discard } = useQuestionAnswers({
     key: gateAnswersDraftKey(itemId),
@@ -343,9 +416,7 @@ export function GateReviewSection({
     >
       {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。要点を出すときと、要件だけを確かめるときは、上の知らせの帯が同じことを言うので、同じ。 */}
       <h2 id={headingId} className={titled ? "text-sm font-medium" : "sr-only"}>
-        {requirements === undefined
-          ? texts.heading
-          : COMBINED_GATE_TEXTS.heading}
+        {heading}
       </h2>
       {headed && (
         <div>
@@ -395,6 +466,8 @@ export function GateReviewSection({
         />
       </div>
       <GateDecision
+        title={heading}
+        version={version}
         gate={gate}
         approval={approval}
         mockupState={mockupStateOf(gate, display)}
