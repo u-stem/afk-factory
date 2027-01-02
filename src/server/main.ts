@@ -452,6 +452,7 @@ import {
   limitWait,
 } from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
+import { readMachineNames } from "@/server/infrastructure/machine-names";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
   imageAddressesOfRenderedHtml,
@@ -1622,7 +1623,7 @@ function osUserName(): string {
     return process.env["USER"] ?? "";
   }
 }
-// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
+// GitHub に書く文で、書き換える、この Mac のフォルダと、本名と、コンピューターの名前と、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
 // データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
 // ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afktory`)の下にある。
 // データのフォルダは、開発では `afktory-dev` で、`AFKTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
@@ -1634,6 +1635,7 @@ const local = localNamesOf(
     home: homedir(),
   },
   osUserName(),
+  readMachineNames(),
 );
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);

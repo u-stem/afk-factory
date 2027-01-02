@@ -1,9 +1,10 @@
 import { decodedText } from "@/server/domain/post-markdown-scan";
 
-/** この Mac の、GitHub に書く文に出さない場所の名前。 */
+/** この Mac の、GitHub に書く文に出さない、場所と人とコンピューターの名前。 */
 export type LocalNames = {
   /**
    * ホームのフォルダ、ファクトリーのデータのフォルダなどの、絶対パスと、書き換える先の名前。
+   * 利用者の本名とコンピューターの名前も、同じ規則で書き換えるので、ここに並べる(`path` が名前になる)。
    * 空のパスは、何にも当たらない。
    */
   readonly folders: readonly {
@@ -26,6 +27,24 @@ export const LOGIN_PLACEHOLDER = "AFKTORY_LOGIN";
 /** ファクトリー自身のソースのフォルダを書き換える先。 */
 export const SOURCE_PLACEHOLDER = "AFKTORY_SOURCE";
 
+/** 利用者の本名を書き換える先。 */
+export const PERSON_PLACEHOLDER = "AFKTORY_USER_NAME";
+
+/** コンピューターの名前を書き換える先。 */
+export const COMPUTER_PLACEHOLDER = "AFKTORY_COMPUTER";
+
+// 機種の名前だけの、コンピューターの名前。だれのものかが分からないうえ、ふつうの文にも現れる。
+const MODEL_ONLY =
+  /^(?:mac ?book(?: (?:air|neo|pro))?|i?mac(?: (?:mini|pro|studio))?)(?: \(?\d+\)?)?$/i;
+
+// 書き換えてよい名前か。英数字の1語だけの名前は、ほかの語と見分けられない(`Mark` は `Markdown` に当たる)ので、書き換えない。
+function isTellingName(name: string): boolean {
+  if (MODEL_ONLY.test(name.replaceAll("-", " "))) return false;
+  return /^[\x20-\x7e]*$/.test(name)
+    ? /[A-Za-z0-9][ -]+[A-Za-z0-9]/.test(name)
+    : name.length > 2;
+}
+
 /**
  * 実行している Mac の場所から、GitHub に書く文で書き換える名前を組む。
  *
@@ -34,7 +53,9 @@ export const SOURCE_PLACEHOLDER = "AFKTORY_SOURCE";
  *
  * @param places 書き換える場所。`data` はデータのフォルダ、`login` はエージェントのログインのフォルダ(データのフォルダの外にあることがある)、`source` はファクトリー自身のソース、`home` はホーム。
  * @param userName OS のユーザー名。分からなければ空文字で、名前の確かめを掛けない。
- * @returns 書き換える4つの場所と、ユーザー名を持つ、この Mac の名前。
+ * @param machine `person` は利用者の本名、`computers` はコンピューターの名前。分からなければ空にする。
+ *   ほかの語と見分けられない名前(英数字の1語だけ、機種の名前だけ、短い名前)は、使わない。
+ * @returns 書き換える場所と名前と、ユーザー名を持つ、この Mac の名前。
  */
 export function localNamesOf(
   places: {
@@ -44,13 +65,24 @@ export function localNamesOf(
     readonly home: string;
   },
   userName: string,
+  machine: {
+    readonly person: string;
+    readonly computers: readonly string[];
+  },
 ): LocalNames {
+  const telling = (path: string, placeholder: string) =>
+    isTellingName(path) ? [{ path, placeholder }] : [];
   return {
     folders: [
       { path: places.data, placeholder: DATA_PLACEHOLDER },
       { path: places.login, placeholder: LOGIN_PLACEHOLDER },
       { path: places.source, placeholder: SOURCE_PLACEHOLDER },
       { path: places.home, placeholder: HOME_PLACEHOLDER },
+      // 「〜の MacBook」のように、コンピューターの名前が本名を含むときは、長いほうが先に当たる。
+      ...telling(machine.person, PERSON_PLACEHOLDER),
+      ...machine.computers.flatMap((name) =>
+        telling(name, COMPUTER_PLACEHOLDER),
+      ),
     ],
     userName,
   };
@@ -74,7 +106,7 @@ function trimmed(path: string): string {
 }
 
 /**
- * 文の中の、この Mac のフォルダのパスを探して、書き換える範囲と先の名前を返す。
+ * 文の中の、この Mac のフォルダのパスと、本名と、コンピューターの名前を探して、書き換える範囲と先の名前を返す。
  *
  * パスは大文字と小文字を区別せずに探す。長いパスを先に当てる。データのフォルダがホームの下にあっても、データのフォルダの名前になる。
  * 当てるのは、パスの後に、英数字、`_`、`-`、`.` と英数字が続かないときだけである。文末の `.` は、パスの続きではない。
@@ -167,7 +199,7 @@ function readings(text: string): readonly string[] {
 }
 
 /**
- * 文に、この Mac のホームのフォルダ、データのフォルダ、OS のユーザー名のパスの一部があるかを答える。
+ * 文に、この Mac のホームのフォルダ、データのフォルダ、本名、コンピューターの名前、OS のユーザー名のパスの一部があるかを答える。
  *
  * パスは大文字と小文字を区別せずに探す。ユーザー名は、パスの部分(`/` か `\` に挟まれた語)としてだけ探す。
  * ほかの語の中の同じ綴りは、当てない。
