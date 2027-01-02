@@ -158,6 +158,7 @@ ${sockets.join("\n")}`;
  *   - `:minimal` は、OS の道具の場所である。OS のログと設定も含み、断る規則を足しても読めたままである(0.180.0 で確かめた)
  *   - 共有の一時フォルダ(`/private/tmp` と `/private/var/tmp`)には、codex が黙って書かせるので、読むだけの起動では、別に断る
  * - 利用者とリポジトリの指示(`AGENTS.md`)、skill、フック、plugin は読ませない
+ * - Web の検索は、書き込む起動だけに渡す。`cached` は、OpenAI の索引だけを使い、選んだ URL を開きに行かない
  * - 環境変数は、シェルに要るものだけを、コマンドに渡す
  * - 使ってよい量は、トークン数で渡す(`codexBudget`)
  *
@@ -188,7 +189,7 @@ export function codexConfigText(config: CodexLaunchConfig): string {
   ]);
   return `default_permissions = "${CODEX_PERMISSIONS}"
 approval_policy = "never"
-web_search = "disabled"
+web_search = "${access.kind === "work" ? "cached" : "disabled"}"
 project_doc_max_bytes = 0
 allow_login_shell = false
 check_for_update_on_startup = false

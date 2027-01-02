@@ -75,7 +75,15 @@ describe("codexConfigText", () => {
     });
   });
 
+  test("does not let codex search the Web", () => {
+    expect(read()).toMatchObject({ web_search: "disabled" });
+  });
+
   describe("for a launch that works", () => {
+    test("lets codex search the Web without opening a page itself", () => {
+      expect(read({ access: WORK })).toMatchObject({ web_search: "cached" });
+    });
+
     test("lets codex write only what the launch names", () => {
       expect(read({ access: WORK })).toHaveProperty(
         ["permissions", "afk", "filesystem"],

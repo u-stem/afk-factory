@@ -29,7 +29,7 @@ function windowHeaders(primary: number): Record<string, string> {
  *
  * 頼まれた呼び出しを1つずつ `exec` の道具で呼ばせ、終わったら、文で答えて終わらせる。
  *
- * @returns `ask` は、呼ばせるものと、最後の文を決める。`answers` は、codex が送ってきた結果を順に返す。`sent` は、最初に送ってきた本文の全文を返す。
+ * @returns `ask` は、呼ばせるものと、最後の文を決める。`answers` は、codex が送ってきた結果を順に返す。`sent` は、最初に送ってきた本文の全文を返す。`searched` は、Web の検索を頼んだ、最後の本文を返す。
  *   `useUp` は、あと `after` 回の頼みに答えた後を、利用の枠を使い切ったと断らせる。省くと、次から断らせる。
  */
 export function startFakeApi() {
@@ -38,6 +38,7 @@ export function startFakeApi() {
   let answers: readonly string[] = [];
   let before: number | undefined;
   let sent = "";
+  let searched = "";
   let count = 0;
   // 断り始めるまでに、受ける頼みの数。
   let left = Infinity;
@@ -46,7 +47,12 @@ export function startFakeApi() {
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
-      if (!new URL(request.url).pathname.endsWith("/responses")) {
+      const { pathname } = new URL(request.url);
+      if (pathname.endsWith("/alpha/search")) {
+        searched = await request.text();
+        return Response.json({ output: "found-on-the-web" });
+      }
+      if (!pathname.endsWith("/responses")) {
         return new Response("", { status: 404 });
       }
       if (left <= 0) {
@@ -140,6 +146,7 @@ export function startFakeApi() {
     },
     answers: () => answers,
     sent: () => sent,
+    searched: () => searched,
     count: () => count,
     stop: () => void server.stop(true),
   };

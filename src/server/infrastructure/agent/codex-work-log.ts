@@ -86,7 +86,27 @@ function fileChangeLines(
   });
 }
 
-// 終わった項目。文と考えとファイルの書き換えは、終わったときにだけ読む。
+// Web の検索。言葉は、終わったときに届く。結果の中身は届かないので、空にする。
+function searchLines(
+  item: Extract<CodexItem, { type: "web_search" }>,
+  place: Place,
+): readonly WorkLogLine[] {
+  const id = callId(place, item);
+  return [
+    {
+      kind: "tool_use",
+      entryId: place.entryId,
+      at: place.at,
+      id,
+      parentId: null,
+      name: "WebSearch",
+      input: { query: item.query },
+    },
+    { kind: "tool_result", id, content: "", error: false },
+  ];
+}
+
+// 終わった項目。文と考えとファイルの書き換えと検索は、終わったときにだけ読む。
 function completedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
   const { at, entryId } = place;
   switch (item.type) {
@@ -107,6 +127,8 @@ function completedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
       ];
     case "file_change":
       return fileChangeLines(item, place);
+    case "web_search":
+      return searchLines(item, place);
     case "mcp_tool_call":
       return [
         {
