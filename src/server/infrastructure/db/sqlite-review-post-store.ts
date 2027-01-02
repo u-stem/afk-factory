@@ -232,7 +232,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           isNull(workItems.deletedAt),
           inArray(workItems.status, [...where.statuses]),
           isLatestRunOfItem(db),
-          // 人が頼んだ投稿は、確認待ちの間だけ書く。タスクを完了にしたら、頼みは取り下げたものとして書かない。
+          // 頼んだ投稿は、確認待ちの間だけ書く。タスクを完了にしたら、頼みは取り下げたものとして書かない。
           or(
             isNull(pullRequestReviews.postRequestedAt),
             eq(workItems.status, "reported"),

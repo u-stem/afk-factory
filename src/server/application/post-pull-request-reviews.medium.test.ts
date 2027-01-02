@@ -151,7 +151,7 @@ function addReview(
     readonly finishedAt?: Date;
     readonly draftPolicy?: ReviewDraft;
     readonly startedAt?: Date;
-    /** 人が「GitHub に投稿する」を頼んだ時刻。 */
+    /** あとからの投稿を頼んだ時刻。 */
     readonly requestedAt?: Date;
   } = {},
 ) {
@@ -4678,7 +4678,7 @@ describe("the text of the agent as Markdown", () => {
 });
 
 describe("a post that a human asked for", () => {
-  // 「レビューの投稿」が切れている世界。人が頼んだ印は、`addReview` の `requestedAt` で付ける。
+  // 「レビューの投稿」が切れている世界。頼んだ印は、`addReview` の `requestedAt` で付ける。
   function postingOff(setup: ReturnType<typeof setUp>) {
     setup.world.settings = {
       ...setup.world.settings,

@@ -48,7 +48,7 @@ export type PostableReview = {
   readonly startedAt: Date;
   /** 実行が終わった時刻。 */
   readonly finishedAt: Date;
-  /** 人が「GitHub に投稿する」を頼んだ時刻。頼んでいなければ null。頼んだレビューは、「レビューの投稿」が切れていても書く。 */
+  /** あとからの投稿を頼んだ時刻。頼んでいなければ null。頼んだレビューは、「レビューの投稿」が切れていても書く。 */
   readonly requestedAt: Date | null;
   /** 投稿の記録。まだ何も書いていなければ null。 */
   readonly post: ReviewPost | null;
@@ -139,7 +139,7 @@ type StatusDue = {
   readonly kind: "success" | "pending";
   /** 付ける予定になった時刻(UTC のミリ秒)。期間を過ぎたら、もう試さないために使う。 */
   readonly sinceMs: number;
-  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。「レビューの投稿」が切れている間は、この投稿だけを片付ける。 */
+  /** あとからの投稿を頼んだレビューの投稿か。「レビューの投稿」が切れている間は、この投稿だけを片付ける。 */
   readonly requested: boolean;
 };
 
@@ -154,7 +154,7 @@ type WatchedDraft = {
   readonly number: number;
   /** 書いた下書きの ID(GraphQL のノードの ID)。 */
   readonly githubNodeId: string;
-  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
+  /** あとからの投稿を頼んだレビューの投稿か。 */
   readonly requested: boolean;
 };
 
@@ -165,7 +165,7 @@ type UnreadComments = {
   readonly number: number;
   /** 書いたレビューの整数の ID。 */
   readonly githubReviewId: number;
-  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
+  /** あとからの投稿を頼んだレビューの投稿か。 */
   readonly requested: boolean;
 };
 
@@ -195,7 +195,7 @@ export interface ReviewPostStore {
    * 次をすべて満たすレビューだけを返す。
    * - 実行が成功で終わり、報告を読み戻せる
    * - その実行が、タスクの最新の実行である。やり直したタスクの、前のレビューは返さない
-   * - タスクが消されておらず、確認待ちか完了である。ただし、人が頼んだ投稿(`requestedAt`)は、確認待ちの間だけである。完了にしたタスクの頼みは、取り下げたものとして返さない
+   * - タスクが消されておらず、確認待ちか完了である。ただし、頼んだ投稿(`requestedAt`)は、確認待ちの間だけである。完了にしたタスクの頼みは、取り下げたものとして返さない
    * - 投稿の記録がないか、まだ試せる状態である(待ち、呼ぶ前の失敗、結果が分からないもの)
    *
    * 並びは、実行が終わった古い順にする。
@@ -208,7 +208,7 @@ export interface ReviewPostStore {
   ): readonly PostableReview[];
 
   /**
-   * 人が「GitHub に投稿する」を頼めるレビューを返す。タスクの、いちばん新しい実行のレビューだけである。
+   * あとからの投稿を頼めるレビューを返す。タスクの、いちばん新しい実行のレビューだけである。
    *
    * 次をすべて満たすときだけ返す。
    * - 実行が成功で終わり、報告を読み戻せる
@@ -227,7 +227,7 @@ export interface ReviewPostStore {
    *
    * 確かめと書き込みは、1つのトランザクションで行う。
    * - 投稿の記録がなければ、頼んだ時刻を書く。すでに頼んであれば、何も書かない(`already`)
-   * - 人が頼めば投稿できる理由(`before_enabled`、`window_expired`、`waiting_expired`)で投稿しなかった記録があれば、その記録を消して、頼んだ時刻を書く。見張りが、書き直す
+   * - 頼めば投稿できる理由(`before_enabled`、`window_expired`、`waiting_expired`)で投稿しなかった記録があれば、その記録を消して、頼んだ時刻を書く。見張りが、書き直す
    * - それ以外の記録があれば、何も書かない(`not_requestable`)
    *
    * @param reviewId レビューの記録の ID。

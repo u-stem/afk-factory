@@ -6,7 +6,7 @@ import {
 } from "@/server/domain/review-post";
 
 /**
- * 人が「GitHub に投稿する」を頼めるかを、設定と、頼める候補のレビュー(`ReviewPostStore.findRequestable`)から決める。
+ * あとからの投稿を頼めるかを、設定と、頼める候補のレビュー(`ReviewPostStore.findRequestable`)から決める。
  *
  * 頼みを受ける側(`createRequestReviewPost`)と、画面にボタンを出す側(`createListRuns`)が、同じ関数で決める。
  * ボタンが出るのに、受けると断る、という食い違いを作らないためである。

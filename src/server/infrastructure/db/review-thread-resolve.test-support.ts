@@ -32,7 +32,7 @@ export type SeededRereview = {
   readonly postState?: string | null;
   /** 再レビューを送った時刻(投稿の状態を書いた時刻)。既定は `BASE`。 */
   readonly sentAt?: Date;
-  /** 人が「GitHub に投稿する」を頼んだ時刻。 */
+  /** あとからの投稿を頼んだ時刻。 */
   readonly requestedAt?: Date;
   readonly mode?: ReviewMode;
 };

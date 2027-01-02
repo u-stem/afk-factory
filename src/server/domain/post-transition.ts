@@ -68,7 +68,7 @@ export const REVIEW_POST_TRANSITIONS = {
   markDraftSubmitted: { from: ["posted_draft"], to: ["posted"] },
   // 下書きを、人が捨てた。
   markDraftDiscarded: { from: ["posted_draft"], to: ["discarded"] },
-  // 人が頼んだので、投稿しなかった記録を消して、書き直す。理由が、頼めばよいものの記録だけである(`isRequestableSkip`)。
+  // 頼まれたので、投稿しなかった記録を消して、書き直す。理由が、頼めばよいものの記録だけである(`isRequestableSkip`)。
   requestPost: { from: ["skipped"], to: [NO_POST] },
 } as const satisfies Record<string, Transition<ReviewPostState>>;
 

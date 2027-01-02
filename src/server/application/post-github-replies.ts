@@ -740,7 +740,7 @@ export function createPostGithubReplies(deps: {
   ): Promise<Next> {
     const plan = planOf(request, deps.clock.now());
     // 指摘への返信は、「PR のレビュー」が入っていて、「レビューの投稿」が入っているか、指摘を書いたレビューを人が頼んで書いた間だけ書く。
-    // 人が頼んだレビューは、「レビューの投稿」が切れていても書かれるので、その指摘への返信も書く。それ以外は、切れている間は、何も書かず、記録もしない。
+    // 投稿を頼んだレビューは、「レビューの投稿」が切れていても書かれるので、その指摘への返信も書く。それ以外は、切れている間は、何も書かず、記録もしない。
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const findings = pullRequestReview
       ? plan.findings.filter(

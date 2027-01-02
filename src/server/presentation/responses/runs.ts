@@ -66,7 +66,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     rereviewLimit: view.rereviewLimit,
     // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
     lineComments: view.lineComments,
-    // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
+    // あとからの投稿を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
     requested: view.requested,
     // 頼んだ入口。画面と CLI が、MCP から頼んだ投稿の文を言い分ける。MCP の入口には出さない。
     requestedEntry: view.requestedEntry,

@@ -145,7 +145,7 @@ export function createCleanReviewCompletion(deps: {
     if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
       return undefined;
     }
-    // 投稿する期間(`reviewPostWindowStart`)を過ぎれば、投稿は来ない。人が頼んだ時刻は、読まない。期間を短く数える側に倒す。
+    // 投稿する期間(`reviewPostWindowStart`)を過ぎれば、投稿は来ない。頼んだ時刻は、読まない。期間を短く数える側に倒す。
     const waited =
       deps.clock.now().getTime() -
       reviewPostWindowStart(findingFree.finishedAt, null).getTime();
