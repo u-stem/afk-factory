@@ -135,6 +135,19 @@ function besideStyle(side: number, revealed: boolean): CSSProperties {
   };
 }
 
+const TabShownContext = createContext(true);
+
+/**
+ * タブの本文の中で、そのタブが選ばれて見せているかを返す。隣に用意しているだけなら偽で、画面の下に操作を浮かせるなど、外に効くことをしてはいけない。
+ *
+ * `TabPanels` の `render` が受け取る `shown` と同じ値である。深い所の部品が使う。
+ *
+ * @returns 見せているか。タブの本文の外では真。
+ */
+export function useTabShown(): boolean {
+  return use(TabShownContext);
+}
+
 /**
  * タブの本文。選ばれているタブだけを見せ、スマホの幅では、両隣も、見えないまま用意しておく。
  *
@@ -176,7 +189,9 @@ export function TabBodies({ panels }: { panels: TabPanels }) {
                     : besideStyle(index - current, index === built)
                 }
               >
-                {render(index, shown)}
+                <TabShownContext value={shown}>
+                  {render(index, shown)}
+                </TabShownContext>
               </div>
             </Activity>
           );

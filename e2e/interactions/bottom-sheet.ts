@@ -4,6 +4,24 @@ import { expect } from "@e2e/fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 /**
+ * 面がせり上がり終えるのを待つ。
+ *
+ * @param sheet 面。
+ * @returns 収まった面の上端の位置(px)。
+ */
+export async function settledTop(sheet: Locator): Promise<number> {
+  let last = Number.NaN;
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = (await sheet.boundingBox())?.y ?? Number.NaN;
+      return last - before;
+    })
+    .toBe(0);
+  return last;
+}
+
+/**
  * 面の見出しをつかんで、下へ引いて離す。
  *
  * せり上がる動きの間は位置が変わるので、収まるのを待ってからつかむ。
@@ -19,15 +37,7 @@ export async function pullSheet(
   title: string,
   distance: number,
 ): Promise<void> {
-  const top = async () => (await sheet.boundingBox())?.y ?? Number.NaN;
-  let last = Number.NaN;
-  await expect
-    .poll(async () => {
-      const before = last;
-      last = await top();
-      return last - before;
-    })
-    .toBe(0);
+  const last = await settledTop(sheet);
   const box = await sheet.getByText(title, { exact: true }).boundingBox();
   if (box === null) throw new Error("The title of the sheet has no box");
   const x = box.x + box.width / 2;
@@ -35,7 +45,9 @@ export async function pullSheet(
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + distance, { steps: 8 });
-  await expect.poll(top).toBeGreaterThan(last + distance / 2);
+  await expect
+    .poll(async () => (await sheet.boundingBox())?.y)
+    .toBeGreaterThan(last + distance / 2);
   // 払った速さで閉じないよう、止めてから離す。
   await page.waitForTimeout(200);
   await page.mouse.up();

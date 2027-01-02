@@ -25,6 +25,7 @@ import { DetailRunsTab } from "@/client/features/work-items/components/detail-ru
 import { DetailTabs } from "@/client/features/work-items/components/detail-tabs";
 import { DetailTitleNote } from "@/client/features/work-items/components/detail-title-note";
 import { DetailToolbar } from "@/client/features/work-items/components/detail-toolbar";
+import { FloatingDecisionProvider } from "@/client/features/work-items/components/floating-decision";
 import { ItemDescription } from "@/client/features/work-items/components/item-description";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { WorkItemImages } from "@/client/features/work-items/components/work-item-images";
@@ -40,7 +41,6 @@ import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hoo
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
-import { showsDecisionBar } from "@/client/features/work-items/lib/detail-facts";
 import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
@@ -223,8 +223,6 @@ function WorkItemDetailView({
   const { controls, starts, actions, bar, overflow, confirmWithdraw } =
     useDetailActions(item, run, dialogs);
   const onPhone = usePhoneWidth();
-  // スマホの幅で、属性の一覧を、下から出る面に開いているか。
-  const [factsOpen, setFactsOpen] = useState(false);
   const properties = (
     <DetailProperties
       item={item}
@@ -353,7 +351,7 @@ function WorkItemDetailView({
   );
 
   return (
-    <>
+    <FloatingDecisionProvider>
       <Page
         back={parent}
         title={item.title}
@@ -399,8 +397,6 @@ function WorkItemDetailView({
           <DetailToolbar
             bar={bar}
             overflow={overflow}
-            deciding={showsDecisionBar(tab, gate, ciFiles)}
-            onShowFacts={() => setFactsOpen(true)}
             controls={controls}
             starts={starts}
             groupRef={actionsGroup}
@@ -416,8 +412,6 @@ function WorkItemDetailView({
         controls={controls}
         groupRef={actionsGroup}
         properties={properties}
-        factsOpen={factsOpen}
-        onFactsOpenChange={setFactsOpen}
       />
       <DetailDialogs
         item={item}
@@ -431,6 +425,6 @@ function WorkItemDetailView({
         onConfirmWithdraw={confirmWithdraw}
         focusActions={focusActions}
       />
-    </>
+    </FloatingDecisionProvider>
   );
 }

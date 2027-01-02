@@ -11,7 +11,7 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
-import { openScreen } from "./screen";
+import { flow, openScreen } from "./screen";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -25,15 +25,6 @@ const ask = (page: Page) =>
 const actions = (page: Page) =>
   page.getByRole("region", { name: "このタスクの操作" });
 const scrollTop = (page: Page) => page.evaluate(() => window.scrollY);
-
-/** 指で流すように、1コマに少しずつ動かす。一度に飛ばすと、開いた直後の位置の復元と区別できない。 */
-const flow = (page: Page, distance: number) =>
-  page.evaluate(async (total) => {
-    for (let moved = 0; moved < Math.abs(total); moved += 20) {
-      window.scrollBy({ top: 20 * Math.sign(total), behavior: "instant" });
-      await new Promise(requestAnimationFrame);
-    }
-  }, distance);
 
 /** 縮んでいれば、今いる画面の項目だけが残る。 */
 async function expectSmall(page: Page, shown: string): Promise<void> {
@@ -188,37 +179,6 @@ test("a phone on its side keeps the button for asking free", async ({
   await expect(
     page.getByRole("dialog", { name: "アシスタント" }),
   ).toBeVisible();
-});
-
-test("the bar stays whole while a section waits for a decision", async ({
-  page,
-}) => {
-  await openScreen(page, showcasePath("/items/:requirements-gate/runs"), /./);
-  await expect(
-    page.getByRole("button", { name: "この要件で進める" }),
-  ).toBeInViewport({ ratio: 1 });
-
-  await flow(page, 300);
-
-  await expect.poll(() => scrollTop(page)).toBeGreaterThan(200);
-  await expectWide(page);
-});
-
-test("the bar is whole again when a section starts to wait for a decision", async ({
-  page,
-}) => {
-  await openScreen(page, showcasePath(LONG_RESULT), /./);
-  await flow(page, 300);
-  await expectSmall(page, "タスク");
-
-  // 読み直しで、決める操作の帯が現れるのをまねる。
-  await page.evaluate(() => {
-    const decision = document.createElement("div");
-    decision.dataset.decisionBar = "";
-    document.querySelector("main")?.append(decision);
-  });
-
-  await expectWide(page);
 });
 
 // 見本には進行中のタスクがない。応答を書き換えて、進行中で、呼ぶたびに文が増えるログに見せる。

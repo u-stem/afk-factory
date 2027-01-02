@@ -25,7 +25,7 @@
       0.875rem,
       calc(env(safe-area-inset-bottom) - 0.5rem)
     );
-    /* 下の帯が、画面の下端からふさぐ高さ。本文の下の余白、トースト、決める操作の帯、キーボードで選んだ要素が、これを避ける。 */
+    /* 下の帯が、画面の下端からふさぐ高さ。本文の下の余白、トースト、キーボードで選んだ要素が、これを避ける。 */
     --bottom-bar-space: calc(
       var(--bottom-bar-height) + var(--bottom-bar-inset) +
         var(--floating-actions-space)
@@ -39,11 +39,7 @@
   }
 
   /* 3.5rem は、操作の高さ(2.875rem)と、帯との間(0.625rem)である。 */
-  /* 決める操作の帯が出ている間は、操作を隠すので、足さない。 */
-  /* 隣のタブに用意しているだけの帯(`inert` の中。`tab-swipe.tsx`)は、出ていないので、数えない。下の2つも同じである。 */
-  :root:has([data-floating-actions]):not(
-      :has([data-decision-bar]:not([inert] *))
-    ) {
+  :root:has([data-floating-actions]) {
     --floating-actions-space: 3.5rem;
   }
 
@@ -316,33 +312,23 @@ html[data-reordering] * {
 }
 
 /* 人が決める節の操作の帯(`DecisionBar`)。節を読んでいる間、窓の下端に留める。 */
-/* 背の低い窓(横向きのスマホなど)では留めない。上の帯と合わせて、文書を読む高さがなくなるため。40rem は、幅 390px のスマホで、一番長い注意の文が出ても、窓の半分を文書に残せる高さである。 */
-@media (height >= 40rem) {
+/* スマホの幅と、背の低い窓(横向きのスマホなど)では留めない。上と下の帯と合わせて、文書を読む高さがなくなるため。スマホの幅では、代わりにボタンを1つだけ浮かせる(`PhoneDecision`)。 */
+/* 40rem は、一番長い注意の文が出ても、窓の半分を文書に残せる高さである。 */
+@media (width >= 48rem) and (height >= 40rem) {
   [data-decision-bar] {
     position: sticky;
-    bottom: var(--bottom-bar-space);
+    bottom: 0;
     container-type: scroll-state;
   }
 
   /* キーボードで選んだ要素を、帯の裏に隠さない。上の帯の `scroll-padding-top` と同じ考え方で、高さは部品が測る。 */
-  :root:has([data-decision-bar]:not([inert] *)) {
-    scroll-padding-bottom: calc(
-      var(--decision-bar-height, 0px) + var(--bottom-bar-space) + 0.5rem
-    );
+  :root:has([data-decision-bar]) {
+    scroll-padding-bottom: calc(var(--decision-bar-height, 0px) + 0.5rem);
   }
 
   /* 帯の中では、その余白を打ち消す。打ち消さないと、帯のボタンにフォーカスが入るたびに、読んでいた場所が動く。 */
   [data-decision-bar] * {
-    scroll-margin-bottom: calc(
-      -1 * (var(--decision-bar-height, 0px) + var(--bottom-bar-space) + 0.5rem)
-    );
-  }
-
-  /* スマホでは、帯の下に、下の帯との隙間ができる。文書の切れ端が見えないよう、隙間を地の色で埋める。 */
-  /* 2px だけ重ねる。留まる帯は、底の端数が塗られず、文書が細く見えることがあるため。 */
-  :root:has([data-decision-bar]:not([inert] *)) [data-bottom-bar]::before {
-    top: -2px;
-    background: var(--background);
+    scroll-margin-bottom: calc(-1 * (var(--decision-bar-height, 0px) + 0.5rem));
   }
 
   /* 文書が帯の下で切れている間だけ、境の線を引く。節の終わりに収まったら消し、文書とひと続きに見せる。 */

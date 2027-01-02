@@ -32,6 +32,21 @@ export async function openScreen(
 }
 
 /**
+ * 指で流すように、1コマに少しずつ動かす。一度に飛ばすと、開いた直後の位置の復元と区別できない。
+ *
+ * @param page 開いているページ。
+ * @param distance 流す長さ(px)。上へ戻すときは、負の値にする。
+ */
+export function flow(page: Page, distance: number): Promise<void> {
+  return page.evaluate(async (total) => {
+    for (let moved = 0; moved < Math.abs(total); moved += 20) {
+      window.scrollBy({ top: 20 * Math.sign(total), behavior: "instant" });
+      await new Promise(requestAnimationFrame);
+    }
+  }, distance);
+}
+
+/**
  * フォーカスのあるラジオから、矢印キーで隣を選ぶ。
  *
  * ラジオの部品は、キーが押されている間にフォーカスが移ったときだけ選ぶので、選ばれてから離す。
