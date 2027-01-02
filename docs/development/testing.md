@@ -700,6 +700,19 @@ NODE_ENV=production PORT=23999 \
 - 囲いの部品を変えた PR では、マージの前に、手元で両方を流す
   - ファクトリーの検証と CI が通っても、囲いが効くことは確かめられていないためである
 
+## 本物の codex との契約
+
+`bun run contract:codex` が、Codex の起動の守りを、本物の `codex` で確かめる。
+守りは、ベータの機能と、文書にない振る舞いにも頼るので、`codex` の更新で壊れうる。
+
+- 流すのは、次のときである
+  - Codex を起動する部品（`codex-` で始まるファイル）を変えたとき
+  - `codex` の版を上げたとき
+  - Codex の起動が、守りの確かめで失敗したとき
+- 確かめ方、置き場、終了コードは、上の「本物の claude との契約」と同じである
+  - 終了コードの 127 は、`codex` がないか、Mac でないときである
+- 項目の SSOT は、`tools/codex-contract/main.ts` である
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。

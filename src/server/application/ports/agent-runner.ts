@@ -1,4 +1,5 @@
 import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { CodexModel } from "@/server/domain/codex-model";
 import type {
   ExpectedInit,
   InstructionAudience,
@@ -70,9 +71,10 @@ export type AgentRequest = {
   readonly expected: ExpectedInit;
   /**
    * 渡すモデルの別名(`--model`)。null なら渡さず、続けた起動は前の起動のモデルのままで動く。
+   * Codex のモデル(`CodexModel`)なら、claude ではなく codex を起動する。続ける起動には、セッションを始めたのと同じ CLI のモデルを渡す。
    * 選び方は `launchChoiceOf`(`domain/launch-purpose.ts`)が決める。
    */
-  readonly model: AgentModelAlias | null;
+  readonly model: AgentModelAlias | CodexModel | null;
   /** 渡す effort(`--effort`)。null なら渡さない。 */
   readonly effort: AgentEffort | null;
   /** この起動で使ってよい金額(米ドル)。上限から、それまでの合計を引いた残り。 */
@@ -161,7 +163,8 @@ export type AgentRequest = {
  * 読むだけの起動が、ファイルを読んだ場所の確かめ。
  *
  * 読む道具の呼び出しごとに、読む場所が、作業のフォルダの中かを、リンクをたどって確かめた数である。
- * 防ぐものではなく、読んだ後の確かめである。
+ * claude では、防ぐものではなく、読んだ後の確かめである。
+ * codex では、外を読ませないので、外を読んだ数はいつも 0 である(`createCodexRunner`)。
  */
 export type ReadAudit = {
   /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。 */

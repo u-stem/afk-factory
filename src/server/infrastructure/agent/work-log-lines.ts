@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { WorkLogLine } from "@/server/domain/work-log";
+import { codexWorkLogLines } from "@/server/infrastructure/agent/codex-work-log";
 import { parseLaunchMarker } from "@/server/infrastructure/agent/launch-marker";
 import { isErrorResult } from "@/server/infrastructure/agent/stream-json";
 
@@ -117,8 +118,9 @@ export function summarisedSessionOf(line: string): string | undefined {
 }
 
 /**
- * stream-json の1行から、作業ログの素材を読む。
+ * エージェントの出力の1行から、作業ログの素材を読む。
  *
+ * claude の stream-json の形でない行は、codex の行として読む(`codexWorkLogLines`)。種類の名前が重ならないので、どちらが書いたかは、行だけで決まる。
  * 読むのは、ファクトリーが書いた起動の印(`launchMarkerLine`)、`system/init`、`assistant` の文と考えと道具の呼び出し、`user` の道具の結果、`result` である。
  * 起動の印は、形が合うものだけを読む。信頼してよい訳は、`docs/factory/pipeline.md` の「実行ごとに残るもの」にある。
  * ほかの行と項目、壊れた行は、読み飛ばす。投げない。
@@ -152,7 +154,9 @@ export function parseWorkLogLine(
     ];
   }
   const parsed = lineSchema.safeParse(json);
-  if (!parsed.success) return [];
+  if (!parsed.success) {
+    return codexWorkLogLines(json, line, entryIdOf(offset, 0));
+  }
   const event = parsed.data;
   switch (event.type) {
     case "system":
