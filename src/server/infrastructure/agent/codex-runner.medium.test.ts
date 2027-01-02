@@ -331,6 +331,15 @@ describe("a finished launch", () => {
       },
     ]);
   });
+
+  test("writes no output when it is given no file", async () => {
+    const outcome = await run({ logFile: null });
+
+    expect([outcome.kind, existsSync(at("agent.jsonl"))]).toEqual([
+      "completed",
+      false,
+    ]);
+  });
 });
 
 describe("a launch that works", () => {

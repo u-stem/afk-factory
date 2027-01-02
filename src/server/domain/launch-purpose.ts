@@ -24,7 +24,7 @@ const LAUNCH_PURPOSES = [
  * - `text`: PR の本文と回答。PR の題と本文、初期設定の PR の文、修正依頼への答え、指摘への返信
  * - `readiness`: 進め方の判断。実行の外で、着手の前のパターンの判断、CI の失敗の原因の判断、入力待ちの要点、タスクの説明の要点に、1回ずつ起動する。CLI と MCP から頼む、登録の前の確かめも、この目的で起動する
  *
- * アシスタントは、含まない。基本のモデル(GPT なら、claude の既定のモデル)と effort で、別の口(`AssistantAgent`)から起動するためである。
+ * アシスタントは、含まない。基本のモデルと effort で、別の口(`AssistantAgent`)から起動するためである。
  */
 export type LaunchPurpose = (typeof LAUNCH_PURPOSES)[number];
 
@@ -72,6 +72,12 @@ export function launchChoiceOf(
     effort: purpose === "review" ? (reviewEffort ?? agentEffort) : agentEffort,
   };
 }
+
+/** エージェントを動かす CLI のうち、使うもの。 */
+export type UsedClis = {
+  readonly claude: boolean;
+  readonly codex: boolean;
+};
 
 /**
  * 設定が、どれかの目的に codex のモデルを選んでいるか。選んでいれば、codex のログインが要る。

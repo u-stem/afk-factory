@@ -32,6 +32,7 @@ const UNSENT_TEXTS = {
 
 const REFUSAL_TEXTS = {
   not_logged_in: "Claude にログインしていないので、答えられません。",
+  codex_not_logged_in: "Codex のログインを確認できないので、答えられません。",
   held: "更新の準備のため、質問を受けていません。少ししてから、もう一度聞いてください。",
   assistant_busy:
     "ほかの質問に回答しています。終わってから、もう一度質問してください。",
@@ -45,7 +46,8 @@ function refusalNote(refusal: Refusal, now: Date): OutcomeNote {
     };
   }
   const text = REFUSAL_TEXTS[refusal.reason];
-  return refusal.reason === "not_logged_in"
+  return refusal.reason === "not_logged_in" ||
+    refusal.reason === "codex_not_logged_in"
     ? { text, link: "work_settings" }
     : { text };
 }

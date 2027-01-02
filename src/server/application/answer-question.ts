@@ -23,6 +23,7 @@ import type {
   AssistantRequest,
 } from "@/server/application/ports/assistant-agent";
 import type { Clock } from "@/server/application/ports/clock";
+import type { CodexLogin } from "@/server/application/ports/codex-login";
 import type {
   DocumentLibrary,
   GuidePage,
@@ -63,11 +64,15 @@ export type AssistantQuestion = {
  *
  * - `held`: 更新の準備で、新しい作業を止めている
  * - `not_logged_in`: Claude にログインしていない
+ * - `codex_not_logged_in`: 基本のモデルが codex のもので、codex にログインしていないか、確かめられない
  * - `usage_limited`: 利用の上限に達している。`untilMs` は解ける時刻(UTC のミリ秒)
  * - `assistant_busy`: ほかの質問に答えている
  */
 export type AssistantRefusal =
-  | { readonly reason: "held" | "not_logged_in" | "assistant_busy" }
+  | {
+      readonly reason:
+        "held" | "not_logged_in" | "codex_not_logged_in" | "assistant_busy";
+    }
   | { readonly reason: "usage_limited"; readonly untilMs: number };
 
 /** 質問を受けた結果。`done` は、答え終えて後片付けを済ませたときに解ける。拒否はしない。 */
@@ -86,6 +91,7 @@ type Deps = {
     FactoryStatus,
     "login" | "lastRateLimit" | "recordRateLimit"
   >;
+  readonly codexLogin: Pick<CodexLogin, "check">;
   readonly runs: Pick<RunRepository, "listPaused">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   /** 起こすときの設定から、モデルと effort を選ぶ。 */
@@ -134,7 +140,10 @@ export function createAnswerQuestion(deps: Deps): AnswerQuestion {
     received += 1;
     const asked = { conversation: question.conversation, order: received };
     if (deps.hold.active()) return refused({ reason: "held" });
-    const unavailable = await agentUnavailable(deps, false);
+    const unavailable = await agentUnavailable(
+      deps,
+      isCodexModel(deps.settings.get().agentModel),
+    );
     if (unavailable !== undefined) return refused(unavailable);
     // 止めた答えは、エージェントを片付ける間も残る。「止める」の直後に聞いた人を断らないよう、終わりを待つ。
     while (answering !== undefined && givenUp(answering, asked)) {
@@ -240,14 +249,13 @@ async function answerIn(
   const answer = createAnswer(emit);
   try {
     // アシスタントは、基本のモデルと effort で動く。作業の目的ごとの上書きは使わない。
-    // codex では動かせないので、基本が codex のモデルなら、claude の既定のモデルで動かす。
     const { agentModel, agentEffort } = deps.settings.get();
     const request: AssistantRequest = {
       cwd: space.dir,
       systemPrompt: assistantSystemPrompt(input.guide),
       prompt: input.prompt,
       token,
-      model: isCodexModel(agentModel) ? null : agentModel,
+      model: agentModel,
       effort: agentEffort,
       budgetUsd: ASSISTANT_LIMITS.budgetUsd,
       timeoutMs: ASSISTANT_LIMITS.timeoutMs,

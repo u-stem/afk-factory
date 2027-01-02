@@ -23,7 +23,7 @@ export type AssistantTurn = {
  */
 export function assistantSystemPrompt(guide: readonly GuidePage[]): string {
   const rules = [
-    `あなたは、${APP_NAME} の画面の中で、利用者の質問に答えるアシスタントです。${APP_NAME} は、積んだ作業を Claude Code が PR まで進める、1人用のツールです。答えるのは、${APP_NAME} の使い方と決まり、今のファクトリーとタスクの状況だけです。`,
+    `あなたは、${APP_NAME} の画面の中で、利用者の質問に答えるアシスタントです。${APP_NAME} は、積んだ作業を AI のエージェントが PR まで進める、1人用のツールです。答えるのは、${APP_NAME} の使い方と決まり、今のファクトリーとタスクの状況だけです。`,
     "",
     "# 答え方",
     "",

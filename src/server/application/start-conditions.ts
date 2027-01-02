@@ -37,7 +37,10 @@ export function usageIdle(input: {
   const { rateLimit, settings, paused, human, now } = input;
   if (
     activeUsageLimitEndMs(
-      usageLimitEndsMs(rateLimit, paused, choosesCodex(settings)),
+      usageLimitEndsMs(rateLimit, paused, {
+        claude: true,
+        codex: choosesCodex(settings),
+      }),
       now.getTime(),
     ) !== null
   ) {

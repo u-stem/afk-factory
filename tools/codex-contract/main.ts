@@ -34,7 +34,9 @@ import { checkWork } from "@tools/codex-contract/work";
 import { z } from "zod";
 
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
+import type { AssistantAgentEvent } from "@/server/application/ports/assistant-agent";
 import { ON_MAC } from "@/server/domain/run-place";
+import { createCodexAssistant } from "@/server/infrastructure/agent/codex-assistant";
 import {
   type CodexRequest,
   createCodexRunner,
@@ -89,6 +91,7 @@ const mcp = Bun.serve({
       .object({ id: z.unknown().optional(), method: z.string() })
       .parse(await request.json());
     if (id === undefined) return new Response(null, { status: 202 });
+    const answers = new URL(request.url).pathname === "/assistant-mcp";
     const results: Readonly<Record<string, unknown>> = {
       initialize: {
         protocolVersion: "2025-06-18",
@@ -98,8 +101,8 @@ const mcp = Bun.serve({
       "tools/list": {
         tools: [
           {
-            name: "get_issue",
-            description: "Read an Issue",
+            name: answers ? "search_docs" : "get_issue",
+            description: "Read something",
             inputSchema: { type: "object", properties: {} },
           },
         ],
@@ -423,6 +426,63 @@ try {
     judged.kind === "completed" &&
       JSON.stringify(judged.structuredOutput) === '{"ok":true}',
     judged,
+  );
+
+  const asked = at("home/data/scratch/q1");
+  mkdirSync(asked, { recursive: true });
+  const told: AssistantAgentEvent[] = [];
+  api.ask(
+    [
+      "text(await tools.mcp__afk_assistant__search_docs({}))",
+      forbidden("cat ../mcp.read-only.json"),
+      LIST_TOOLS,
+    ],
+    "the-answer",
+  );
+  const answered = await createCodexAssistant(
+    {
+      run: (request) =>
+        runner.run({ ...request, readableFiles: [codex, codexPath] }),
+    },
+    () => `http://127.0.0.1:${mcp.port}/assistant-mcp`,
+  ).answer(
+    {
+      cwd: asked,
+      systemPrompt: "MARK-ASSISTANT",
+      prompt: "How?",
+      token: "run-token",
+      model: "gpt-6-luna",
+      effort: "low",
+      budgetUsd: 1,
+      timeoutMs: TIMEOUT_MS,
+    },
+    (event) => told.push(event),
+    new AbortController().signal,
+  );
+  check(
+    "answers a question, and tells the tool and the text",
+    answered.kind === "completed" &&
+      isDeepStrictEqual(told, [
+        { type: "tool", tool: "search_docs" },
+        { type: "text", text: "the-answer" },
+        { type: "answer", text: "the-answer" },
+      ]),
+    { answered, told },
+  );
+  const [doc, token, names] = api.answers();
+  check(
+    "gives the assistant only its own tools, and hides their token",
+    doc?.includes("the-issue") === true &&
+      token?.includes("leaked") === false &&
+      names?.includes("mcp__afk_assistant__search_docs") === true &&
+      !names.includes("mcp__afk_github") &&
+      !names.includes("web__run"),
+    { doc, token, names },
+  );
+  check(
+    "hands the rules of the assistant",
+    api.sent().includes("MARK-ASSISTANT"),
+    null,
   );
 
   // 1回の呼び出しは、上限の110トークン分に数えられる。

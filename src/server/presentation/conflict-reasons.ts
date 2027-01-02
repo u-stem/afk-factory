@@ -59,6 +59,7 @@ export const CONFLICT_REASONS = [
   "update_started",
   "held",
   "not_logged_in",
+  "codex_not_logged_in",
   "usage_limited",
   "assistant_busy",
   "command_changed",

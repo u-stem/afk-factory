@@ -27,8 +27,17 @@ function textOf(line: string): string | undefined {
   }
 }
 
-// 番号が読めない呼び出しは、道具の側が断る。それでも、前置きを捨てられるよう、道具を引いたことは伝える。
-function toolEvents(use: ToolUse): readonly AssistantAgentEvent[] {
+/**
+ * 道具の呼び出しを、画面へ伝える形にする。
+ *
+ * 番号が読めない呼び出しは、道具の側が断る。それでも、前置きを捨てられるよう、道具を引いたことは伝える。
+ *
+ * @param use 呼び出しの名前と入力。
+ * @returns 起きたこと。アシスタントの道具でなければ空。
+ */
+export function toolEvents(
+  use: Pick<ToolUse, "name" | "input">,
+): readonly AssistantAgentEvent[] {
   const tool = assistantToolOf(use.name);
   if (tool === undefined) return [];
   if (tool !== "read_work_item") return [{ type: "tool", tool }];

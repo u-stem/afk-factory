@@ -1,6 +1,7 @@
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { AgentEffort } from "@/server/domain/agent-model";
 import type { AssistantToolUse } from "@/server/domain/assistant";
+import type { LaunchModel } from "@/server/domain/launch-model";
 
 /** 1つの質問に答えさせる起動。 */
 export type AssistantRequest = {
@@ -11,7 +12,8 @@ export type AssistantRequest = {
   readonly prompt: string;
   /** 道具の入口の、この質問の接続の値。 */
   readonly token: string;
-  readonly model: AgentModelAlias | null;
+  /** 渡すモデル。null なら渡さない。codex のモデルなら、claude ではなく codex を起こす。 */
+  readonly model: LaunchModel | null;
   readonly effort: AgentEffort | null;
   readonly budgetUsd: number;
   readonly timeoutMs: number;
@@ -21,7 +23,7 @@ export type AssistantRequest = {
  * 答えている間に起きたこと。
  *
  * - `text`: 書かれた文字の続き
- * - `answer`: 書き終えた答えの全文。最後に1回だけ届く。途中で書き直すと、`text` をつないだものと違うことがある
+ * - `answer`: 書き終えた答えの全文。それまでの文字と置き換える。途中で書き直すと、`text` をつないだものと違うことがある。codex は、文を書き終えるたびに届ける
  */
 export type AssistantAgentEvent =
   | { readonly type: "text"; readonly text: string }
@@ -32,7 +34,7 @@ export type AssistantAgentEvent =
  * 終わり方。
  *
  * - `completed`: 答え終えた
- * - `wrong_tools`: 渡したつもりの道具と、起動した claude の道具が違うので、止めた
+ * - `wrong_tools`: 渡したつもりの道具と、起動した claude の道具が違うので、止めた。codex は、持つ道具を知らせないので、返さない
  * - `stopped`: 合図か、サーバーの終わりで止めた
  * - `error`: 起動できなかったか、結果を返さずに終わった
  */
@@ -56,7 +58,8 @@ export interface AssistantAgent {
   /**
    * エージェントを1回起こし、書いた文字を、届くたびに伝える。
    *
-   * 起動は、呼び出しの中で同期に始める。呼ぶ側が、起こす直前に確かめたことが、起動までに変わらないようにするため。
+   * claude は、呼び出しの中で同期に起こす。呼ぶ側が、起こす直前に確かめたことが、起動までに変わらないようにするため。
+   * codex は、先に守りが効くかを確かめるので、起こすまでに数秒かかることがある。
    *
    * @param request 起動の値。
    * @param onEvent 起きたことを、起きた順に受ける関数。返した後は呼ばない。

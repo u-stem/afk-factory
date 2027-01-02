@@ -39,7 +39,10 @@ export type AnswerEvent =
 
 /** サーバーが、エージェントを起こさずに断った理由。`untilMs` は、利用の上限が解ける時刻(UTC のミリ秒)。 */
 export type Refusal =
-  | { readonly reason: "not_logged_in" | "held" | "assistant_busy" }
+  | {
+      readonly reason:
+        "not_logged_in" | "codex_not_logged_in" | "held" | "assistant_busy";
+    }
   | { readonly reason: "usage_limited"; readonly untilMs: number };
 
 /** 質問が、答えの流れまで進めなかった理由。`invalid` は 400、`network` は通信の失敗、`server` はそれ以外。 */

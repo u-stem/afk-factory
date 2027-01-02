@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { isOverUsageThreshold } from "@/client/features/factory/lib/usage";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import {
   blockingUsageWindow,
   usageWindowKind,
@@ -21,10 +24,15 @@ const settings = {
   ...THRESHOLDS,
 };
 
-function clientSays(key: string, utilization: number, resetsAt: Date) {
+function clientSays(
+  key: string,
+  utilization: number,
+  resetsAt: Date,
+  agentModel: FactorySettings["agentModel"] = null,
+) {
   return isOverUsageThreshold(
     {
-      settings,
+      settings: { ...settings, agentModel },
       usage: {
         status: "allowed",
         resetsAt: null,
@@ -69,10 +77,18 @@ describe("isOverUsageThreshold", () => {
     },
   );
 
-  // アシスタントは claude で動くので、codex の枠を使わない。
-  test("does not look at the windows of codex", () => {
-    expect(clientSays("codex_five_hour", 1, LATER)).toBe(false);
-  });
+  // アシスタントは基本のモデルで動くので、もう一方の CLI の枠は使わない。
+  test.each([
+    ["five_hour", "opus", true],
+    ["codex_five_hour", "opus", false],
+    ["five_hour", "gpt-6-luna", false],
+    ["codex_five_hour", "gpt-6-luna", true],
+  ] as const)(
+    "looks only at the windows of the CLI of the base model (%s, %s)",
+    (key, agentModel, expected) => {
+      expect(clientSays(key, 1, LATER, agentModel)).toBe(expected);
+    },
+  );
 
   test("is false before the factory is read", () => {
     expect(isOverUsageThreshold(null, NOW)).toBe(false);
