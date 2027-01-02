@@ -212,6 +212,7 @@ test("pressing the tab that a swipe left lights up that tab again", async ({
 for (const [name, press, tab] of [
   ["the tab that it opens", "状況", "状況"],
   ["another tab", "作業ログ", "作業ログ"],
+  ["the tab that it leaves", "説明", "説明"],
 ] as const) {
   test(`pressing ${name} during the slide opens what was pressed`, async ({
     page,
@@ -261,6 +262,42 @@ test("going back during the slide leaves the screen", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "タスク" }),
   ).toBeVisible();
+});
+
+test("going back while the page moves up after the slide leaves the screen", async ({
+  page,
+}) => {
+  await openScreen(page, "/", "タスク");
+  await page
+    .getByRole("main")
+    .locator(`a[href^="${showcasePath("/items/:design-gate")}"]`)
+    .first()
+    .click();
+  await expectTab(page, "状況");
+  await page.waitForTimeout(700);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(beside(page)).toHaveCount(2);
+  // 戻る先を読むのを遅らせ、ページを流すのと同時に「戻る」を押す。
+  await page.route("**/api/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    const original = window.scrollTo.bind(window);
+    window.scrollTo = (options?: ScrollToOptions | number) => {
+      if (typeof options !== "object") return;
+      original(options);
+      window.scrollTo = original;
+      window.history.back();
+    };
+  });
+
+  await drawFinger(page, LEFT, RIGHT);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "タスク" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("a swipe on a wide touch screen also starts the next tab at its top", async ({

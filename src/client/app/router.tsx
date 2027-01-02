@@ -165,6 +165,7 @@ import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
 import { createScreenMoves } from "@/client/lib/screen-moves";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
+import type { WorkLog } from "@/shared/api-types";
 import {
   SCHEDULED_CHECKS_PATH,
   scheduledCheckPageId,
@@ -643,7 +644,7 @@ const workItemRoute = createRoute({
 // 実行がまだない、作業ログのタブに出すもの。
 const NO_LOG: WorkLogData = { runId: null, log: null };
 // 隣の「状況」を開いている間に、先に読んだ作業ログ。鍵は、実行の ID である。
-const logsAhead = createLoadedAhead<WorkLogData>({
+const logsAhead = createLoadedAhead<WorkLog | undefined>({
   changes: apiChanges,
   refresh: refreshSoon,
 });
@@ -666,12 +667,12 @@ function WorkItemRoute() {
   const latestRunId = runs[0]?.id;
   const logAhead = useLoadedAhead(
     usePhoneWidth() && onRuns ? latestRunId : undefined,
-    (runId) =>
-      logsAhead.read(runId, async () => {
-        const log = await fetchRunLog(item.id, runId);
-        if (log === undefined) throw notFound();
-        return { runId, log };
-      }),
+    async (runId): Promise<WorkLogData | null> => {
+      const log = await logsAhead.read(runId, () =>
+        fetchRunLog(item.id, runId),
+      );
+      return log === undefined ? null : { runId, log };
+    },
   );
   const logError = useRouterState({
     select: ({ matches }) =>
@@ -760,7 +761,9 @@ function validateLogSearch(search: Record<string, unknown>): {
 // 実行1つ分の作業ログ。5秒ごとの読み直しで、進行中の実行のログが伸びる。
 // タスクと実行は、親の loader が読んだものを使う。ない実行(`run` が、このタスクの実行にないとき)は、存在しないパスと同じ 404 の画面にする。
 const loadWorkLog = reloadSafe(
-  (input: { id: string; runId: string }) => fetchRunLog(input.id, input.runId),
+  // 隣のタブで先に読んだものがあれば、それを使う。
+  async (input: { id: string; runId: string }) =>
+    logsAhead.take(input.runId) ?? fetchRunLog(input.id, input.runId),
   (input) => `${input.id} ${input.runId}`,
   (log) => log === undefined,
 );
@@ -780,10 +783,6 @@ const workItemLogRoute = createRoute({
     if (selection.kind === "unknown") throw notFound();
     if (selection.kind === "none") return NO_LOG;
     const runId = selection.run.id;
-    if (context.cause === "enter") {
-      const ahead = logsAhead.take(runId);
-      if (ahead !== undefined) return ahead;
-    }
     const log = await loadWorkLog({ id: params.id, runId }, context);
     // 読む間に、タスクか実行が消されたときも、同じにする。
     if (log === undefined) throw notFound();

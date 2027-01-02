@@ -57,7 +57,8 @@ export function PageTabs({
   useTabSwipe({
     current,
     count: tabs.length,
-    whereTo: () => router.latestLocation.href,
+    // 同じタブを押し直しても変わるよう、行き先ではなく、履歴の鍵で見分ける。
+    lastMove: () => router.history.location.state.__TSR_key,
     go: async (index) => {
       const tab = tabs[index];
       if (tab === undefined) return;

@@ -232,14 +232,14 @@ export type SwipeProgress = {
  *
  * @param options `current` は選ばれているタブの位置、`count` はタブの数。
  *   `go` は、タブへ移る関数で、移り終えたら解決する Promise を返す。ページの位置は、ここが決めるので、動かしてはいけない。
- *   `whereTo` は、今いるか、移り始めている行き先を返す。指を離してから滑り終わるまでに変わっていれば、人がほかの操作をしたので、`go` を呼ばない。
+ *   `lastMove` は、最後に始まった画面の移動を見分ける値を返す。指を離してから着くまでに変わっていれば、人がほかの操作をしたので、そちらに任せる。
  *   `onProgress` は、指が動くたびと、離したときに呼ぶ関数。離して戻るときは、`next` が undefined である。
  */
 export function useTabSwipe(options: {
   readonly current: number;
   readonly count: number;
   readonly go: (index: number) => Promise<void>;
-  readonly whereTo: () => string;
+  readonly lastMove: () => unknown;
   readonly onProgress: (progress: SwipeProgress) => void;
 }) {
   const swipe = use(SwipeContext);
@@ -356,6 +356,7 @@ export function useTabSwipe(options: {
       if (interrupted(from)) return;
       slide.cancel();
       track.style.removeProperty("transform");
+      track.style.removeProperty("min-height");
       face(undefined);
       swipe.build(undefined);
       sliding = false;
@@ -379,22 +380,25 @@ export function useTabSwipe(options: {
     const arrive = async (next: number, velocity: number, side: number) => {
       const to = side * (track.clientWidth + TAB_GAP);
       const ms = slideDuration(Math.abs(to - offset), velocity);
-      const { current: from, whereTo, onProgress } = latest.current;
-      const place = whereTo();
+      const { current: from, lastMove, onProgress } = latest.current;
+      let move = lastMove();
+      const moved = () => lastMove() !== move;
       onProgress({ next, ratio: 1, slidesFor: ms });
       await slideTo(to, ms);
+      if (!interrupted(from) && !moved()) await moveUp();
       if (interrupted(from)) return;
-      if (whereTo() === place) {
-        await moveUp();
-        if (interrupted(from)) return;
+      if (!moved()) {
         landing.current = { top: spot.top, keeps: spot.hidden > 0 };
-        await latest.current.go(next).catch(() => undefined);
+        const going = latest.current.go(next);
+        move = lastMove();
+        await going.catch(() => undefined);
         // 着いていれば、本文が替わった描画が、片づけを終えている。
         if (landing.current === null || signal.aborted) return;
         landing.current = null;
-        moveBack();
+        // 読めずに着けなかったときだけ、ページの位置も戻す。ほかの所へ移り始めていれば、そこの位置を乱さない。
+        if (!moved()) moveBack();
       }
-      // 着けなかったとき(読めなかったとき、ほかの所へ移り始めたとき)は、元の本文を戻す。
+      // 着かなかったので、元の本文を戻す。
       await settle();
     };
     const down = (event: PointerEvent) => {
