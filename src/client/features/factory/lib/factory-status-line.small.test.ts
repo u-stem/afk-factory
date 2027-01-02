@@ -33,6 +33,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       mcpDocumentApproval: true,
       mcpResultAnswers: true,
       mcpWorkRequests: true,
+      mcpGithubWrites: true,
       autoUpdate: false,
       autoUpdateIntervalHours: 3,
       timeLimitMinutes: 30,

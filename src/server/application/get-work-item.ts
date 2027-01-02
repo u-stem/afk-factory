@@ -23,6 +23,7 @@ import type {
   IssueIntakeStore,
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
+import type { IssueLeftoverStore } from "@/server/application/ports/issue-leftover-store";
 import type { ItemOverviewRepository } from "@/server/application/ports/item-overview-repository";
 import type {
   Audited,
@@ -101,6 +102,7 @@ import {
   type IssueCloseState,
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
+import type { LeftoverIssueAction } from "@/server/domain/issue-leftover";
 import type { ItemOverview } from "@/server/domain/item-overview";
 import { openPointCount } from "@/server/domain/open-points";
 import { patternJudgementPending } from "@/server/domain/pattern-routing";
@@ -367,11 +369,17 @@ export type WorkItemDetail = WorkItem & {
   readonly issueClose: IssueCloseState | null;
   /**
    * PR のマージで完了したタスクの、元の Issue が残っていることの知らせ。状態、ファクトリーが閉じてよいか、PR に入れなかった部分を持つ。
-   * 知らせるものがないタスク(開いていると読めたことがない、Issue が閉じた、人が残すと決めた、マージで完了したタスクでない)は null。
+   * 知らせるものがないタスク(開いていると読めたことがない、Issue が閉じた、残すと決めた、マージで完了したタスクでない)は null。
    * 入れなかった部分の文は、エージェントが書いた信頼しない文である。
    * CLI が、残っていることと、入れなかった部分を出すのに使う。人の出番には数えない。MCP の入口には出さない。
    */
   readonly issueLeftover: IssueLeftover | null;
+  /**
+   * 完了のタスクの、マージの後に残った元の Issue を、MCP の入口が閉じると選んだ(`close`)か、開いたまま残すと選んだ(`keep`)こと。
+   * ほかの入口が選んだときと、選んでいないときと、完了でないタスクは null。
+   * 画面と CLI が、そのことを利用者に伝えるのに使う。MCP の入口には出さない。
+   */
+  readonly issueDecidedOverMcp: LeftoverIssueAction | null;
   /**
    * ファクトリーが作った PR のタスクが、その PR のレビューのタスクを持つとき、そのタスクへのリンク(いちばん新しい、削除していないタスク)。ほかは null。
    * 画面と `afktory show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
@@ -693,7 +701,8 @@ type Deps = {
   /** 変更不要で完了にしたタスクの、元の Issue を閉じる予定を読む保存先。 */
   readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
   /** マージで完了したタスクの、元の Issue が残っていないかの記録を読む保存先。 */
-  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "findTarget">;
+  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "findTarget"> &
+    Pick<IssueLeftoverStore, "decisionOf">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "findByRunId" | "listMarksByPullRequest"
@@ -983,6 +992,16 @@ function reviewWaitFieldsOf(
   };
 }
 
+// 残った元の Issue について、MCP の入口が選んだこと。
+function issueDecidedOverMcpOf(
+  item: WorkItem,
+  leftovers: Pick<IssueLeftoverStore, "decisionOf">,
+): WorkItemDetail["issueDecidedOverMcp"] {
+  if (item.status !== "done") return null;
+  const decision = leftovers.decisionOf(item.id);
+  return decision?.entry === "mcp" ? decision.action : null;
+}
+
 // 元の Issue の扱い。変更不要で完了にした、元が Issue のタスクだけが持つ。予定がなければ、人が閉じないと選んだ。
 function issueCloseOf(
   item: WorkItem,
@@ -1144,6 +1163,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       continuationWait,
       doneReason,
       issueClose: issueCloseOf(item, doneReason, issue, deps.closures),
+      issueDecidedOverMcp: issueDecidedOverMcpOf(item, deps.leftovers),
       issueLeftover: issueLeftoverOf(id, deps),
       review,
       audit: auditLinkOf(auditRequest, deps.repository),

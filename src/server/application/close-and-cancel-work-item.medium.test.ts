@@ -129,6 +129,7 @@ function build(setup: Setup = {}) {
     },
   };
   const closeAndCancel: CloseAndCancelWorkItem = createCloseAndCancelWorkItem({
+    changeRequests: createSqliteChangeRequestRepository(db),
     hold: { active: () => false },
     finishReviews: () => undefined,
     workItems: items,
@@ -188,7 +189,11 @@ function historyOf(reason: string) {
   );
 }
 
-const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+const INPUT = {
+  closeReason: "approach",
+  prNumber: 7,
+  entry: "screen",
+} as const;
 const REMOVED = "remove /data/runs/run-1/worktree feature/afk-1";
 
 describe("closing a pull request and canceling", () => {

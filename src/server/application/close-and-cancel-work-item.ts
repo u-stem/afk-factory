@@ -1,9 +1,11 @@
 import {
+  type ClosePullRequestInput,
   type CloseRefusal,
   createCloseWorkItemPullRequest,
 } from "@/server/application/close-work-item-pull-request";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -11,14 +13,14 @@ import type { RunCleanupRepository } from "@/server/application/ports/run-cleanu
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
-import { type CloseReason, workTreeOwnerId } from "@/server/domain/run";
+import { workTreeOwnerId } from "@/server/domain/run";
 
 type CloseAndCancelWorkItemResult =
   { readonly ok: true } | { readonly ok: false; readonly reason: CloseRefusal };
 
 export type CloseAndCancelWorkItem = (
   id: string,
-  input: { readonly closeReason: CloseReason; readonly prNumber: number },
+  input: ClosePullRequestInput,
 ) => Promise<CloseAndCancelWorkItemResult>;
 
 /**
@@ -45,6 +47,7 @@ export function createCloseAndCancelWorkItem(deps: {
     RunRepository,
     "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
   >;
+  readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
   /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない(`createCloseWorkItemPullRequest`)。 */
   readonly hold: Pick<FactoryHold, "active">;

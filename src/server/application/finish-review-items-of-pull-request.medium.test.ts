@@ -23,6 +23,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -715,6 +716,7 @@ describe("the paths that learn the end of the pull request", () => {
   function closeAndCancel() {
     const { finishReviews } = build();
     return createCloseAndCancelWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       workItems: createSqliteWorkItemRepository(db),
       runs: createSqliteRunRepository(db),
@@ -733,6 +735,7 @@ describe("the paths that learn the end of the pull request", () => {
     const items = createSqliteWorkItemRepository(db);
     const runs = createSqliteRunRepository(db);
     return createCloseAndRetryWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       workItems: items,
       runs,
@@ -756,7 +759,11 @@ describe("the paths that learn the end of the pull request", () => {
     });
   }
 
-  const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+  const INPUT = {
+    closeReason: "approach",
+    prNumber: 7,
+    entry: "screen",
+  } as const;
 
   test("the sync finishes the review item when the pull request is closed on GitHub", async () => {
     addOrigin();
@@ -835,6 +842,7 @@ describe("the paths that learn the end of the pull request", () => {
     addReview("review");
     const { finishReviews } = build();
     const failing = createCloseAndCancelWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       workItems: createSqliteWorkItemRepository(db),
       runs: createSqliteRunRepository(db),

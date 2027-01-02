@@ -1,5 +1,6 @@
 /**
  * MCP の入口の、結果の確認と回答のツール。設定の `mcpResultAnswers` が入の間だけ登録する。
+ * 読むツール(`get_waiting_result`)だけは、GitHub への書き込みを任せる間も、レビューの結果に絞って登録する(`registerReadTool`)。
  *
  * 分類と理由は、`docs/development/entries.md` の「出す基準」にある。
  */
@@ -119,15 +120,21 @@ export function registerResultTools(
   useCases: McpAnswerUseCases,
   host: ToolHost,
 ): void {
-  registerReadTool(server, useCases, host);
+  registerReadTool(server, useCases, host, "everything");
   registerConfirmTool(server, useCases, host);
   registerStopTools(server, useCases, host);
   registerIssueTool(server, useCases, host);
 }
 
-// タスクの、判断を待つもの。タスクがなければ undefined。
-function waitingOf(
-  useCases: McpAnswerUseCases,
+/**
+ * タスクの、判断を待つものを読む。
+ *
+ * @param useCases タスクと実行を読むユースケース。
+ * @param id タスクの ID。
+ * @returns 判断を待つもの。タスクがなければ undefined。
+ */
+export function waitingOf(
+  useCases: Pick<McpAnswerUseCases, "getWorkItem" | "listRuns">,
   id: string,
 ): McpWaitingResult | undefined {
   const item = useCases.getWorkItem(id);
@@ -137,16 +144,45 @@ function waitingOf(
     : waitingResultOf(item, runs);
 }
 
-function registerReadTool(
+// 返すものの範囲ごとの、読むツールの題と説明と、返す分。
+const READ_SCOPES = {
+  everything: {
+    title: "Get what waits to be confirmed or answered",
+    description: `Read what a work item waits for a person to judge. A part that does not wait is null. result is a finished result that waits to be confirmed: the full report of an investigation or of a review, or for an implementation item the problem of the CI after the merge (ci_failed or ci_pending) and the pull request number; digest is the version of what you read. input is a stop that waits for input: why it stopped, what the factory checked (facts; null with factsUnreadable true when the saved facts could not be read), the last message of the agent, and whether it can be completed without a change. issueChanges tells that the original GitHub Issue changed: the factory does not hold the text of the body or of the comments, so read them on GitHub. Fails with reason not_waiting when all three are null. ${UNTRUSTED}`,
+    shown: (waiting: McpWaitingResult) => waiting,
+  },
+  // 結果の確認と回答は任せず、GitHub への書き込みだけを任せる間。投稿の前に読むレビューだけを返す。
+  reviews: {
+    title: "Get the review that waits to be confirmed",
+    description: `Read the report of a review that waits to be confirmed, before you post it with post_review. Only the result of a review is returned: the user reads and answers the other results, the stops that wait for input and the changes of Issues, so input and issueChanges are always null. digest is the version of what you read. Fails with reason not_waiting when no review waits. ${UNTRUSTED}`,
+    shown: ({ result }: McpWaitingResult): McpWaitingResult => ({
+      result: result?.kind === "review" ? result : null,
+      input: null,
+      issueChanges: null,
+    }),
+  },
+} as const;
+
+/**
+ * 判断を待つものを読むツールを登録する。
+ *
+ * @param server 登録する先。
+ * @param useCases ツールが呼ぶユースケース。
+ * @param host 呼び出しの扱い。
+ * @param scope `everything` は、待つものをすべて返す。`reviews` は、レビューの結果だけを返す。
+ */
+export function registerReadTool(
   server: McpServer,
-  useCases: McpAnswerUseCases,
+  useCases: Pick<McpAnswerUseCases, "getWorkItem" | "listRuns">,
   { respond, withItem, conflict }: ToolHost,
+  scope: keyof typeof READ_SCOPES,
 ): void {
+  const { title, description, shown } = READ_SCOPES[scope];
   server.registerTool(
     "get_waiting_result",
     {
-      title: "Get what waits to be confirmed or answered",
-      description: `Read what a work item waits for a person to judge. A part that does not wait is null. result is a finished result that waits to be confirmed: the full report of an investigation or of a review, or for an implementation item the problem of the CI after the merge (ci_failed or ci_pending) and the pull request number; digest is the version of what you read. input is a stop that waits for input: why it stopped, what the factory checked (facts; null with factsUnreadable true when the saved facts could not be read), the last message of the agent, and whether it can be completed without a change. issueChanges tells that the original GitHub Issue changed: the factory does not hold the text of the body or of the comments, so read them on GitHub. Fails with reason not_waiting when all three are null. ${UNTRUSTED}`,
+      title,
+      description,
       inputSchema: readInput,
       outputSchema: waitingResult,
       annotations: READ_ONLY,
@@ -154,8 +190,9 @@ function registerReadTool(
     ({ id }) =>
       respond(() =>
         withItem(id, (itemId) => {
-          const waiting = waitingOf(useCases, itemId);
-          if (waiting === undefined) return failure(NOT_FOUND);
+          const found = waitingOf(useCases, itemId);
+          if (found === undefined) return failure(NOT_FOUND);
+          const waiting = shown(found);
           const { result, input, issueChanges } = waiting;
           return result === null && input === null && issueChanges === null
             ? conflict(itemId, "not_waiting")

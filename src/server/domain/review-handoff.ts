@@ -147,11 +147,11 @@ export function isHandoffOutcome(value: string): value is HandoffOutcome {
  * - 止めた(`held`)ものは、渡さない
  * - 送らなかった(`skipped`)ものと、書けなかった(`failed`)ものと、投稿の記録がなく、投稿が切れているものは、関所を通っていない(`unchecked`)。渡す前に、同じ関所にかける
  * - 書き込みの途中か、結果が分からないか、待っている投稿は、待つ。利用者が下書きを捨てたときは、渡さない
- * - 人が「GitHub に投稿する」を頼んで、まだ記録がないレビューは、設定にかかわらず待つ。書いた後は、ふつうに書いたレビューと同じに扱う
+ * - あとからの投稿を頼んで、まだ記録がないレビューは、設定にかかわらず待つ。書いた後は、ふつうに書いたレビューと同じに扱う
  *
  * @param post 投稿の記録の状態。記録がなければ null。
  * @param postingOn 設定の「レビューの投稿」が入っているか。
- * @param requested 人が「GitHub に投稿する」を頼んだ印があるか。
+ * @param requested あとからの投稿を頼んだ印があるか。
  * @returns 関所を通ったなら `passed`。通っていないなら `unchecked`。待つなら `waiting`。止めたなら `held`。捨てたなら `discarded`。
  */
 export function postStandingForHandoff(

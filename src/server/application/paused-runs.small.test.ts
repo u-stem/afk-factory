@@ -58,6 +58,7 @@ function pausedRun(id: string, workItemId: string): PausedRun {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,

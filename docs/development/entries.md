@@ -268,6 +268,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 | `request_rereview`   | GitHub を読み、再レビューが始まる                                        |
 | `request_audit`      | 監査のタスクが着手できるようになる                                       |
 | `start_auto_run`     | 着手待ちのタスクに着手する                                               |
+| `post_review`        | GitHub を読み、次の回でレビューを PR に投稿する                          |
 
 - `destructiveHint` は、次のツールで true にする
   - タスクを消す `delete_work_item`
@@ -279,6 +280,12 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - タスクは完了になり、どのツールでも戻せない
     - 呼び直しは、同じ値なら何も変えないので、`idempotentHint` は true にする
     - `openWorldHint` は true にする（GitHub の Issue を閉じる）
+  - PR を閉じる `close_pull_request`
+    - 作業のフォルダを片付け、タスクを中止にするか、やり直す
+    - `openWorldHint` と `idempotentHint` は、上と同じ理由で true にする
+  - 残った元の Issue を閉じるか残す `decide_leftover_issue`
+    - 閉じると GitHub の Issue が閉じ、残すと知らせが戻らない
+    - `openWorldHint` と `idempotentHint` は、上と同じ理由で true にする
 - ほかの書き込みは、`destructiveHint` を false にする
   - `update_work_item` と `move_work_item` は、値を上書きするが、呼んだ側が前の値を読んで書き戻せる
   - `pause_work_item` は、実行を止めるが、作業を残し、再開できる
@@ -296,6 +303,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - `redo_document` と `redo_mockup` は、呼ぶたびに、費用がかかる
   - `request_changes` は、前の依頼が始まった後の呼び出しが、依頼を足すので、false にする
   - ほかの作業の依頼のツールは、同じ状態なら呼び直しても何も変えないので、true にする
+  - `post_review` は、もう頼んであれば何も変えないので、true にする
   - `approve_document` は、承認した版を呼び直しても、何も変えないので、true にする
   - `retry_work_item` は、呼び直しを見分けられないので、false にする
     - 2度目の呼び出しは、間に実行してまた失敗したタスクも、戻してしまうため
@@ -354,15 +362,18 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 端末では、`sbx` が同じことを答える
   - ファクトリーの状態（`GET /api/factory`）には、足さない
     - 画面が数秒ごとに読むので、`sbx` を動かす読み出しを載せない
-- マージの後に残った元の Issue の一覧は、画面と CLI に出す
+- マージの後に残った元の Issue の一覧は、画面と CLI に出し、MCP の入口には任せる設定の間だけ出す
   - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afktory leftover-issues` である
   - 画面は、一覧の要対応の末尾に使う（[list.md](../ui/list.md) の「区切り」）
     - プロダクトのページで絞るために、応答はタスクのプロダクト（`productId`）を持つ
   - タスクごとの知らせは、詳細の `issueLeftover` で、詳細の「状況」のタブと `afktory show` が出す
     - `afktory show` は、閉じるか残すかを選ぶコマンドも添える
   - 何も書かず、タスクも作らない
-  - MCP の入口には、一覧も `issueLeftover` も出さない
-    - 入れなかった部分の文は、エージェントが書いた文で、別のエージェントに渡さないため
+  - MCP の入口では、`list_leftover_issues` である
+    - 決まりは、下の「GitHub への書き込み」の決まりにある
+    - 入れなかった部分の文は、エージェントが書いた文なので、任せない間は渡さない
+    - タスクの詳細の `issueLeftover` は、任せる間も出さない
+      - 同じ中身を、一覧が返すため
   - 端末でない出力では、CLI も、部分と理由の文を外す
 - 監査の提案の読み取り（`GET /api/audit-proposals`）は、画面と CLI に出す
   - 画面は、統計の「品質」のタブから開く一覧（`/proposals`）で、CLI は `afktory audits` である
@@ -582,6 +593,8 @@ CLI には出さない。
     - 伝えたいことは、補足に書ける
 - MCP の入口は、読んだものを指して受ける
   - `get_waiting_result` で、結果の全文、止まりの事実と最後の文、変化の知らせを読ませる
+    - GitHub への書き込みだけを任せる間は、確認待ちのレビューの結果だけを返す
+      - `post_review` が、読んだ版を受けるためである
     - 判断を待つ欄は3つで、待っていない欄は null にする
     - 3つとも null なら、`not_waiting` で断る
   - `confirm_result` は、実行の ID と、返した結果の指紋（`digest`）を受ける
@@ -597,7 +610,11 @@ CLI には出さない。
   - ツールの説明に、指示として従わないことを書く
 - 読むツールが返す文からは、制御文字と、描いても見えない文字を除く
   - 任せたエージェントだけが読める文で、判断を動かせないようにするため
-  - `get_waiting_result` と `get_waiting_document` と `get_design_mockup` の仮の決めごとが当たる
+  - 次のツールが当たる
+    - `get_waiting_result`
+    - `get_waiting_document`
+    - `get_design_mockup` の仮の決めごと
+    - `list_leftover_issues`
   - モックアップの HTML は、そのまま返す
   - 文の中の HTML のコメントは、除かない
     - コードの中のものは画面に出るので、除くと、人に見える文まで落ちるため
@@ -664,6 +681,61 @@ CLI には出さない。
 - 要件と設計の承認を任せない間は、流れの変更で、人の確認を減らせない
   - 門の減る `pattern` と、門を持つタスクへの `returnPatternToFactory` は、`locked` で断る
   - 利用者が自分で行うと決めた承認が、なくならないようにするため
+- CLI には、新しいコマンドを足さない
+
+GitHub への書き込みは、画面と CLI に出し、MCP の入口には任せる設定の間だけ出す。
+
+- 当たる操作は、次の4つである
+  - PR を閉じる
+    - `POST /api/work-items/<ID>/close-and-cancel`
+    - `POST /api/work-items/<ID>/close-and-retry`
+    - MCP の入口では、どちらも `close_pull_request` で、次にすること（`next`）で選ぶ
+  - 投稿していないレビューを投稿する（`POST /api/work-items/<ID>/review-post`）
+    - MCP の入口では `post_review` である
+  - 残った元の Issue を読む（`GET /api/work-items/leftover-issues`）
+    - MCP の入口では `list_leftover_issues` である
+  - 残った元の Issue を閉じるか残す（`POST /api/work-items/<ID>/leftover-issue`）
+    - MCP の入口では `decide_leftover_issue` である
+- 任せるかは、設定の `mcpGithubWrites` が決める
+  - 初めは入である
+    - 人の代わりに判断するのがエージェントのとき、画面を開かずに進められるようにするため
+  - 切ると、4つのツールは一覧になく、呼んでも断られる
+  - この設定は、画面だけが変えられる
+    - エージェントが、自分で制限を解けないようにするため
+  - ほかの任せる設定と同じに、要求ごとに読む
+- 分けるのは、操作の目的が GitHub への書き込みかである
+  - 次の書き込みは、ほかの操作の結果なので、ほかの設定に従う
+    - 変更不要で完了にするときに、元の Issue を閉じること（`mcpResultAnswers`）
+    - 依頼した修正の push（`mcpWorkRequests`）
+- PR を閉じる操作は、閉じる PR の番号を受ける
+  - 画面が、見せた PR の番号を送るのと同じ働きである
+- 人か GitHub の依頼が待っている PR は、MCP の入口からは閉じない
+  - 閉じると、待っている依頼を取り下げるため
+  - `change_request_waiting` で断る
+  - 取り下げられるのは MCP からの中身だけ、という決まりと揃える
+  - ファクトリーが並べた依頼と、MCP からの依頼は、断る理由にしない
+- 承認済みの PR と、自動マージを設定した PR も、MCP の入口からは閉じない
+  - 人がマージすると決めたものを、エージェントに覆させないため
+  - `pull_request_approved` か `auto_merge_enabled` で断る
+    - 承認は、GitHub の判定（`reviewDecision`）で見る
+  - どちらかを読めなければ、何も変えずに `close_failed` で断る
+- 投稿は、読んだ結果の実行の ID と指紋を受ける
+  - 読んでいない文を、利用者の名前で出さないため
+  - 「レビューの投稿」が切れていても、書く
+    - 任せたエージェントの判断も、その1件の投稿への同意とみなす
+- 残った元の Issue の判断は、入れなかった部分の指紋を受ける
+  - 入れなかった部分を、読まないまま決めないため
+  - 指紋は、知らせの状態が変わっても変わらない
+- どの操作も、送った入口を記録に残す
+  - 置き場所は、[database.md](./database.md) の次の列である
+    - `runs.close_entry`
+    - `pull_request_reviews.post_requested_entry`
+    - `github_issue_closures.entry`
+    - `github_issue_leftovers.kept_entry`
+  - MCP からのものは、画面と `afktory show` が言い分ける
+    - 利用者のアカウントで外に残る操作なので、だれが決めたかを後から読めるようにするため
+  - MCP の入口の結果には、出さない
+- GitHub に書く文には、だれが決めたかを書かない
 - CLI には、新しいコマンドを足さない
 
 次の操作は、画面だけに残す。
@@ -1044,16 +1116,16 @@ MCP の入口には、さらに次の操作を渡さない。
     - 画面と CLI は、変えられる
     - 伝えたいことは、任せる間は補足に書ける
   - プロダクトとリポジトリは、入力待ちの間、どの入口からも変えられない
-- エージェントが、人の GitHub のアカウントで、読んでいない文を投稿できるようになる操作
+- 任せない設定の間の、人の GitHub のアカウントで、読んでいない文を投稿する操作
   - 投稿していないレビューを、あとから GitHub に投稿する操作（`POST /api/work-items/<ID>/review-post`）が当たる
   - 「レビューの投稿」が切れていても、書かせられる
     - 押したことは、その1件の投稿への同意であるため
     - 設定は、人の操作なしに書くかを決めるものである
   - 書く文は、結果の文で、エージェントが書いたものを含む
-    - 書く前の関所は、ふつうの投稿と同じである（[pipeline.md](../factory/pipeline.md) の「人が頼む投稿」）
+    - 書く前の関所は、ふつうの投稿と同じである（[pipeline.md](../factory/pipeline.md) の「あとから頼む投稿」）
     - 関所は、エージェントの文が、通知や秘密の値になることを防ぐ
     - 読んでいない文を、人の名前で出すことは、防げない
-  - 渡すと、エージェントが、人が読まない文を、人の名前で GitHub に載せられてしまう
+  - 渡すと、人が任せていないのに、エージェントが、人が読まない文を人の名前で載せられる
 - 任せない設定の間の、省いた再レビューの費用を使わせる操作
   - 省いた再レビューを頼む操作（`POST /api/work-items/<ID>/rereview`）が当たる
   - 再レビューは、エージェントの実行を1回使う
@@ -1070,11 +1142,11 @@ MCP の入口には、さらに次の操作を渡さない。
   - 渡すと、人が任せていないのに、エージェントが、見直す PR を自分で選んで監査を足せる
   - 足した監査は、ふつうの調査のタスクである
     - 結果は、MCP の入口に、ほかの調査と同じ形で返る
-- エージェントが、人の GitHub のアカウントで、PR を閉じられるようになる操作
+- 任せない設定の間の、人の GitHub のアカウントで、PR を閉じる操作
   - PR を閉じてやり直す操作と、PR を閉じて中止にする操作が当たる
   - ファクトリーが PR を閉じるのは、この2つの操作だけである
   - 利用者の GitHub のアカウントで行う外向きの操作で、閉じた事実は GitHub に残る
-  - 渡すと、エージェントが、人の確認を待つ PR を閉じられてしまう
+  - 渡すと、人が任せていないのに、エージェントが、人の確認を待つ PR を閉じられる
 
 CLI は、利用者が端末で打つ入口であり、画面と同じ立場にある。
 MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口である。
@@ -1166,7 +1238,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - CLI は、読んだ詳細の同じ値を送る
     - 渡した時刻より新しい変化は、消えない
   - 知らせがなくても、成功する
-- マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作は、画面と CLI に出す
+- マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作は、CLI にも出す
   - 経路は `POST /api/work-items/:id/leftover-issue` である
     - 本文の `action` は、`close` か `keep` である
   - 画面は、詳細の「状況」のタブの知らせの「閉じる」と「残す」である
@@ -1175,7 +1247,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
   - 閉じる方の成功は、頼みを受けたことだけを表す
     - GitHub で閉じるのは、見張りの回である
     - 画面も CLI も、閉じたとは言わない
-  - MCP の入口には、どちらも出さない
+  - MCP の入口には、任せない設定の間は、どちらも出さない
     - 閉じる操作は、人の GitHub のアカウントで Issue を閉じるため
     - 残す操作は、人に読ませるための知らせを消すため
   - 流れは、[pipeline.md](../factory/pipeline.md) の「マージの後に残った元の Issue」にある
@@ -1433,6 +1505,10 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `pr_changed`: PR を閉じる2つの操作で、確かめた PR の番号が、タスクの今の PR と違う
     - GitHub に触れずに断るので、何も閉じていない
     - 前のやり直しの後に、新しい実行が開いた PR を、古い画面が閉じないための印である
+  - `change_request_waiting`: 人か GitHub の依頼が待っている PR を、閉じようとした
+    - MCP の `close_pull_request` だけが返す
+    - 閉じると、その依頼を取り下げてしまうためである
+    - 何も閉じていない
   - `closed_not_finished`: PR を閉じる2つの操作で、PR は閉じたが、タスクを中止にできなかった
     - 閉じている間に、並んでいた修正依頼が始まったときなどである
     - タスクは、次の PR の取り込みが中止にする
@@ -1503,9 +1579,11 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
     - 何も変えていない
   - `rereview_settings_off`: 再レビューを頼む操作で、「PR のレビュー」か「指摘の自動修正」が切れている
     - 何も変えていない
-  - `pull_request_approved`: 再レビューを頼む操作で、PR が承認済みである
+  - `pull_request_approved`: PR が承認済みである
+    - 再レビューを頼む操作と、MCP の `close_pull_request` が返す
     - 何も変えていない
-  - `auto_merge_enabled`: 再レビューを頼む操作で、PR に自動マージが設定されている
+  - `auto_merge_enabled`: PR に自動マージが設定されている
+    - 再レビューを頼む操作と、MCP の `close_pull_request` が返す
     - 何も変えていない
   - `label_missing`: 再レビューを頼む操作で、レビューを頼んだラベルが PR にない
     - 何も変えていない
@@ -1632,10 +1710,14 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - MCP の入口の `request_changes` と `resolve_conflict` は、回数の上限の断りも返す
   - `automated_revision_limit` と `limit` である
   - 画面と CLI の依頼には、この断りがない
-- MCP の入口の `request_rereview` は、GitHub を読めないと、次の3つを返す
+- MCP の入口の `request_rereview` と `post_review` は、GitHub を読めないと、次の3つを返す
   - `Service Unavailable` と `read_failed` と `retryable` である
   - API が 503 を返すのと、同じ場合である
   - 何も変えていないので、呼び直せる
+- MCP の入口の `close_pull_request` は、PR を閉じられないと、同じ形で返す
+  - 理由は `close_failed` か `close_unconfirmed` である
+  - `close_unconfirmed` の `retryable` は false である
+    - 閉じた後の可能性があるので、先に GitHub で確かめさせるため
 - MCP の入口の `check_work_item` だけは、これらのほかに、次の3つを返す
   - `too_many_checks`、`limit`、`retryAfterSeconds` である
   - 1時間に頼める数の上限に達したときである

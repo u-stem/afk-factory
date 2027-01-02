@@ -22,16 +22,29 @@ export const REVIEW_THREADS_LABEL = "スレッド";
 export const REVIEW_READS_LABEL = "読んだ場所";
 
 // 画面の結果のタブには「投稿」のラベルがないので、最初の文は、GitHub か投稿を名指しして、文だけで読めるようにする。
-// 人が投稿を頼んで、見張りがまだ書いていないときの文。
-const REQUESTED_SENTENCE =
-  "GitHub への投稿を受け付けました。まもなく投稿します。";
+// 頼んだ投稿の文。頼んだ入口で言い分ける。
+// `waiting` は、頼んで、見張りがまだ書いていないとき。`reviewOff` は、「PR のレビュー」が切れていて、見張りが流さないとき(頼みは残る)。
+// `written` は、書けたときに、書けた文の後ろに添える文。
+const REQUEST_SENTENCES = {
+  waiting: "GitHub への投稿を受け付けました。まもなく投稿します。",
+  reviewOff:
+    "GitHub への投稿を受け付けました。「PR のレビュー」が無効です。有効にすると投稿します。",
+  written: "依頼を受けて、あとから投稿しました。",
+} as const;
 
-// 人が投稿を頼んだが、「PR のレビュー」が切れていて、見張りが流さないときの文。頼みは残る。
-const REQUESTED_REVIEW_OFF_SENTENCE =
-  "GitHub への投稿を受け付けました。「PR のレビュー」が無効です。有効にすると投稿します。";
+const REQUEST_OVER_MCP_SENTENCES = {
+  waiting: "MCP から GitHub への投稿を受け付けました。まもなく投稿します。",
+  reviewOff:
+    "MCP から GitHub への投稿を受け付けました。「PR のレビュー」が無効です。有効にすると投稿します。",
+  written: "MCP から依頼を受けて、あとから投稿しました。",
+} as const;
 
-// 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
-const WRITTEN_AFTER_REQUEST_SENTENCE = "依頼を受けて、あとから投稿しました。";
+// 欄を持たない古いサーバーでは、`requestedEntry` は undefined で、今の文にする。
+function requestSentencesOf({ requestedEntry }: ReviewPostView) {
+  return requestedEntry === "mcp"
+    ? REQUEST_OVER_MCP_SENTENCES
+    : REQUEST_SENTENCES;
+}
 
 // 成功のコミットステータスを付けたときの文。ふつうの場合の文なので、画面の結果のタブは出さない(`reviewPostLine`)。
 const STATUS_SET_SENTENCE = "コミットステータスを付けました。";
@@ -153,10 +166,10 @@ function failedSentence(post: ReviewPostRecord): string {
 /**
  * 投稿の状態を、画面と `afktory show` が同じ言葉で出す、文の並びにする。
  *
- * 記録がなければ、人が投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
+ * 記録がなければ、投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
  * 頼んであれば、受け付けたことと、次の回に書くことを伝える。「PR のレビュー」が切れている間は、見張りが流さないので、入れると書くことを伝える。
  * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
- * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
+ * 頼んだ投稿を書けたときは、あとから書いたことを添える。
  * 画面の結果のタブには「投稿」のラベルがないので、最初の文は、どれも GitHub か投稿を名指しする。
  * 止まった投稿は、やり直せる(`canRetry`)ときだけ、最初の文の次の行に、「やり直す」でやり直せることを添える。
  * やり直せない画面(完了のタスク)に、ないボタンを教えないためである。
@@ -178,9 +191,8 @@ export function reviewPostFacts(
   if (post === null) {
     const line = (() => {
       if (view.requested) {
-        return view.reviewOn
-          ? REQUESTED_SENTENCE
-          : REQUESTED_REVIEW_OFF_SENTENCE;
+        const sentences = requestSentencesOf(view);
+        return view.reviewOn ? sentences.waiting : sentences.reviewOff;
       }
       return view.enabled
         ? "GitHub にはまだ投稿していません。まもなく投稿します。"
@@ -216,7 +228,7 @@ export function reviewPostFacts(
   const note = post.reason === null ? undefined : POSTED_NOTES[post.reason];
   const later =
     view.requested && (post.state === "posted" || post.state === "posted_draft")
-      ? WRITTEN_AFTER_REQUEST_SENTENCE
+      ? requestSentencesOf(view).written
       : undefined;
   const status = (() => {
     switch (post.status) {

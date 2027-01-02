@@ -193,7 +193,12 @@ function seedLeftoverIssues(context: ShowcaseContext): void {
     if (closure === undefined) return;
     // 閉じる予定は、24時間であきらめる。途中のものは、今しがた選んだ形にする。
     const requestedAgo = closure === "pending" ? 5 : 60 * 48;
-    closures.request(seed.issue.id, "left_open_after_merge", ago(requestedAgo));
+    closures.request(
+      seed.issue.id,
+      "left_open_after_merge",
+      ago(requestedAgo),
+      "screen",
+    );
     if (closure === "gave_up") {
       closures.markGaveUp(seed.issue.id, ago(60 * 24));
     }

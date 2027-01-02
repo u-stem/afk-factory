@@ -950,6 +950,7 @@ beforeEach(() => {
     }),
     retryWorkItem,
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
@@ -960,6 +961,7 @@ beforeEach(() => {
       onError: () => {},
     }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      changeRequests: createSqliteChangeRequestRepository(db),
       hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
@@ -1441,6 +1443,7 @@ describe("assembled API", () => {
         imageFailures: [],
         doneReason: null,
         issueClose: null,
+        issueDecidedOverMcp: null,
         issueLeftover: null,
         pullRequestConflicting: false,
         ciRepairs: [],
@@ -5066,6 +5069,7 @@ describe("assembled complete-no-change API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "done",
       issueClose: null,
+      issueDecidedOverMcp: null,
       issueLeftover: null,
     });
   });

@@ -62,6 +62,7 @@ import {
   runStagesOfRun,
   stageProgress,
 } from "@/client/features/work-items/lib/run-stages";
+import { closedOverMcpLines } from "@/shared/close-reason-text";
 import {
   GATE_DOCUMENT_TEXTS,
   type GateDocument,
@@ -226,6 +227,7 @@ export function Attempt({
   const limitNote = attemptRereviewLimitNote(run, newest);
   const factLines = [
     ...resolvesConflictLines(run),
+    ...closedOverMcpLines(run),
     ...attemptThreadResolveLines(run),
     attemptCautionLine(runs, run.id),
     attemptVersionLine(runs, run.id),

@@ -97,7 +97,7 @@ function stopsEarlierSuccess(report: PostableReview["report"]): boolean {
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 // 1回の回の値。GitHub に書いた数と、読んだログイン名(回の間だけ覚える)。
-// `onlyRequested` は、「レビューの投稿」が切れていて、人が頼んだレビューの投稿だけを片付ける回か。
+// `onlyRequested` は、「レビューの投稿」が切れていて、投稿を頼んだレビューの投稿だけを片付ける回か。
 type Round = {
   writes: number;
   login: string | undefined;
@@ -160,7 +160,7 @@ type Written = {
   readonly fallback: "body_only" | "commit_rejected" | null;
 };
 
-// 投稿する期間を過ぎたか。レビューが終わった時刻から数える。人が頼んだレビューは、終わった時刻と頼んだ時刻の、遅い方から数える。
+// 投稿する期間を過ぎたか。レビューが終わった時刻から数える。投稿を頼んだレビューは、終わった時刻と頼んだ時刻の、遅い方から数える。
 function isExpired(review: PostableReview, now: Date): boolean {
   const start = reviewPostWindowStart(review.finishedAt, review.requestedAt);
   return now.getTime() - start.getTime() > POST_WINDOW_MS;
@@ -178,7 +178,7 @@ function settlementFromRecord(
     }
   | undefined {
   // 実行を始めた時刻で比べる。実行の間に投稿を入れても、その実行の結果は書かない。
-  // 人が頼んだレビューは、頼んだこと自体が同意なので、さかのぼって書く。
+  // 投稿を頼んだレビューは、頼んだこと自体が同意なので、さかのぼって書く。
   if (
     review.requestedAt === null &&
     review.startedAt.getTime() < enabledAt.getTime()
@@ -532,7 +532,7 @@ export function createPostPullRequestReviews(deps: {
   async function settleStatuses(round: Round): Promise<Next> {
     const nowMs = deps.clock.now().getTime();
     for (const due of deps.store.listStatusDue()) {
-      // 「レビューの投稿」が切れている回は、人が頼んだ投稿のものだけを付ける。
+      // 「レビューの投稿」が切れている回は、頼んだ投稿のものだけを付ける。
       if (round.onlyRequested && !due.requested) continue;
       // 成功を付ける直前に、あとから終わった、指摘のある報告がないかを確かめる。あれば、付けない。
       if (due.kind === "success" && deps.store.hasNewerFindings(due.postId)) {
@@ -810,7 +810,7 @@ export function createPostPullRequestReviews(deps: {
     if (read.kind === "next") return read;
     const snapshot = read.value;
     if (review.requestedAt !== null) {
-      // 人が頼んだ投稿は、今の PR についての文として読まれる。先頭が動いていたら、古い版についての文なので、書かない。
+      // 頼んだ投稿は、今の PR についての文として読まれる。先頭が動いていたら、古い版についての文なので、書かない。
       const refused = judgeRequestedPost(snapshot, review.headSha);
       if (refused !== null) {
         settle(review, postId, "skipped", refused);
@@ -1141,7 +1141,7 @@ export function createPostPullRequestReviews(deps: {
       );
     }
     // 「PR のレビュー」か「レビューの投稿」が切れている間は、ふつうの投稿は何もしない。切れたことを見つけたら、入った時刻を忘れる。
-    // 人が頼んだ投稿だけは、「レビューの投稿」が切れていても流す。「PR のレビュー」が切れていれば、それも流さない。
+    // 頼んだ投稿だけは、「レビューの投稿」が切れていても流す。「PR のレビュー」が切れていれば、それも流さない。
     if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
       deps.store.disable();
     }
@@ -1214,7 +1214,7 @@ export function createPostPullRequestReviews(deps: {
       return;
     }
 
-    // 切れている間は、入った時刻を書かない。人が頼んだレビューだけを流すので、この時刻は使われない。
+    // 切れている間は、入った時刻を書かない。投稿を頼んだレビューだけを流すので、この時刻は使われない。
     const enabledAt = onlyRequested ? now : deps.store.enabledAt(now);
     const reviews = deps.store
       .listPostable((reviewId) => {

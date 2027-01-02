@@ -328,6 +328,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     doneReason: item.doneReason,
     // 変更不要で完了にしたタスクの、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でないタスクと、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
+    // 残った元の Issue を、MCP の入口が閉じると選んだか、残すと選んだか。画面と CLI が、そのことを出す。MCP の入口には出さない。
+    issueDecidedOverMcp: item.issueDecidedOverMcp,
     // PR のマージで完了したタスクの、元の Issue が残っていることの知らせ。知らせるものがなければ null。CLI が出す。MCP の入口には出さない。
     issueLeftover:
       item.issueLeftover === null

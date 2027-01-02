@@ -4,7 +4,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
@@ -14,10 +14,13 @@ import { createApproveGateDocument } from "@/server/application/approve-gate-doc
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
+import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
+import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
+import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -34,6 +37,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
@@ -129,6 +133,12 @@ let turnAnswersOff: () => void;
 
 // 作業の依頼を任せる設定を切る。
 let turnRequestsOff: () => void;
+
+// GitHub への書き込みを任せる設定を切る。
+let turnWritesOff: () => void;
+
+// 偽の GitHub が閉じた PR の番号。
+let closedPullRequests: number[];
 
 // PR を作った実行に、衝突の印を付ける。PR の取り込みが GitHub を読んで付ける印と同じである。
 let conflictOn: (runId: string) => void;
@@ -236,10 +246,45 @@ beforeEach(async () => {
     updateFactorySettings({ mcpDocumentApproval: false });
   turnAnswersOff = () => updateFactorySettings({ mcpResultAnswers: false });
   turnRequestsOff = () => updateFactorySettings({ mcpWorkRequests: false });
+  turnWritesOff = () => updateFactorySettings({ mcpGithubWrites: false });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
   agentRun = async () => AGENT_ANSWER;
+  closedPullRequests = [];
+  // PR を閉じる2つのユースケースが使うもの。GitHub だけは偽物である。
+  const closeDeps = {
+    workItems: repository,
+    runs: runRepository,
+    changeRequests: createSqliteChangeRequestRepository(db),
+    pullRequests: {
+      state: async () =>
+        ({
+          state: "open",
+          mergeable: "mergeable",
+          baseRefName: "main",
+          headSha: null,
+          approved: false,
+          autoMerge: false,
+        }) as const,
+      close: async ({ number }: { readonly number: number }) => {
+        closedPullRequests.push(number);
+        return { ok: true, detail: "" } as const;
+      },
+    },
+    hold: { active: () => false },
+    finishReviews: () => {},
+    clock: systemClock,
+    onError: () => undefined,
+  };
+  const leftoverDeps = {
+    leftovers: createSqliteIssueLeftoverStore(db),
+    runs: runRepository,
+    workItems: repository,
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    splits: createSqliteWorkItemSplitRepository(db),
+    products: productRepository,
+  };
   app = createMcp({
     checkWorkItemReadiness: createCheckMcpWorkItemReadiness({
       check: createReadinessForTest({
@@ -313,6 +358,27 @@ beforeEach(async () => {
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       closures: createSqliteIssueClosureStore(db),
+      leftovers: createSqliteIssueLeftoverStore(db),
+    }),
+    githubWritesDelegated: () => settingsRepository.get().mcpGithubWrites,
+    closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      ...closeDeps,
+      git: { removeWorktree: async () => {} },
+      cleanups: createSqliteRunCleanupRepository(db),
+      dirs: { runs: "/data/runs" },
+    }),
+    closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      ...closeDeps,
+      retry: async () => ({ ok: false, reason: "not_retryable" }),
+    }),
+    requestReviewPost: async () => ({ ok: false, reason: "not_postable" }),
+    listLeftoverIssues: createListLeftoverIssues(leftoverDeps),
+    decideLeftoverIssue: createDecideLeftoverIssue({
+      ...leftoverDeps,
+      leftovers: createSqliteIssueLeftoverStore(db),
+      closures: createSqliteIssueClosureStore(db),
+      clock: systemClock,
+      onMayClose: () => {},
     }),
     resultAnswersDelegated: () => settingsRepository.get().mcpResultAnswers,
     confirmWorkItem: createConfirmWorkItem({
@@ -741,7 +807,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(39);
+    expect(tools).toHaveLength(43);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
@@ -2199,8 +2265,25 @@ describe("the delegated answers with a real database", () => {
     },
   );
 
+  test("does not list get_waiting_result after neither answers nor writes are delegated", async () => {
+    turnAnswersOff();
+    turnWritesOff();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).not.toContain("get_waiting_result");
+  });
+
+  test("does not return the report of an investigation while only writes are delegated", async () => {
+    const id = addResult("investigation");
+    turnAnswersOff();
+
+    expect(await failureOf("get_waiting_result", { id })).toMatchObject({
+      body: { reason: "not_waiting" },
+    });
+  });
+
   test.each([
-    "get_waiting_result",
     "confirm_result",
     "continue_work_item",
     "complete_without_change",
@@ -2512,5 +2595,132 @@ describe("the delegated choice of a pattern with a real database", () => {
     });
 
     expect([result.isError, patternOfItem(id)]).toEqual([true, [null, null]]);
+  });
+});
+
+// マージで完了して、元の Issue が開いたまま残っているタスク。
+function addLeftover(): string {
+  const id = addInReview();
+  createSqliteIssueIntakeStore(db, () => {}).addItem({
+    issue: {
+      id: "I_1",
+      repository: "acme/web",
+      repositoryId: "R_1",
+      number: 3,
+      url: "https://github.com/acme/web/issues/3",
+    },
+    item: {
+      ...openAudit(),
+      id: uuidV7IdGenerator.generate(),
+      source: "github_issue",
+    },
+    labeledAt: new Date(),
+    at: new Date(),
+  });
+  // 足した Issue の記録を、マージするタスクに結び直す。
+  db.run(
+    sql`UPDATE github_issues SET work_item_id = ${id} WHERE github_node_id = 'I_1'`,
+  );
+  createSqliteWorkItemRepository(db).finish(id, "in_review", "done", {
+    at: new Date(),
+    actor: "factory",
+    reason: "pr_merged",
+    runId: RUN_RESULT,
+  });
+  createSqliteIssueLeftoverStore(db).record(
+    new Map([["I_1", "open"]]),
+    new Date(),
+  );
+  return id;
+}
+
+describe("the delegated writes to GitHub with a real database", () => {
+  const closing = (id: string) => ({
+    id,
+    prNumber: 7,
+    reason: "approach",
+    next: "cancel",
+  });
+  const leftoverDigest = async () =>
+    z
+      .object({ items: z.array(z.object({ digest: z.string() })) })
+      .parse((await call("list_leftover_issues")).structuredContent).items[0]
+      ?.digest;
+
+  test("closes the pull request and records that it came over MCP", async () => {
+    const id = addInReview();
+
+    await call("close_pull_request", closing(id));
+
+    const run = createSqliteRunRepository(db).findById(RUN_RESULT);
+    expect([
+      statusOf(id),
+      run?.closeReason,
+      run?.closeEntry,
+      closedPullRequests,
+    ]).toEqual(["canceled", "approach", "mcp", [7]]);
+  });
+
+  test("succeeds without closing again when it is called again", async () => {
+    const id = addInReview();
+    await call("close_pull_request", closing(id));
+
+    const result = await call("close_pull_request", closing(id));
+
+    expect([result.structuredContent, closedPullRequests]).toEqual([
+      { ok: true },
+      [7],
+    ]);
+  });
+
+  test("leaves a pull request open while a request of a person waits", async () => {
+    const id = addInReview();
+    requestAsPerson(id);
+
+    const failed = await failureOf("close_pull_request", closing(id));
+
+    expect([failed, closedPullRequests, queuedKinds(id)]).toMatchObject([
+      { body: { reason: "change_request_waiting" } },
+      [],
+      ["screen"],
+    ]);
+  });
+
+  test.each(["close", "keep"] as const)(
+    "decides about a left open Issue and succeeds when it is called again (%s)",
+    async (action) => {
+      const id = addLeftover();
+      const args = { id, action, digest: await leftoverDigest() };
+      await call("decide_leftover_issue", args);
+
+      const again = await call("decide_leftover_issue", args);
+
+      expect([
+        again.structuredContent,
+        createSqliteIssueLeftoverStore(db).decisionOf(id),
+      ]).toEqual([{ ok: true }, { action, entry: "mcp" }]);
+    },
+  );
+
+  test.each([
+    "close_pull_request",
+    "post_review",
+    "list_leftover_issues",
+    "decide_leftover_issue",
+  ])("does not list %s after the setting is turned off", async (name) => {
+    turnWritesOff();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).not.toContain(name);
+  });
+
+  test("refuses a call from a client that listed the tools before the setting was turned off", async () => {
+    const id = addInReview();
+    turnWritesOff();
+
+    await call("close_pull_request", closing(id)).catch(() => undefined);
+
+    expect(closedPullRequests).toEqual([]);
   });
 });

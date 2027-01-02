@@ -1189,7 +1189,7 @@ const {
   ciExposure,
   // レビューする PR を読む。ラベルを付けた PR と、PR の状態と、着手の準備で読み直す PR の姿を読む。GitHub には何も書かない。
   reviewPullRequests: githubReviewPullRequests,
-  // 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い `timeoutMs` にする。
+  // 投稿を頼まれたときに、PR を1つ読む。API か MCP の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い `timeoutMs` にする。
   reviewPullRequestsForRequest: githubReviewPullRequestsForRequest,
   // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
   comments: githubComments,
@@ -2916,7 +2916,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
-  // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には渡さない。
+  // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には、GitHub への書き込みを任せる間だけ渡す。
   listLeftoverIssues: createListLeftoverIssues({
     leftovers: issueLeftoverStore,
     runs: runRepository,
@@ -3190,10 +3190,11 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
   }),
   retryWorkItem,
-  // 人が選んだときだけ、PR を閉じる。閉じた後の「やり直す」は、上の `retryWorkItem` をそのまま使う。
+  // 人か、任せたエージェントが選んだときだけ、PR を閉じる。MCP の入口には、GitHub への書き込みを任せる間だけ渡す。閉じた後の「やり直す」は、上の `retryWorkItem` をそのまま使う。
   closeAndRetryWorkItem: createCloseAndRetryWorkItem({
     workItems: repository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     pullRequests,
     hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,
@@ -3201,10 +3202,11 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
   }),
-  // 人が選んだときだけ、PR を閉じて中止にする。worktree の片付けは、PR の取り込みと同じ道で行う。
+  // 人か、任せたエージェントが選んだときだけ、PR を閉じて中止にする。MCP の入口には、GitHub への書き込みを任せる間だけ渡す。worktree の片付けは、PR の取り込みと同じ道で行う。
   closeAndCancelWorkItem: createCloseAndCancelWorkItem({
     workItems: repository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     pullRequests,
     hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,
@@ -3237,7 +3239,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
-  // 人が「GitHub に投稿する」を押したときだけ、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には渡さない。書くのは、見張りの投稿の段である。
+  // 人が「GitHub に投稿する」を押したときと、任せたエージェントが頼んだときに、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には、GitHub への書き込みを任せる間だけ渡す。書くのは、見張りの投稿の段である。
   requestReviewPost: createRequestReviewPost({
     settings: settingsRepository,
     workItems: repository,
@@ -3286,7 +3288,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onMayClose: issueIntakeSoon,
   }),
-  // 人が選んだときだけ、マージの後に残った元の Issue を、閉じるか残す。MCP の入口には渡さない。GitHub に書くのは、見張りの閉じる段である。
+  // 人か、任せたエージェントが選んだときだけ、マージの後に残った元の Issue を、閉じるか残す。MCP の入口には、GitHub への書き込みを任せる間だけ渡す。GitHub に書くのは、見張りの閉じる段である。
   decideLeftoverIssue: createDecideLeftoverIssue({
     workItems: repository,
     leftovers: issueLeftoverStore,
@@ -3501,7 +3503,8 @@ const api = createApi(apiUseCases, {
   logError: errorLogOf("api").logError,
 });
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
-// 自動進行は止める関数だけを渡す。入れる操作と、予算と上限の変更は、型の上でできない。
+// 自動進行は、止める関数と入れる関数を渡す。入れる関数は、作業の依頼を任せる間だけ呼ばれる。予算と上限の変更は、型の上でできない。
+// GitHub への書き込み(PR を閉じる、レビューの投稿の依頼、残った Issue の扱い)の関数は、その書き込みを任せる間だけ呼ばれる。
 // 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const mcp = createMcp(
   {
@@ -3591,12 +3594,19 @@ const mcp = createMcp(
       choiceBeyondDesign,
       answersToSend,
     },
+    githubWritesDelegated: () => settingsRepository.get().mcpGithubWrites,
+    closeAndCancelWorkItem: apiUseCases.closeAndCancelWorkItem,
+    closeAndRetryWorkItem: apiUseCases.closeAndRetryWorkItem,
+    requestReviewPost: apiUseCases.requestReviewPost,
+    listLeftoverIssues: apiUseCases.listLeftoverIssues,
+    decideLeftoverIssue: apiUseCases.decideLeftoverIssue,
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,
       runs: runRepository,
       inputRequests: inputRequestRepository,
       closures: issueClosureStore,
+      leftovers: issueLeftoverStore,
     }),
   },
   {

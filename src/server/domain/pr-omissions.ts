@@ -251,8 +251,15 @@ function deciderOf(part: readonly string[]): ListedOmission["decidedBy"] {
 export type ListedOmission = {
   readonly part: string;
   readonly reason: string | null;
-  readonly decidedBy: OmissionDecider | "human_request" | "unreadable";
+  readonly decidedBy: (typeof LISTED_OMISSION_DECIDERS)[number];
 };
+
+/** 本文から読み戻した部分の、誰が外したかの一覧。`ListedOmission.decidedBy` の値である。 */
+export const LISTED_OMISSION_DECIDERS = [
+  ...OMISSION_DECIDERS,
+  "human_request",
+  "unreadable",
+] as const;
 
 /** 本文から読み戻した、入れなかった部分。`unknown` は、確かめられないことで、部分がないことではない。 */
 export type OmissionsReading =

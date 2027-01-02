@@ -9,7 +9,7 @@ export type SupersededReview = {
   /** PR のあるリポジトリの、GitHub が返した正式な表記(`owner/name`)と番号。ログに使う。 */
   readonly repository: string;
   readonly number: number;
-  /** 後のレビューのどれかが、人が「GitHub に投稿する」を頼んだものか。「レビューの投稿」が切れている間は、これだけを扱う。 */
+  /** 後のレビューのどれかが、あとからの投稿を頼んだものか。「レビューの投稿」が切れている間は、これだけを扱う。 */
   readonly requested: boolean;
   /** 隠した結果の記録。まだ試していなければ null。 */
   readonly hide: ReviewHide | null;

@@ -18,7 +18,7 @@ import { isHumanReply } from "@/server/domain/review-reply";
 
 /**
  * 1回の回の値。GitHub に書いた数は、レビューの投稿の回のほかの段と、合わせて数える。
- * `onlyRequested` は、「レビューの投稿」が切れていて、人が頼んだレビューの後始末だけを流す回か。
+ * `onlyRequested` は、「レビューの投稿」が切れていて、投稿を頼んだレビューの後始末だけを流す回か。
  */
 export type ResolveRound = {
   writes: number;
@@ -48,7 +48,7 @@ export type ResolveSettledReviewThreads = (
  * - 再レビューを、GitHub に送った。下書きは、あなたが送ったと読み戻した後である。送る前には、何もしない
  * - スレッドの最初のコメントが、前のレビューが書いた、その指摘の行のコメントである。記録に結べない指摘は、飛ばす
  * - 再レビューを送ってから、`POST_WINDOW_MS` を過ぎていない
- * - 「PR のレビュー」が入っている。「レビューの投稿」が切れている間は、人が頼んだレビューだけを流す
+ * - 「PR のレビュー」が入っている。「レビューの投稿」が切れている間は、投稿を頼んだレビューだけを流す
  * 解決するかは、対象の PR が、自分の PR か、ほかの人の PR か、フォークの PR かによらない。決めるのは、再レビューを送ったか、だけである。
  * スレッドに、人の返信があっても、再レビューが読んだ返信だけなら、解決する。再レビューが、返信を読んで、判断したためである。
  * 読んでいない返信が1つでもあれば、解決しない(`unread_reply`)。読んだかは、`ReviewThreadResolveStore.findUnreadReplies` が決める。
@@ -250,7 +250,7 @@ export function createResolveSettledReviewThreads(deps: {
           `Left out the review ${reviewId} from resolving threads: a stored row is not valid`,
         );
       })
-      // 「レビューの投稿」が切れている間は、人が頼んだレビューのものだけを流す。
+      // 「レビューの投稿」が切れている間は、投稿を頼んだレビューのものだけを流す。
       .filter(
         (target) =>
           (!round.onlyRequested || target.requested) &&

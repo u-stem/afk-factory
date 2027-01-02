@@ -45,6 +45,7 @@ import {
   ISSUE_CLOSING_TEXT,
   ISSUE_LEFT_OPEN_TEXT,
   ISSUE_NOT_CLOSED_TEXT,
+  issueDecidedText,
   NO_CHANGE_DONE_TEXT,
   NO_CHANGE_OVER_MCP_DONE_TEXT,
   phaseText,
@@ -2980,5 +2981,32 @@ describe("the texts of every stalled item", () => {
         ? undefined
         : `reason: ${reason}, row: ${shown}`;
     });
+  });
+});
+
+describe("issueDecidedText", () => {
+  test.each([
+    ["close", "MCP から元の Issue を閉じるよう依頼しました。"],
+    ["keep", "MCP から元の Issue を開いたまま残すと決めました。"],
+  ] as const)("says what was chosen over MCP (%s)", (choice, text) => {
+    expect(
+      issueDecidedText({ status: "done", issueDecidedOverMcp: choice }),
+    ).toBe(text);
+  });
+
+  test.each([
+    ["nothing was chosen", { status: "done", issueDecidedOverMcp: null }],
+    ["the field is missing, from an older server", { status: "done" }],
+    ["the item is not done", { status: "todo", issueDecidedOverMcp: "keep" }],
+    [
+      "the item has a reason of its own",
+      {
+        status: "done",
+        doneReason: "no_change_needed",
+        issueDecidedOverMcp: "keep",
+      },
+    ],
+  ] as const)("says nothing when %s", (_case, item) => {
+    expect(issueDecidedText(item)).toBeUndefined();
   });
 });

@@ -76,6 +76,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     pushAllowedSha: null,
     pushAllowedAt: null,
     closeReason: null,
+    closeEntry: null,
     humanCommitCount: null,
     originRunId: null,
     continuesRunId: null,
@@ -128,6 +129,7 @@ function setUp(options: Options = {}) {
   const finishes: { from: string; to: string; change: StatusChange }[] = [];
   const updates: { id: string; changes: RunChanges }[] = [];
   const errors: unknown[] = [];
+  const retriedFrom: Parameters<RetryWorkItem>[1][] = [];
   // 読む値は、どこまで進んだかで変わる。状態を読んだ後と、閉じた後に、ほかの処理が動いた場合を作る。
   let phase: "start" | "stated" | "closed" = "start";
   const reviewed: string[] = [];
@@ -170,6 +172,7 @@ function setUp(options: Options = {}) {
       },
     },
     hold: { active: () => options.hold?.active === true },
+    changeRequests: { findQueued: () => undefined },
     pullRequests: {
       state: async () => {
         steps.push("state");
@@ -192,8 +195,9 @@ function setUp(options: Options = {}) {
         return options.closeResult ?? { ok: true, detail: "" };
       },
     },
-    retry: async (id) => {
+    retry: async (id, entry) => {
       steps.push(`retry ${id}`);
+      retriedFrom.push(entry);
       if (options.retryError !== undefined) throw options.retryError;
       return options.retryResult ?? { ok: true };
     },
@@ -202,7 +206,15 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { closeAndRetry, steps, finishes, updates, reviewed, errors };
+  return {
+    closeAndRetry,
+    steps,
+    finishes,
+    updates,
+    reviewed,
+    errors,
+    retriedFrom,
+  };
 }
 
 const CLOSE_REFUSED = {
@@ -217,7 +229,11 @@ const CLOSE_UNCONFIRMED = {
   unconfirmed: true,
 } as const;
 
-const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+const INPUT = {
+  closeReason: "approach",
+  prNumber: 7,
+  entry: "screen",
+} as const;
 
 describe("createCloseAndRetryWorkItem while the factory holds new work", () => {
   test("refuses with factory_held", async () => {
@@ -335,7 +351,7 @@ describe("createCloseAndRetryWorkItem", () => {
           actor: "human",
           reason: "pr_closed",
           runId: "run-1",
-          run: { closeReason: "approach" },
+          run: { closeReason: "approach", closeEntry: "screen" },
           withdrawRequests: true,
         },
       },
@@ -350,6 +366,19 @@ describe("createCloseAndRetryWorkItem", () => {
     await closeAndRetry("item-1", INPUT);
 
     expect(steps).toContain("retry item-1");
+  });
+
+  // MCP からのやり直しは、作業の流れを選び直させない。閉じる操作から入っても、同じである。
+  test.each([
+    ["screen", "human"],
+    ["phone", "human"],
+    ["mcp", "mcp"],
+  ] as const)("retries an item closed from %s as %s", async (entry, as) => {
+    const { closeAndRetry, retriedFrom } = setUp();
+
+    await closeAndRetry("item-1", { ...INPUT, entry });
+
+    expect(retriedFrom).toEqual([as]);
   });
 
   test("returns not_found for a missing item", async () => {
@@ -579,7 +608,10 @@ describe("createCloseAndRetryWorkItem", () => {
       await closeAndRetry("item-1", INPUT);
 
       expect(updates).toEqual([
-        { id: "run-1", changes: { closeReason: "approach" } },
+        {
+          id: "run-1",
+          changes: { closeReason: "approach", closeEntry: "screen" },
+        },
       ]);
     });
 
@@ -610,7 +642,9 @@ describe("createCloseAndRetryWorkItem", () => {
 
       await closeAndRetry("item-1", INPUT);
 
-      expect(updates).toEqual([]);
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeEntry: "screen" } },
+      ]);
     });
 
     test("still retries when a reason was already chosen", async () => {
@@ -714,12 +748,12 @@ describe("createCloseAndRetryWorkItem", () => {
       },
     );
 
-    test("neither records a reason nor retries", async () => {
+    test("records only the entry and does not retry", async () => {
       const { closeAndRetry, steps } = setUp(revising);
 
       await closeAndRetry("item-1", INPUT);
 
-      expect(steps).toEqual(["state", "close acme/web#7"]);
+      expect(steps).toEqual(["state", "close acme/web#7", "update run"]);
     });
 
     test("does not finish the item after a pull request of another run", async () => {

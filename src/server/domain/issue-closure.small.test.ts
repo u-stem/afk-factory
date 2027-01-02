@@ -76,11 +76,11 @@ describe("issueClosingNoticeText", () => {
   describe("for an Issue left open after the merge", () => {
     const text = issueClosingNoticeText(7, "left_open_after_merge");
 
-    test("says that the merge completed the item and that the user chose to close the Issue", () => {
+    test("says that the merge completed the item and that the Issue was closed", () => {
       expect(text.split("\n")).toEqual([
         FACTORY_POST_MARKER,
         "afktory がこの Issue のタスク AFK-7 を、PR のマージで完了にしました。",
-        "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
+        "その後も Issue が開いていたので、この Issue を閉じました。",
       ]);
     });
 

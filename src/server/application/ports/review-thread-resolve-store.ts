@@ -21,7 +21,7 @@ export type ReviewThreadResolveTarget = ThreadResolveKey & {
   readonly number: number;
   /** 再レビューを、あなたが送った時刻(送った状態になった時刻)。解決する期間は、ここから数える。 */
   readonly sentAt: Date;
-  /** 人が「GitHub に投稿する」を頼んだ再レビューか。「レビューの投稿」が切れている間は、これだけを扱う。 */
+  /** あとからの投稿を頼んだ再レビューか。「レビューの投稿」が切れている間は、これだけを扱う。 */
   readonly requested: boolean;
   /** 解決の記録。まだ試していなければ null。 */
   readonly resolve: ThreadResolve | null;

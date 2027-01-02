@@ -39,6 +39,7 @@ import {
   OTHER_INTERNAL_ERROR,
 } from "@/server/domain/internal-error";
 import { INVESTIGATION_CONFIDENCES } from "@/server/domain/investigation";
+import { ISSUE_LEFTOVER_STATES } from "@/server/domain/issue-leftover";
 import {
   FINDING_OUTCOMES,
   MUST_DEPTH_KEYS,
@@ -57,6 +58,7 @@ import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { SPENDING_KEYS } from "@/server/domain/metrics-spending";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
+import { LISTED_OMISSION_DECIDERS } from "@/server/domain/pr-omissions";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
   PRE_PR_REVIEW_FORCED_REASONS,
@@ -1177,4 +1179,35 @@ export const waitingResult = z.object({
       number: count,
     })
     .nullable(),
+});
+
+/** 残っている元の Issue の、読んで判断する中身。指紋(`digest`)は、この形の JSON から作る。部分と理由は、エージェントが書いた文。 */
+export const leftoverContent = z.object({
+  issue: z.object({ repository: z.string(), number: count }),
+  pullRequestUrl: z.string().nullable(),
+  // PR の本文の節を読めなかったときは null。部分がないことは、空の並びで表す。
+  omissions: z
+    .array(
+      z.object({
+        part: z.string(),
+        reason: z.string().nullable(),
+        decidedBy: z.enum(LISTED_OMISSION_DECIDERS),
+      }),
+    )
+    .nullable(),
+});
+
+/** マージの後に残っている元の Issue の一覧。タスクの題は返さない。 */
+export const leftoverIssueList = z.object({
+  items: z.array(
+    leftoverContent.extend({
+      id: z.string(),
+      number: z.int().positive(),
+      productId: z.string().nullable(),
+      mergedAt: isoTime,
+      state: z.enum(ISSUE_LEFTOVER_STATES),
+      closable: z.boolean(),
+      digest: z.string(),
+    }),
+  ),
 });

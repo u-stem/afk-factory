@@ -64,6 +64,7 @@ const runOf = (id: string, changed: Partial<PausedRun> = {}): PausedRun => ({
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,

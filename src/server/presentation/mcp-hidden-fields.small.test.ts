@@ -149,6 +149,7 @@ const DETAIL: WorkItemDetail = {
   imageFailures: [],
   doneReason: null,
   issueClose: null,
+  issueDecidedOverMcp: null,
   issueLeftover: null,
   changeRequest: null,
   status: "todo",
@@ -398,8 +399,10 @@ const CASES: readonly Case[] = [
         "Why the item was completed (without a change, or because its pull request ended), for the screen and the CLI; the caller reads the status of the item, and the caller that completed it knows why (docs/development/entries.md).",
       issueClose:
         "What happens to the Issue of an item that was completed without a change, for the screen and the CLI; the caller reads the Issue on GitHub (docs/development/entries.md).",
+      issueDecidedOverMcp:
+        "Whether this entry chose to close or to keep the Issue left open after a merge, a record for the user on the screen and in the CLI; the caller made that choice with decide_leftover_issue (docs/development/entries.md).",
       issueLeftover:
-        "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and the CLI. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
+        "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and the CLI. The MCP entry returns them with list_leftover_issues only while the writes to GitHub are delegated, not with the item (docs/development/entries.md).",
       review:
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       audit:
@@ -470,7 +473,7 @@ const CASES: readonly Case[] = [
       reportUnreadable:
         "Whether the stored report of an investigation could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       reviewReport:
-        "The report of a review, written by the agent from the pull request; it could carry instructions. get_waiting_result returns it only while it waits and answers are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
+        "The report of a review, written by the agent from the pull request; it could carry instructions. get_waiting_result returns it only while it waits and answers or writes to GitHub are delegated, and otherwise the user reads it on the screen (docs/reference/mcp.md).",
       reviewReportUnreadable:
         "Whether the stored report of a review could not be read; such a result cannot be confirmed here, and the user reads the notice on the screen (docs/reference/mcp.md).",
       handoff:
@@ -479,6 +482,8 @@ const CASES: readonly Case[] = [
         "The state of each finding of a review (being fixed, fixed, declined, failed), with the reason that the agent gave for declining; the findings are text of another agent and the MCP entry does not carry them (docs/development/entries.md).",
       fixRereview:
         "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
+      closeEntry:
+        "Which entry closed the pull request, a record for the user on the screen and in the CLI; the caller reads closeReason and prClosed (docs/development/entries.md).",
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/reference/mcp.md).",
       inputRequest:
@@ -554,6 +559,7 @@ const CASES: readonly Case[] = [
       mcpDocumentApproval: SETTING_HIDDEN,
       mcpResultAnswers: SETTING_HIDDEN,
       mcpWorkRequests: SETTING_HIDDEN,
+      mcpGithubWrites: SETTING_HIDDEN,
       issueIntake:
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       pullRequestReview:

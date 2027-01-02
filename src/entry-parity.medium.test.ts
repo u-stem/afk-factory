@@ -49,20 +49,12 @@ const REASONS = {
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
-  closes_pull_request:
-    "Closing a pull request is an outward action on the GitHub account of the user. An agent must not do it, so only a human can choose it, on the screen or at the terminal.",
-  human_review_post:
-    "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
   finished_works:
     "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. the CLI and MCP clients read the items one by one, so that each of them can be pointed at.",
   filter_matches:
     "It returns only the ids of the items on the list of the screen that match its filter. The screen already holds the items and picks its rows by the ids. the CLI and MCP clients read the items themselves, and can pick by their fields.",
   saved_filters:
     "A saved filter is a name for the conditions that the lists of the screen use. No other entry has those lists, and the CLI and MCP clients read the items themselves.",
-  leftover_issues:
-    "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
-  human_issue_decision:
-    "Closing the source Issue that stayed open after the merge is an outward action on the GitHub account of the user, and keeping it open clears a notice that exists to make a human read what the agent left out. An agent that could choose either would hide its own unfinished work from the user.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   screen_recording:
@@ -84,7 +76,7 @@ const REASONS = {
   update_from_screen:
     "Starting the update of the server stops the service, swaps the checkout of the factory and starts it again, on the Mac of the user. It is the user's own decision on the screen, the same as the local commands afktory service and afktory update, which no MCP entry operates. The CLI has its own commands for it, and the screen is the only entry that asks the server to do it after the running work ended. Keeping it out of the entries is not a guard (an agent with a shell on the same Mac can call the loopback API); the guard is the check of the request (the host, the origin and the content type) that every operation has.",
   away_curtain:
-    "Going away and coming back belong to the curtain and the summary of the screen. Going away turns the auto-run on, which only the user may do (the MCP entry can only stop it), and the summary holds the titles of work items, which are text that others wrote. A terminal user turns the auto-run on and off with the settings commands, and no entry needs the pair that the screen keeps together.",
+    "Going away and coming back belong to the curtain and the summary of the screen. Going away turns the auto-run on together with the curtain; the MCP entry does not need that pair, because it has its own tools to start and stop the auto-run, and the summary holds the titles of work items, which are text that others wrote. A terminal user turns the auto-run on and off with the settings commands, and no entry needs the pair that the screen keeps together.",
   local_paths:
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afktory service status. No MCP entry hands a local path to another agent.",
   settings_history:
@@ -144,8 +136,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /saved-filters": screenOnly("saved_filters"),
   "PATCH /saved-filters/:id": screenOnly("saved_filters"),
   "DELETE /saved-filters/:id": screenOnly("saved_filters"),
-  // マージで完了した後に、元の Issue が残っているタスク。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
-  "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
+  // マージで完了した後に、元の Issue が残っているタスク。MCP の入口は、GitHub への書き込みを任せる設定の間だけ出し、PR に入れなかった部分の文は、信頼しないものとして返す。
+  "GET /work-items/leftover-issues": both("list_leftover_issues"),
   "GET /work-items/:id": both("get_work_item"),
   // `get_work_item` は、タスクと実行の記録を、1つの結果で返す。
   // 確認を待つ要件と設計の全文は、任せる設定の間だけ、`get_waiting_document` が返す。
@@ -206,16 +198,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/screenshots/:screen/:width":
     screenOnly("screenshots"),
 
-  // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/close-and-retry": {
-    cli: true,
-    mcp: "closes_pull_request",
-  },
+  // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/close-and-retry": both("close_pull_request"),
   // PR を閉じて中止にする。分類は、PR を閉じてやり直すのと同じである。
-  "POST /work-items/:id/close-and-cancel": {
-    cli: true,
-    mcp: "closes_pull_request",
-  },
+  "POST /work-items/:id/close-and-cancel": both("close_pull_request"),
 
   // 調査とレビューの結果と、CI が失敗したか終わらないマージを、確認して完了にする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
   "POST /work-items/:id/confirm": both("confirm_result"),
@@ -226,14 +212,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 入力待ちのタスクを、変更不要で完了にする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
   "POST /work-items/:id/complete-no-change": both("complete_without_change"),
 
-  // マージの後に残った元の Issue を、閉じるか残すかを選ぶ。CLI は、人が選ぶ入口として出す。MCP の入口には出さない。
-  "POST /work-items/:id/leftover-issue": {
-    cli: true,
-    mcp: "human_issue_decision",
-  },
+  // マージの後に残った元の Issue を、閉じるか残すかを選ぶ。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/leftover-issue": both("decide_leftover_issue"),
 
-  // 投稿していないレビューを、人が押して、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/review-post": { cli: true, mcp: "human_review_post" },
+  // 投稿していないレビューを、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/review-post": both("post_review"),
 
   // 細かい指摘だけで省いた再レビューを、人が選んで始める。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
   "POST /work-items/:id/rereview": both("request_rereview"),
@@ -524,6 +507,7 @@ const MCP_USE_CASES: McpUseCases = {
   documentApprovalDelegated: () => true,
   resultAnswersDelegated: () => true,
   workRequestsDelegated: () => true,
+  githubWritesDelegated: () => true,
   gateRules: SCREEN_GATE_RULES,
 };
 

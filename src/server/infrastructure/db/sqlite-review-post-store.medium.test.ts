@@ -1250,6 +1250,7 @@ describe("listByWorkItem", () => {
             replyStreak: 0,
             lineComments: null,
             requested: false,
+            requestedEntry: null,
             unreadFiles: null,
             reads: {
               started: 0,
@@ -1754,7 +1755,7 @@ describe("the drafts that are watched", () => {
 
 describe("a post that a human asked for", () => {
   function ask(suffix = "1") {
-    return store.requestPost(`review-${suffix}`, LATER);
+    return store.requestPost(`review-${suffix}`, LATER, "screen");
   }
 
   function requestedAt(suffix = "1") {
@@ -1769,13 +1770,39 @@ describe("a post that a human asked for", () => {
     expect([ask(), requestedAt()]).toEqual(["requested", LATER.getTime()]);
   });
 
+  test("reads back which entry asked", () => {
+    addReview();
+
+    store.requestPost("review-1", LATER, "mcp");
+
+    expect(
+      [...store.listByWorkItem("item-1").values()].map(
+        (view) => view.requestedEntry,
+      ),
+    ).toEqual(["mcp"]);
+  });
+
+  test("keeps the entry of the first request", () => {
+    addReview();
+    ask();
+
+    store.requestPost("review-1", new Date(0), "mcp");
+
+    expect(
+      [...store.listByWorkItem("item-1").values()].map(
+        (view) => view.requestedEntry,
+      ),
+    ).toEqual(["screen"]);
+  });
+
   test("does not write the request again", () => {
     addReview();
     ask();
 
-    expect([store.requestPost("review-1", new Date(0)), requestedAt()]).toEqual(
-      ["already", LATER.getTime()],
-    );
+    expect([
+      store.requestPost("review-1", new Date(0), "mcp"),
+      requestedAt(),
+    ]).toEqual(["already", LATER.getTime()]);
   });
 
   test.each(["before_enabled", "window_expired", "waiting_expired"] as const)(
@@ -1802,9 +1829,9 @@ describe("a post that a human asked for", () => {
       LATER,
     );
 
-    expect(store.requestPost("review-1", new Date(LATER.getTime() + 1))).toBe(
-      "requested",
-    );
+    expect(
+      store.requestPost("review-1", new Date(LATER.getTime() + 1), "screen"),
+    ).toBe("requested");
   });
 
   test("refuses a review that was skipped for a reason that a request does not cure", () => {

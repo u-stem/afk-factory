@@ -7,6 +7,7 @@ import { postMergeProblemOfState } from "@/shared/post-merge-text";
 import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import {
   doneReasonText,
+  issueDecidedText,
   rereviewPendingText,
   stallBandTextOf,
 } from "@/shared/run-labels";
@@ -77,10 +78,22 @@ export type BandReasonItem = Pick<
   | "startBlocker"
   | "doneReason"
   | "issueClose"
+  | "issueDecidedOverMcp"
   | "rereviewPending"
   | "relabelKept"
   | "findingFixWait"
 >;
+
+// 帯の見出し。文を選んだ順と同じ順で決める。
+function labelOf(
+  item: BandReasonItem,
+  stallReason: string | undefined,
+  decided: string | undefined,
+): string {
+  if (stallReason !== undefined) return "進まない理由";
+  if (decided !== undefined) return "元の Issue";
+  return item.status === "done" ? "完了の理由" : "再レビューの待ち";
+}
 
 /**
  * 知らせの帯に出す文と、その見出し。
@@ -88,7 +101,8 @@ export type BandReasonItem = Pick<
  * 変更不要で完了にしたタスクと、PR が終わって完了にしたレビューのタスクは、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
  * 着手待ちで再レビューを待つレビューのタスクも、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
  * `afktory show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
- * 文の優先は、進まない理由、完了の理由、再レビューの待ちの順である。
+ * 完了の理由を持たないタスクで、MCP の入口が、残った元の Issue の扱いを選んであれば、そのことを出す(`issueDecidedText`)。
+ * 文の優先は、進まない理由、完了の理由、残った元の Issue の扱い、再レビューの待ちの順である。
  *
  * @param item タスクの状態と、完了の理由、再レビューの待ち。
  * @param facts `bandFactsOf` が作る事実。
@@ -101,14 +115,10 @@ export function bandOf(
   now: number,
 ): { readonly text: string | undefined; readonly label: string } {
   const stallReason = stallBandTextOf(facts, now);
-  const text = stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);
-  const label =
-    stallReason !== undefined
-      ? "進まない理由"
-      : item.status === "done"
-        ? "完了の理由"
-        : "再レビューの待ち";
-  return { text, label };
+  const decided = issueDecidedText(item);
+  const text =
+    stallReason ?? doneReasonText(item) ?? decided ?? rereviewPendingText(item);
+  return { text, label: labelOf(item, stallReason, decided) };
 }
 
 /**

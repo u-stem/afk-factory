@@ -25,6 +25,7 @@ export const factorySettingsBody = z
     mcpDocumentApproval: z.boolean().optional(),
     mcpResultAnswers: z.boolean().optional(),
     mcpWorkRequests: z.boolean().optional(),
+    mcpGithubWrites: z.boolean().optional(),
     autoUpdate: z.boolean().optional(),
     autoUpdateIntervalHours: z.unknown().optional(),
     timeLimitMinutes: z.unknown().optional(),

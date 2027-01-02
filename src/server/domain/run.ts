@@ -101,7 +101,7 @@ export const STOP_RESUME_STATES = ["none", "will_resume", "gave_up"] as const;
 export type StopResumeState = (typeof STOP_RESUME_STATES)[number];
 
 /**
- * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
+ * PR をマージせずに閉じた理由の値。人が画面で選ぶ。PR を閉じて中止かやり直しにするときは、閉じると決めた人か、任せたエージェントが渡す。
  *
  * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。
  * 値と並びの SSOT は、この定数である。画面の選択肢と `afktory metrics` の表は、この順に並べる。

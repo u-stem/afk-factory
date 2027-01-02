@@ -68,3 +68,19 @@ test("turning the delegation of work requests off by the keyboard saves it", asy
     .poll(async () => (await savedSettings(factory.url)).mcpWorkRequests)
     .toBe(false);
 });
+
+test("turning the delegation of GitHub writes off by the keyboard saves it", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/mcp`, "設定");
+  const writes = page.getByRole("switch", { name: "GitHub への書き込み" });
+  await expect(writes).toBeChecked();
+
+  await writes.press("Space");
+
+  await expect(writes).not.toBeChecked();
+  await expect
+    .poll(async () => (await savedSettings(factory.url)).mcpGithubWrites)
+    .toBe(false);
+});

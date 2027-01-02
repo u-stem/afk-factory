@@ -72,6 +72,7 @@ const RUN: Run = {
   pushAllowedSha: null,
   pushAllowedAt: null,
   closeReason: null,
+  closeEntry: null,
   humanCommitCount: null,
   originRunId: null,
   continuesRunId: null,
@@ -1122,6 +1123,7 @@ describe("createListRuns", () => {
       replyStreak: 0,
       lineComments: 0,
       requested: false,
+      requestedEntry: null,
       mode: "read_only",
       unreadFiles: null,
       reads: {
@@ -1507,6 +1509,7 @@ describe("createListRuns", () => {
                 updatedAt: NOW,
               },
               requested: true,
+              requestedEntry: null,
             },
             { item: { ...REVIEW_ITEM, status: "done" }, candidate: null },
           )?.map((run) => run?.requested),
