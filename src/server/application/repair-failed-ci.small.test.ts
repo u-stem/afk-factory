@@ -162,6 +162,8 @@ type World = {
   conflict: "none" | "resolving" | "person";
   stops: readonly FactoryStop[];
   loggedIn: boolean;
+  /** codex で原因を分ける設定で、codex にログインしていない。 */
+  codexLoggedOut: boolean;
   held: boolean;
   checks: GithubAnswer<HeadChecks | null>;
   logs: Readonly<Record<number, Log>>;
@@ -205,6 +207,7 @@ function setUp(change: Partial<World> = {}) {
     conflict: "none",
     stops: [],
     loggedIn: true,
+    codexLoggedOut: false,
     held: false,
     checks: { ok: true, value: CHECKS },
     logs: { 11: log("(fail) adds two numbers") },
@@ -265,7 +268,11 @@ function setUp(change: Partial<World> = {}) {
           ...DEFAULT_FACTORY_SETTINGS,
           autoRun: world.autoRun,
           ciFixLimit: world.ciFixLimit,
+          ...(world.codexLoggedOut ? { readinessModel: "gpt-6-luna" } : {}),
         }),
+      },
+      codexLogin: {
+        check: async () => (world.codexLoggedOut ? "logged_out" : "logged_in"),
       },
       clock: { now: () => new Date(now) },
       hold: { active: () => world.held },
@@ -591,6 +598,7 @@ describe("a failed CI that is not looked into", () => {
       "usage_threshold",
     ],
     ["nobody is logged in", { loggedIn: false }, "not_logged_in"],
+    ["codex is not logged in", { codexLoggedOut: true }, "not_logged_in"],
   ])("is told with the reason when %s", async (_name, change, reason) => {
     const { round, writes, reads, prompts } = setUp(change);
 

@@ -74,7 +74,7 @@ export const MODEL_CHOICES: readonly Choice<LaunchModel>[] = MODEL_ORDER.map(
   (value) => ({ value, label: MODEL_LABELS[value] }),
 );
 
-// レビューの行だけに足す、codex のモデルの選択肢。codex が動かせるのは、読むだけの起動だけであるため。
+// レビューの行だけに足す、codex のモデルの選択肢。設定の検証が、ほかの行では断るため。
 const CODEX_MODEL_CHOICES: readonly Choice<LaunchModel>[] =
   CODEX_MODEL_ORDER.map((value) => ({ value, label: MODEL_LABELS[value] }));
 

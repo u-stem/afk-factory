@@ -239,7 +239,7 @@ async function answerIn(
   const token = deps.sessions.open();
   const answer = createAnswer(emit);
   try {
-    // アシスタントは、いつも基本のモデルと effort で動く。作業の目的ごとの上書きは使わない。
+    // アシスタントは、基本のモデルと effort で動く。作業の目的ごとの上書きは使わない。
     // codex では動かせないので、基本が codex のモデルなら、claude の既定のモデルで動かす。
     const { agentModel, agentEffort } = deps.settings.get();
     const request: AssistantRequest = {

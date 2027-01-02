@@ -9,12 +9,10 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { readRunSettings } from "@/server/application/run-settings";
-import {
-  automatedWorkIdle,
-  loginIdle,
-} from "@/server/application/start-conditions";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import {
   diagnosis,
+  judgementRefusal,
   judgeWithoutTools,
   type ToollessJudgementDeps,
   type ToollessJudgementSpec,
@@ -81,6 +79,9 @@ export type RouteWorkItemPatterns = {
 
 // 判断の名前。ログの文に入る。
 const LABEL = "pattern judgement";
+
+// モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
+const PURPOSE = "readiness";
 
 /**
  * 着手の前の、パターンの判断のユースケースを作る。
@@ -172,11 +173,10 @@ function idleReason(deps: Deps): string | undefined {
   });
 }
 
-// ログインがあり、起こす前の条件に当たっていないかを答える。読めないログインは、ログインしていないときと同じに扱う。
+// ログインがあり、起こす前の条件に当たっていないかを答える。
 async function available(deps: Deps): Promise<boolean> {
   if (idleReason(deps) !== undefined) return false;
-  const login = await deps.status.login();
-  return loginIdle({ login, now: deps.clock.now() }) === undefined;
+  return (await judgementRefusal(deps, PURPOSE)) === undefined;
 }
 
 // 判断を待つタスクのうち、着手の確かめが取る並びで、まだ試していない最初のものの ID。
@@ -256,8 +256,7 @@ async function routeOne(
   let marked = false;
   const spec: ToollessJudgementSpec<PatternRoutingAnswer> = {
     label: LABEL,
-    // モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
-    purpose: "readiness",
+    purpose: PURPOSE,
     prompt: () =>
       patternRoutingPrompt(subjectOf(deps, item), () => deps.ids.generate()),
     format: deps.format,

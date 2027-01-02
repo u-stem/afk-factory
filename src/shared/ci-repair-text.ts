@@ -117,7 +117,7 @@ const HOLD_ADVICE_TEXTS = {
     "自動では解消されない衝突が残っていれば、解消してください",
   state_unreadable: HOLD_FIX_ADVICE_TEXT,
   not_logged_in:
-    "まだログインしていなければ、設定の「アカウント」に出るコマンドでログインしてください",
+    "まだログインしていなければ、設定の「アカウント」でログインの状態を確認してください",
   review_pending: null,
   request_queued: null,
   conflicting: null,

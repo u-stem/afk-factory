@@ -1,4 +1,3 @@
-import { agentUnavailable } from "@/server/application/agent-availability";
 import {
   ciDiagnosisPrompt,
   type CiDiagnosisSubject,
@@ -40,6 +39,7 @@ import {
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import {
   diagnosis,
+  judgementRefusal,
   judgeWithoutTools,
   type ToollessJudgementDeps,
 } from "@/server/application/toolless-judgement";
@@ -133,6 +133,9 @@ export type RepairFailedCi = {
 
 // 判断の名前。ログの文に入る。
 const LABEL = "CI diagnosis";
+
+// モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
+const PURPOSE = "readiness";
 
 type PullRequestRun = InReviewRun & { readonly prNumber: number };
 
@@ -412,9 +415,9 @@ async function handle(
     await settle(deps, target, known, memory);
     return;
   }
-  const unavailable = await agentUnavailable(deps);
-  hold(deps, repair, unavailable?.reason ?? null);
-  if (unavailable !== undefined) {
+  const refusal = await judgementRefusal(deps, PURPOSE);
+  hold(deps, repair, refusal?.kind ?? null);
+  if (refusal !== undefined) {
     memory.unreadSince.delete(key);
     return;
   }
@@ -703,8 +706,7 @@ async function ask(
     deps,
     {
       label: LABEL,
-      // モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
-      purpose: "readiness",
+      purpose: PURPOSE,
       prompt: () => ciDiagnosisPrompt(subject, () => deps.ids.generate()),
       format: deps.format,
       limits: CI_DIAGNOSIS_LIMITS,

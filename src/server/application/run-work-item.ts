@@ -769,13 +769,21 @@ function refuseUnconfinedCommands(
 
 // Codex で動かす実行が、Codex にまだ渡せないものを使うなら断る。
 // 最初の起動の前に確かめる理由は、`refuseUnconfinedCommands` と同じである。
-// レビューの実行は、見ない。Codex では読むだけで、渡せないものを使わないため。
+// 次の実行は、見ない。
+// - レビュー: Codex では読むだけで、渡せないものを使わないため
+// - エージェントを起こさずに終わる修正: 場所も開いていないので、囲いなしに見えてしまうため
 function refuseCodexGaps(
   flow: RunFlow,
-  { review, usage }: PreparedRun,
+  { review, usage, resolution }: PreparedRun,
   stages: readonly StageExtensions[],
 ): void {
   if (review !== null) return;
+  if (
+    flow.runKind.kind === "revision" &&
+    endsWithoutAgent({ deps: flow.deps, run: flow.run, resolution })
+  ) {
+    return;
+  }
   const { model } = sessionChoiceOf(
     flow.deps.runLaunches,
     flow.settings,

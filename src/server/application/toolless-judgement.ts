@@ -240,12 +240,29 @@ export async function judgeWithoutTools<Answer>(
   }
 }
 
-// 起こせない理由を、ログインと利用の上限から決める。起こせれば undefined。
-async function refusalOf(
-  deps: ToollessJudgementDeps,
+/**
+ * 判断を起こせない理由を、選んだモデルの CLI のログインと、利用の上限から決める。
+ *
+ * 材料を読むのに手間がかかる判断は、読む前にも呼ぶ。断られると分かっている回に、GitHub の問い合わせを使わないため。
+ *
+ * @param deps ログイン、設定、利用の上限の知らせなど。
+ * @param purpose 判断の目的。モデルを選ぶ設定が決まる。
+ * @returns 起こせない理由と、診断の元になる事実。起こせれば undefined。
+ */
+export async function judgementRefusal(
+  deps: Pick<
+    ToollessJudgementDeps,
+    "status" | "runs" | "workItems" | "clock" | "settings" | "codexLogin"
+  >,
   purpose: LaunchPurpose,
 ): Promise<
-  | { readonly kind: JudgementFailure; readonly trace: JudgementTrace }
+  | {
+      readonly kind: Extract<
+        JudgementFailure,
+        "not_logged_in" | "usage_limited"
+      >;
+      readonly trace: JudgementTrace;
+    }
   | undefined
 > {
   const unavailable = await agentUnavailable(deps);
@@ -272,7 +289,7 @@ async function judge<Answer>(
   if (deps.hold.active()) {
     return notJudged("held", untracedOutcome("held"));
   }
-  const refusal = await refusalOf(deps, spec.purpose);
+  const refusal = await judgementRefusal(deps, spec.purpose);
   if (refusal !== undefined) return notJudged(refusal.kind, refusal.trace);
   // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
