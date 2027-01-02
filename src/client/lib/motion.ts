@@ -30,6 +30,10 @@ export const SIDEBAR_LABEL_TRANSITION: Transition = {
   ease: EASE_OUT,
 };
 
+/** スマホの下の帯が、縮む動きと元に戻る動き。帯と一緒に下がる操作にも使う。CSS の `transition` の長さと曲線で、`SELECTION_SLIDE` と同じ。 */
+export const BAR_SHRINK_MOTION =
+  "duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
 /** 選ばれたことを示す地が、現れたり消えたりする動き。小さな要素の出入りや、ボタンの中身の入れ替わりにも使う。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 

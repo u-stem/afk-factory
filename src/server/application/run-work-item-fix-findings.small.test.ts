@@ -641,6 +641,51 @@ describe("the look at the screens in fixPrePrFindings", () => {
     expect((await world.run())?.head).toBe(FIXED_AGAIN);
   });
 
+  test.each([
+    ["the first look", [], FIXED],
+    ["the second look", [{ tip: FIXED_AGAIN }], FIXED_AGAIN],
+  ] satisfies [string, Effect[], string][])(
+    "keeps the fix, also for a run that is resumed, when %s reaches the usage limit",
+    async (_name, earlier, head) => {
+      const world = setUp({
+        works: [
+          { tip: FIXED },
+          ...earlier,
+          // 見る起動が、止まる前に残した変更は、戻す。
+          { dirty: true, throws: new UsageLimitReached(null) },
+        ],
+        changed: ["src/page.tsx"],
+      });
+
+      expect((await world.run())?.head).toBe(head);
+      await world.settle();
+
+      expect(world.git.tip).toBe(head);
+      expect(world.git.dirty).toBe(false);
+      expect(world.checkRuns).toEqual(["bun test"]);
+      expect(recordOf(world)).toMatchObject({
+        outcome: "fixed",
+        fixedHeadSha: head,
+        findings: [{ status: "fixed" }],
+      });
+    },
+  );
+
+  test("lets the usage limit through when the repair of the checks reaches it", async () => {
+    const world = setUp({
+      works: [
+        { tip: FIXED },
+        { throws: new UsageLimitReached(null) },
+        { throws: new UsageLimitReached(null) },
+      ],
+      changed: ["src/page.tsx"],
+      checks: [false],
+    });
+
+    expect(await thrown(world.run())).toBeInstanceOf(UsageLimitReached);
+    expect(world.reviews.fixRows()[0]?.state).toBe("started");
+  });
+
   test("still stops the repair when the fix itself uses up the limit", async () => {
     const world = setUp({
       works: [

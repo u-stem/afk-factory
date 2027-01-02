@@ -14,6 +14,18 @@ describe("factoryLength", () => {
     expect(lengthOf("直す😀")).toBe(3);
   });
 
+  test.each([
+    ["nothing", "", 0],
+    ["pairs in a row", "😀😀", 2],
+    ["a pair before a character", "😀a", 2],
+    ["a lone first half at the end", "a\ud83d", 2],
+    ["a lone first half before a pair", "\ud83d😀", 2],
+    ["a lone second half", "\ude00a", 2],
+  ])("counts %s as Array.from does", (_case, text, count) => {
+    expect(lengthOf(text)).toBe(count);
+    expect(Array.from(text)).toHaveLength(count);
+  });
+
   test("leaves out what is inside the fences but counts the tags", () => {
     const { text } = fenceUntrusted(
       [

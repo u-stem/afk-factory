@@ -54,6 +54,8 @@ type Options = {
   /** 挙げさせる起動ごとの答え。尽きたら、残りなし。 */
   readonly answers?: readonly (readonly UnseenScreen[] | "bad")[];
   readonly works?: readonly Effect[];
+  /** 挙げさせる起動が、投げる例外。 */
+  readonly answerThrows?: unknown;
   readonly budgetLeft?: number;
   readonly setup?: true;
   /** 変わったファイルを読むと、投げる例外。 */
@@ -89,6 +91,7 @@ function setUp(options: Options = {}) {
     answer: async (_prompt, _schema, _purpose, label) => {
       events.push("ask");
       labels.push(label);
+      if (options.answerThrows !== undefined) throw options.answerThrows;
       const screens = options.answers?.[ask] ?? [];
       ask += 1;
       return { ...OUTCOME, structuredOutput: screens };
@@ -439,4 +442,35 @@ describe("lookAtUnseenScreens", () => {
       "fixing_findings",
     ]);
   });
+
+  test.each([
+    [
+      "the list of the screens",
+      { answerThrows: new UsageLimitReached(null) },
+      ["ask"],
+    ],
+    [
+      "the look",
+      { works: [{ tip: FIXED, throws: new UsageLimitReached(null) }] },
+      ["ask", "look", `restore ${HEAD}`],
+    ],
+  ])(
+    "goes on in the stage of the fix when %s reaches the usage limit",
+    async (_name, options, events) => {
+      const world = setUp({ answers: [[canLook("dialog")]], ...options });
+
+      const looked = await lookAtUnseenScreens(world.context, {
+        stage: "look_in_fix",
+        from: BASE,
+        left: { budgetUsd: 10, timeMs: 60 * MS_PER_MINUTE },
+        reserve: SCREEN_LOOK_RESERVE,
+      });
+
+      expect(looked).toBe(true);
+      expect(world.events).toEqual(events);
+      expect(world.logged.at(-1)).toBe(
+        "The look at the changed screens of run run-1 did not finish: reason=usage_limited",
+      );
+    },
+  );
 });
