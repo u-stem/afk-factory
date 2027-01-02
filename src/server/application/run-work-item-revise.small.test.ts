@@ -6949,6 +6949,40 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
       },
     );
 
+    test("keeps the reply and pushes nothing when a person approves while it records", async () => {
+      const records: Options = {
+        ...JOINED,
+        run: { ...(JOINED.run ?? REVISION), recording: true },
+        config: {
+          ...CONFIG,
+          recording: { run: "bun record", comment: true },
+        },
+        addedChanges: [fileChange("src/search.tsx")],
+        replies: [[replyOf("answer")]],
+      };
+      const reads = setUp({ ...records, prStatus: OPEN_ON_TRUNK });
+      await reads.start();
+      // 録った後の読み直しだけが、承認を見る。
+      const world = setUp({
+        ...records,
+        prStatuses: [
+          ...reads.stateReads.slice(1).map(() => OPEN_ON_TRUNK),
+          { ...OPEN_ON_TRUNK, approved: true },
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.commands.includes("bun record"),
+        world.latest().result,
+        world.changes[0]?.[2].reason,
+        world.recordedReplies[0]?.replies[0]?.kind,
+        world.pushes,
+        world.captureComments,
+      ]).toEqual([true, "succeeded", "request_answered", "answer", [], []]);
+    });
+
     describe("for a request of review findings only", () => {
       const APPROVED_LATER: Options = {
         ...JOINED,
