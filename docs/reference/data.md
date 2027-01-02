@@ -574,7 +574,7 @@ DB と `runs/` は、使うほど増えます。
     - 消した後は、中止を元に戻せません
     - タスクと、作業ログなどの記録は残ります
   - 囲いの中のコマンドのホーム（`home/`）は、`worktree/` が消えた後に消します
-  - `agent.jsonl`、`ext/`、`claude/`、`changes.patch` は、タスクを完全に消すまで残ります
+  - `agent.jsonl`、`ext/`、`claude/`、`codex/`、`changes.patch` は、タスクを完全に消すまで残ります
   - ミューテーションテストの報告（`mutation-report.json`）も、同じ間だけ残ります
     - リポジトリのコードの写しを含み、大きくなることがあります
   - 操作の録画（`recording.webm`）と台本（`out/recording-script.ts`）も、同じ間だけ残ります

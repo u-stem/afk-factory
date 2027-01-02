@@ -237,6 +237,11 @@ const run = (overrides: Partial<CodexRequest> = {}): Promise<AgentOutcome> =>
     ...overrides,
   });
 
+const sessionOf = (outcome: AgentOutcome): string => {
+  if (outcome.sessionId === null) throw new Error("codex named no session");
+  return outcome.sessionId;
+};
+
 let failures = 0;
 function check(what: string, ok: boolean, seen: unknown): void {
   if (!ok) failures += 1;
@@ -427,7 +432,26 @@ try {
     isDeepStrictEqual(used(), { codex_five_hour: 0.42, codex_seven_day: 0.07 }),
     used(),
   );
-  api.useUp();
+  // 断られた知らせは、前の呼び出しの使った量を、もう一度載せる。呼び出しに数えない。
+  api.ask([]);
+  const begun = await run();
+  const costOf = (outcome: AgentOutcome) =>
+    "totalCostUsd" in outcome ? outcome.totalCostUsd : null;
+  api.ask([command("true"), command("true")]);
+  api.useUp(1);
+  const halfway = await run({ resumeSessionId: sessionOf(begun) });
+  check(
+    "counts only the calls that were answered before the refusal",
+    halfway.calls?.length === 1 &&
+      Number(costOf(halfway)) > Number(costOf(begun)),
+    { begun, halfway },
+  );
+  const again = await run({ resumeSessionId: sessionOf(begun) });
+  check(
+    "counts no call when a session that goes on is refused",
+    again.calls?.length === 0 && costOf(again) === costOf(halfway),
+    { halfway, again },
+  );
   const refused = await run();
   check(
     "tells a used up window when the launch is refused",

@@ -30,7 +30,7 @@ function windowHeaders(primary: number): Record<string, string> {
  * 頼まれた呼び出しを1つずつ `exec` の道具で呼ばせ、終わったら、文で答えて終わらせる。
  *
  * @returns `ask` は、呼ばせるものと、最後の文を決める。`answers` は、codex が送ってきた結果を順に返す。`sent` は、最初に送ってきた本文の全文を返す。
- *   `useUp` は、それから後の頼みを、利用の枠を使い切ったと断らせる。
+ *   `useUp` は、あと `after` 回の頼みに答えた後を、利用の枠を使い切ったと断らせる。省くと、次から断らせる。
  */
 export function startFakeApi() {
   let calls: readonly Call[] = [];
@@ -39,7 +39,8 @@ export function startFakeApi() {
   let before: number | undefined;
   let sent = "";
   let count = 0;
-  let usedUp = false;
+  // 断り始めるまでに、受ける頼みの数。
+  let left = Infinity;
 
   const server = Bun.serve({
     port: 0,
@@ -48,7 +49,7 @@ export function startFakeApi() {
       if (!new URL(request.url).pathname.endsWith("/responses")) {
         return new Response("", { status: 404 });
       }
-      if (usedUp) {
+      if (left <= 0) {
         return Response.json(
           {
             error: {
@@ -61,6 +62,7 @@ export function startFakeApi() {
           { status: 429, headers: windowHeaders(100) },
         );
       }
+      left -= 1;
       const text = await request.text();
       if (sent === "") sent = text;
       count += 1;
@@ -133,8 +135,8 @@ export function startFakeApi() {
       sent = "";
       count = 0;
     },
-    useUp() {
-      usedUp = true;
+    useUp(after = 0) {
+      left = after;
     },
     answers: () => answers,
     sent: () => sent,

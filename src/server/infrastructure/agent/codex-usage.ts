@@ -24,7 +24,7 @@ const limitsSchema = z.object({
   secondary: windowSchema.nullable().catch(null),
 });
 
-// モデルを1回呼ぶたびに書く行。枠と使ったトークン数の、どちらかだけのこともある。
+// モデルを1回呼ぶたびと、枠が変わるたびに書く行。枠と使ったトークン数の、どちらかだけのこともある。
 const countSchema = z.object({
   // codex が知らせを受け取って、行を書いた時刻。
   timestamp: z.iso.datetime().transform((text) => new Date(text)),
@@ -33,6 +33,8 @@ const countSchema = z.object({
     info: z
       .object({
         last_token_usage: codexTokensSchema,
+        // セッションの合計。
+        total_token_usage: codexTokensSchema,
         model_context_window: z.number().nullable().catch(null),
       })
       .nullish()
@@ -95,46 +97,58 @@ type Launch = {
   /** 起動を始めた時刻。前の起動の呼び出しを、数えないために使う。 */
   readonly startedAt: Date;
   readonly model: CodexModel;
-  /** 渡した effort。渡していなければ null。codex は、自分で決めた値を知らせない。 */
-  readonly effort: string | null;
 };
 
-// この起動が、モデルを呼んだ記録。claude が送る記録と同じ形にする。
-function callsOf(
-  counts: readonly TokenCount[],
-  { startedAt, model, effort }: Launch,
-): readonly AgentApiCall[] {
-  return counts
-    .filter(({ timestamp }) => timestamp.getTime() >= startedAt.getTime())
-    .flatMap(({ timestamp, payload: { info } }) => {
-      if (info === null || info === undefined) return [];
-      const usage = info.last_token_usage;
-      const { cachedInputTokens, cacheWriteInputTokens } = usage;
-      return [
-        {
-          kind: "request",
-          occurredAt: timestamp.getTime(),
-          model,
-          querySource: null,
-          effort,
-          agentId: null,
-          costUsdMicros: Math.round(codexCostUsd(model, usage) * 1_000_000),
-          // claude と同じく、キャッシュの分を除いて数える。
-          inputTokens: Math.max(
-            0,
-            usage.inputTokens - cachedInputTokens - cacheWriteInputTokens,
-          ),
-          outputTokens: usage.outputTokens,
-          cacheReadTokens: cachedInputTokens,
-          cacheCreationTokens: cacheWriteInputTokens,
-          contextWindowSize: info.model_context_window,
-          durationMs: null,
-          statusCode: null,
-          errorType: null,
-        } as const,
-      ];
-    })
-    .map((call, sequence) => ({ ...call, sequence }));
+/** モデルを1回呼んだときの知らせ。 */
+type Call = {
+  readonly timestamp: Date;
+  readonly info: NonNullable<TokenCount["payload"]["info"]>;
+};
+
+// 知らせのうち、モデルを呼んだものを選ぶ。
+// 枠だけが変わった知らせ(上限で断られたときなど)は、前の呼び出しの量を、もう一度載せる。セッションの合計が前と同じなら、呼び出しではない(0.180.0 で確かめた)。
+function callsIn(counts: readonly TokenCount[]): readonly Call[] {
+  let before = "";
+  return counts.flatMap(({ timestamp, payload: { info } }) => {
+    if (info === null || info === undefined) return [];
+    const total = JSON.stringify(info.total_token_usage);
+    if (total === before) return [];
+    before = total;
+    return [{ timestamp, info }];
+  });
+}
+
+// claude が送る記録と同じ形にする。
+function recordOf(
+  { timestamp, info }: Call,
+  sequence: number,
+  model: CodexModel,
+): AgentApiCall {
+  const usage = info.last_token_usage;
+  const { cachedInputTokens, cacheWriteInputTokens } = usage;
+  return {
+    kind: "request",
+    sequence,
+    occurredAt: timestamp.getTime(),
+    model,
+    querySource: null,
+    // codex は、実際に使った値を知らせない。渡した値は、起動の記録が持つ。
+    effort: null,
+    agentId: null,
+    costUsdMicros: Math.round(codexCostUsd(model, usage) * 1_000_000),
+    // claude と同じく、キャッシュの分を除いて数える。
+    inputTokens: Math.max(
+      0,
+      usage.inputTokens - cachedInputTokens - cacheWriteInputTokens,
+    ),
+    outputTokens: usage.outputTokens,
+    cacheReadTokens: cachedInputTokens,
+    cacheCreationTokens: cacheWriteInputTokens,
+    contextWindowSize: info.model_context_window,
+    durationMs: null,
+    statusCode: null,
+    errorType: null,
+  };
 }
 
 /**
@@ -167,17 +181,18 @@ export async function readCodexUsage(
       if (count !== undefined) counts.push(count);
     }
   }
-  const costs = counts.flatMap(({ payload: { info } }) =>
-    info === null || info === undefined
-      ? []
-      : [codexCostUsd(launch.model, info.last_token_usage)],
-  );
+  const calls = callsIn(counts);
+  const last = calls.at(-1);
   return {
     totalCostUsd:
-      costs.length === 0 ? null : costs.reduce((sum, cost) => sum + cost, 0),
+      last === undefined
+        ? null
+        : codexCostUsd(launch.model, last.info.total_token_usage),
     rateLimit: counts
       .map(rateLimitOf)
       .findLast((rateLimit) => rateLimit !== undefined),
-    calls: callsOf(counts, launch),
+    calls: calls
+      .filter(({ timestamp }) => timestamp >= launch.startedAt)
+      .map((call, sequence) => recordOf(call, sequence, launch.model)),
   };
 }

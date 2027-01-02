@@ -662,7 +662,6 @@ async function runCodex(
             sessionId,
             startedAt: launchedAt,
             model: request.model,
-            effort: request.effort,
           });
     const outcome = endedOutcome("codex", ending, {
       sessionId,

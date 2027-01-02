@@ -418,7 +418,10 @@ describe("the usage windows", () => {
     timestamp: NOW.toISOString(),
     payload: {
       type: "token_count",
-      info: { last_token_usage: { input_tokens: 1000, output_tokens: 100 } },
+      info: {
+        last_token_usage: { input_tokens: 1000, output_tokens: 100 },
+        total_token_usage: { input_tokens: 1000, output_tokens: 100 },
+      },
       rate_limits: {
         limit_id: "codex",
         primary: {
@@ -465,12 +468,11 @@ describe("the usage windows", () => {
     mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
     writeFileSync(at(`login/${RECORD}`), LINE);
 
-    const { calls } = await run({ effort: "high" });
+    const { calls } = await run();
 
     expect(calls).toEqual([
       expect.objectContaining({
         model: "gpt-6.2-sol",
-        effort: "high",
         costUsdMicros: 3000,
       }),
     ]);

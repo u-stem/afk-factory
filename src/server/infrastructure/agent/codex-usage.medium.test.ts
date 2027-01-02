@@ -34,7 +34,6 @@ const read = (launch: Partial<Parameters<typeof readCodexUsage>[1]> = {}) =>
     sessionId: SESSION,
     startedAt: new Date("2027-01-02T04:48:00.000Z"),
     model: "gpt-6.2-sol",
-    effort: null,
     ...launch,
   });
 
@@ -184,30 +183,43 @@ describe("the windows of readCodexUsage", () => {
 });
 
 describe("the calls of readCodexUsage", () => {
-  const info = (tokens: object) => ({
-    last_token_usage: {
-      input_tokens: 1000,
-      cached_input_tokens: 600,
-      cache_write_input_tokens: 100,
-      output_tokens: 50,
-      ...tokens,
-    },
-    model_context_window: 400_000,
-  });
-  const call = (timestamp: string, tokens: object = {}) =>
-    line(null, null, { timestamp, info: info(tokens) });
+  const TOKENS = {
+    input_tokens: 1000,
+    cached_input_tokens: 600,
+    cache_write_input_tokens: 100,
+    output_tokens: 50,
+  };
+  const times = (count: number) =>
+    Object.fromEntries(
+      Object.entries(TOKENS).map(([name, tokens]) => [name, tokens * count]),
+    );
+  // `count` 回目の呼び出しの後の知らせ。
+  const told = (
+    timestamp: string,
+    count: number,
+    primary: unknown = null,
+    last: object = {},
+  ) =>
+    line(primary, null, {
+      timestamp,
+      info: {
+        last_token_usage: { ...TOKENS, ...last },
+        total_token_usage: times(count),
+        model_context_window: 400_000,
+      },
+    });
 
   test("have the shape of those of claude", async () => {
-    write(SESSION, [call("2027-01-02T04:48:30.000Z")]);
+    write(SESSION, [told("2027-01-02T04:48:30.000Z", 1)]);
 
-    expect((await read({ effort: "high" })).calls).toEqual([
+    expect((await read()).calls).toEqual([
       {
         kind: "request",
         sequence: 0,
         occurredAt: new Date("2027-01-02T04:48:30.000Z").getTime(),
         model: "gpt-6.2-sol",
         querySource: null,
-        effort: "high",
+        effort: null,
         agentId: null,
         costUsdMicros: 1410,
         inputTokens: 300,
@@ -225,35 +237,54 @@ describe("the calls of readCodexUsage", () => {
   // 続けた起動は、前の起動と同じ記録に書き足す。
   test("are only those of the launch, numbered from 0", async () => {
     write(SESSION, [
-      call("2027-01-02T04:47:59.000Z", { output_tokens: 1 }),
-      call("2027-01-02T04:48:10.000Z", { output_tokens: 2 }),
-      call("2027-01-02T04:48:20.000Z", { output_tokens: 3 }),
+      told("2027-01-02T04:47:59.000Z", 1),
+      told("2027-01-02T04:48:10.000Z", 2),
+      told("2027-01-02T04:48:20.000Z", 3),
     ]);
 
     expect(
-      (await read()).calls.map(({ sequence, outputTokens }) => [
+      (await read()).calls.map(({ sequence, occurredAt }) => [
         sequence,
-        outputTokens,
+        occurredAt,
       ]),
     ).toEqual([
-      [0, 2],
-      [1, 3],
+      [0, new Date("2027-01-02T04:48:10.000Z").getTime()],
+      [1, new Date("2027-01-02T04:48:20.000Z").getTime()],
     ]);
   });
 
   test("come with the price of the whole session", async () => {
     write(SESSION, [
-      call("2027-01-02T04:47:59.000Z"),
-      call("2027-01-02T04:48:10.000Z"),
+      told("2027-01-02T04:47:59.000Z", 1),
+      told("2027-01-02T04:48:10.000Z", 2),
     ]);
 
     expect((await read()).totalCostUsd).toBeCloseTo(0.00282);
   });
 
+  // 上限で断られると、codex は、前の呼び出しの量を、もう一度載せた行を書く。
+  describe("when a launch is refused at the limit", () => {
+    const refused = async () => {
+      write(SESSION, [
+        told("2027-01-02T04:47:59.000Z", 1, window(42, 300)),
+        told("2027-01-02T04:48:10.000Z", 1, window(100, 300)),
+      ]);
+      return read();
+    };
+
+    test("do not repeat the last one of the launch before", async () => {
+      expect((await refused()).calls).toEqual([]);
+    });
+
+    test("do not add to the price of the session", async () => {
+      expect((await refused()).totalCostUsd).toBeCloseTo(0.00141);
+    });
+  });
+
   test("leave out a line that only tells the windows", async () => {
     write(SESSION, [
       line(window(1, 300)),
-      call("2027-01-02T04:48:30.000Z"),
+      told("2027-01-02T04:48:30.000Z", 1),
       line(window(2, 300), null, { info: { last_token_usage: "?" } }),
     ]);
 
@@ -262,7 +293,7 @@ describe("the calls of readCodexUsage", () => {
 
   test("never count fewer than no tokens outside the cache", async () => {
     write(SESSION, [
-      call("2027-01-02T04:48:30.000Z", { cached_input_tokens: 1000 }),
+      told("2027-01-02T04:48:30.000Z", 1, null, { cached_input_tokens: 1000 }),
     ]);
 
     expect((await read()).calls[0]?.inputTokens).toBe(0);

@@ -1357,7 +1357,7 @@ async function writeSettings(
 ): Promise<void> {
   const settings = {
     permissions: { allow: merged.allow, deny: merged.deny },
-    // 署名は指示には書かない。二重に付くのを防ぐため。
+    // claude には、署名を指示に書かない。二重に付くのを防ぐため。codex には、ここから読んで、指示で伝える(`codexConfigText`)。
     attribution: { commit: signature, pr: "" },
     // skill の本文の `` !`コマンド` `` を、動かさない。呼び出されたときに、道具の呼び出しの外で、ホストのコマンドが動くため。
     // どの段の skill にも効く。コマンドを動かすには、プロダクトの拡張のフックを使う。
