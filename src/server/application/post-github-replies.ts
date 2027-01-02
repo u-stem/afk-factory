@@ -395,7 +395,8 @@ export function createPostGithubReplies(deps: {
       return "go";
     }
     // 関所3の2。この Mac のフォルダは、書き換えた。それでも、この Mac の名前が残るときは、止める。
-    if (revealsLocalName(text, deps.local)) {
+    // 枠の行は見ない。返信先の URL に入るリポジトリの名前が、コンピューターの名前と重なることがあるため。
+    if (revealsLocalName(body, deps.local)) {
       settle(job, "held", "local_path");
       return "go";
     }
@@ -538,11 +539,16 @@ export function createPostGithubReplies(deps: {
       title: deps.markdown.prepare(job.bodyFinding.title, deps.local, "inline"),
       body: deps.markdown.prepare(job.reply.body, deps.local),
     }));
-    // 関所3。書き換えが落ち着かなかった題か答えを持つ指摘だけを、止める。ほかの指摘は、まとめて書く。
+    // 関所3と3の2。書き換えが落ち着かなかったか、この Mac の名前が残る、題か答えを持つ指摘だけを、止める。ほかの指摘は、まとめて書く。
     const prepared = rewritten.filter(({ job, title, body }) => {
-      if (title.settled && body.settled) return true;
-      settle(job, "held", "mention_found");
-      return false;
+      const reason =
+        !title.settled || !body.settled
+          ? "mention_found"
+          : [title, body].some(({ text }) => revealsLocalName(text, deps.local))
+            ? "local_path"
+            : undefined;
+      if (reason !== undefined) settle(job, "held", reason);
+      return reason === undefined;
     });
     const answers = prepared.map(
       ({ job, head, title, body }): FindingAnswer => ({
@@ -582,7 +588,7 @@ export function createPostGithubReplies(deps: {
     return "go";
   }
 
-  // 組み立てたコメントの全文を関所に通して、PR の会話に投稿する。止めたときは、含めた指摘すべてに、同じ結果を書く。
+  // 組み立てたコメントの全文を、秘密の値の走査に通して、PR の会話に投稿する。止めたときは、含めた指摘すべてに、同じ結果を書く。
   async function postComment(
     request: PostableRequest,
     jobs: readonly BodyJob[],
@@ -593,11 +599,6 @@ export function createPostGithubReplies(deps: {
       readonly pullRequestId: string;
     },
   ): Promise<Sent> {
-    // 関所3の2。この Mac の名前が残るときは、止める。
-    if (revealsLocalName(input.text, deps.local)) {
-      for (const job of jobs) settle(job, "held", "local_path");
-      return "go";
-    }
     const leak = await scan(input.titles.join("\n"), input.text);
     if (leak !== undefined) {
       for (const job of jobs) settle(job, "held", leak);
