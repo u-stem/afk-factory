@@ -3222,6 +3222,7 @@
   - 既定値は NULL なので、DB の既定値は付けない
   - 値は、domain が決める
     - モデルは、`AGENT_MODEL_ALIASES` の別名である
+    - `review_model` だけは、`CODEX_MODELS` の名前も持てる（`src/server/domain/codex-model.ts`）
     - effort は、`AGENT_EFFORTS` の値である
     - 置き場は、`src/server/domain/agent-model.ts` である
     - CHECK は付けず、読み戻すときに domain で確かめる
