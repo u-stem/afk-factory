@@ -92,6 +92,9 @@ async function repositories() {
     "--initial-branch=main",
     origin,
   );
+  // push を受ける側は、環境変数の設定を引き継がない。裏で始まる片付けは、origin の設定で止める。
+  // 終わる前に複製すると、消えたファイルを写せずに失敗する。
+  sync(origin, home, "config", "receive.autogc", "false");
   sync(home, home, "clone", "--quiet", origin, work);
   sync(work, home, "checkout", "--quiet", "-b", "main");
   sync(work, home, "commit", "--quiet", "--allow-empty", "-m", "first");
