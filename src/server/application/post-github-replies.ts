@@ -114,7 +114,7 @@ const NO_RESULT = undefined;
  * 4. 中身ごとに、本文を決める。
  *    - 本文を、書く文にする(`PostTextPreparer.prepare`)。エージェントの Markdown を、そのまま書く。書き換えるものは、`docs/factory/pipeline.md` の「レビューの投稿」の本文の項に挙げた、決まったものだけである
  *    - 関所3: 書き換えが落ち着かないか、組み立てた全文に、コードの外の `@名前` が残れば、止める(`mention_found`)。最後の網である
- *    - 関所3の2: 書き換えても、この Mac のパスかユーザー名が残れば、止める(`local_path`)
+ *    - 関所3の2: 書き換えても、この Mac のパスか名前が残れば、止める(`local_path`)
  *    - 関所4: 秘密の値の走査にかける。見つかったか、走査できなければ、止める
  * 5. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
  *    投稿の権利を取る(`beginAll`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
@@ -140,7 +140,7 @@ export function createPostGithubReplies(deps: {
   readonly replies: GithubReplies;
   readonly leaks: Pick<LeakScanner, "scanText">;
   readonly runs: Pick<RunRepository, "lastPushedSha" | "pushedAfter">;
-  /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
+  /** 本文に出してはいけない、この Mac のパスと名前。 */
   readonly local: LocalNames;
   /** エージェントの Markdown を、GitHub に書く文にする。 */
   readonly markdown: PostTextPreparer;

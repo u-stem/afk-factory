@@ -1039,7 +1039,7 @@ export function fakeContext(
       ids: { generate: () => "nonce" },
       agentTelemetry: createFakeAgentTelemetry(),
       dirs: { runs: "/data/runs" },
-      local: { folders: [], userName: "" },
+      local: { folders: [], people: [], userName: "" },
       logError: unused,
       log: unused,
       auditProposals: { known: unused, numbers: unused },

@@ -21,6 +21,7 @@ const NAMES: LocalNames = {
     { path: "/Users/alice/data", placeholder: "AFKTORY_DATA" },
     { path: "/Users/alice", placeholder: "~" },
   ],
+  people: [],
   userName: "alice",
 };
 

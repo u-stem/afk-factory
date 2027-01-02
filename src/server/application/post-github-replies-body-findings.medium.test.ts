@@ -143,7 +143,7 @@ function setUp(
       },
     },
     runs: createSqliteRunRepository(db),
-    local: { folders: config.folders, userName: "alice" },
+    local: { folders: config.folders, people: [], userName: "alice" },
     markdown: createPostTextPreparer(),
     clock: { now: () => now },
     pause: async () => {},

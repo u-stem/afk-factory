@@ -19,6 +19,7 @@ const names: LocalNames = {
     { path: "/Users/alice", placeholder: HOME_PLACEHOLDER },
     { path: "/Users/alice/Library/afk/", placeholder: DATA_PLACEHOLDER },
   ],
+  people: [],
   userName: "alice",
 };
 
@@ -73,6 +74,7 @@ describe("replaceLocalFolders", () => {
     expect(
       replaceLocalFolders("/a/b", {
         folders: [{ path: "", placeholder: "x" }],
+        people: [],
         userName: "",
       }),
     ).toBe("/a/b");
@@ -140,7 +142,11 @@ describe("revealsLocalName", () => {
 
   test("treats a user name with regular expression characters literally", () => {
     expect(
-      revealsLocalName("/home/ab/c", { folders: [], userName: "a.+" }),
+      revealsLocalName("/home/ab/c", {
+        folders: [],
+        people: [],
+        userName: "a.+",
+      }),
     ).toBe(false);
   });
 
@@ -148,6 +154,7 @@ describe("revealsLocalName", () => {
     expect(
       revealsLocalName("/a/b", {
         folders: [{ path: "", placeholder: "x" }],
+        people: [],
         userName: "",
       }),
     ).toBe(false);
@@ -168,13 +175,16 @@ describe("localFolderMatches", () => {
   });
 
   test("gives nothing when there is no folder", () => {
-    expect(localFolderMatches("a", { folders: [], userName: "" })).toEqual([]);
+    expect(
+      localFolderMatches("a", { folders: [], people: [], userName: "" }),
+    ).toEqual([]);
   });
 
   test("gives nothing for an empty path", () => {
     expect(
       localFolderMatches("a", {
         folders: [{ path: "/", placeholder: "x" }],
+        people: [],
         userName: "",
       }),
     ).toEqual([]);
@@ -218,31 +228,71 @@ describe("localNamesOf", () => {
     computers: ["Alice Example’s MacBook Pro", "alices-macbook"],
   });
 
+  const nameOf = (person: string) =>
+    localNamesOf(PLACES, "alice", { person, computers: [] });
+
   test.each([
     ["by Alice Example.", `by ${PERSON_PLACEHOLDER}.`],
     ["by ALICE EXAMPLE", `by ${PERSON_PLACEHOLDER}`],
+    ["by Alice\nExample", `by ${PERSON_PLACEHOLDER}`],
+    ["by Alice\u3000Example-san", `by ${PERSON_PLACEHOLDER}-san`],
     ["on Alice Example’s MacBook Pro", `on ${COMPUTER_PLACEHOLDER}`],
-    ["ssh alices-macbook", `ssh ${COMPUTER_PLACEHOLDER}`],
+    ["on Alice Example's MacBook Pro", `on ${COMPUTER_PLACEHOLDER}`],
+    ["ssh alices-macbook.local", `ssh ${COMPUTER_PLACEHOLDER}.local`],
+    ["/Users/alice/Alice Example/a", `~/${PERSON_PLACEHOLDER}/a`],
   ])("replaces the names of the person and the computer in %p", (text, out) => {
     expect(replaceLocalFolders(text, named)).toBe(out);
   });
+
+  test.each(["田中 太郎", "田中太郎", "田中\u3000太郎"])(
+    "replaces %p, with or without the space",
+    (written) => {
+      expect(replaceLocalFolders(written, nameOf("田中 太郎"))).toBe(
+        PERSON_PLACEHOLDER,
+      );
+    },
+  );
+
+  test.each(["rename the CLI names", "the public li name", "tommy-machine"])(
+    "leaves %p, which only holds the letters of a name",
+    (text) => {
+      const short = localNamesOf(PLACES, "alice", {
+        person: "Li Na",
+        computers: ["my-mac"],
+      });
+      expect([
+        replaceLocalFolders(text, short),
+        revealsLocalName(text, short),
+      ]).toEqual([text, false]);
+    },
+  );
 
   test("finds a name that the markup splits", () => {
     expect(revealsLocalName("by Alice **Example**", named)).toBe(true);
   });
 
+  test("finds no name in a text whose names were replaced", () => {
+    expect(
+      revealsLocalName(
+        replaceLocalFolders("Alice Example on alices-macbook.local", named),
+        named,
+      ),
+    ).toBe(false);
+  });
+
   test.each(["田中太郎", "Zoë Example", "Alice-Example"])(
     "takes the telling name %p",
-    (person) => {
-      expect(
-        localNamesOf(PLACES, "alice", { person, computers: [] }).folders,
-      ).toContainEqual({ path: person, placeholder: PERSON_PLACEHOLDER });
+    (name) => {
+      expect(nameOf(name).people).toEqual([
+        { name, placeholder: PERSON_PLACEHOLDER },
+      ]);
     },
   );
 
   test.each([
     "",
     "Mark",
+    "A-1",
     "太郎",
     "MacBook Pro",
     "MacBook-Pro-2",
@@ -250,9 +300,8 @@ describe("localNamesOf", () => {
     "iMac",
   ])("leaves out %p, which other texts also hold", (name) => {
     expect(
-      localNamesOf(PLACES, "alice", { person: name, computers: [name] })
-        .folders,
-    ).toEqual(composed.folders);
+      localNamesOf(PLACES, "alice", { person: name, computers: [name] }).people,
+    ).toEqual([]);
   });
 
   test("names the four places with their own placeholders", () => {

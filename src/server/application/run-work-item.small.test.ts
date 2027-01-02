@@ -1263,7 +1263,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: RUNS_DIR },
-    local: { folders: [], userName: "" },
+    local: { folders: [], people: [], userName: "" },
     logError: (message, error) => {
       logged.push([message, loggableError(error)]);
     },
