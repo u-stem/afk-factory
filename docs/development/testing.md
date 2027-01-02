@@ -706,7 +706,8 @@ NODE_ENV=production PORT=23999 \
 守りは、ベータの機能と、文書にない振る舞いにも頼るので、`codex` の更新で壊れうる。
 
 - 流すのは、次のときである
-  - Codex を起動する部品（`codex-` で始まるファイル）を変えたとき
+  - Codex を起動する部品を変えたとき
+    - `codex-` で始まるファイルと、`agent-env.ts` の `codexEnv` と、`agent-process.ts` である
   - `codex` の版を上げたとき
   - Codex の起動が、守りの確かめで失敗したとき
 - 確かめ方、置き場、終了コードは、上の「本物の claude との契約」と同じである

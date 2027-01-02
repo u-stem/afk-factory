@@ -71,7 +71,7 @@ export type AgentRequest = {
   readonly expected: ExpectedInit;
   /**
    * 渡すモデルの別名(`--model`)。null なら渡さず、続けた起動は前の起動のモデルのままで動く。
-   * Codex のモデル(`CodexModel`)なら、claude ではなく codex を起動する。続ける起動には、セッションを始めたのと同じ CLI のモデルを渡す。
+   * Codex のモデル(`CodexModel`)なら、claude ではなく codex を起動する。続ける起動には、セッションを始めたのと同じモデルを渡す。別の CLI は記録を読めず、codex の金額は、合計のトークン数を、渡したモデルの価格で換算するため。
    * 選び方は `launchChoiceOf`(`domain/launch-purpose.ts`)が決める。
    */
   readonly model: AgentModelAlias | CodexModel | null;
@@ -108,6 +108,7 @@ export type AgentRequest = {
    * 道具の一覧は、会話の前置きの先頭に入る。道具を減らしたり、`jsonSchema` で道具を足したりすると、続けるセッションのキャッシュが書き直される。
    * 道具を同じに保つ代わりに、呼び出しをフックで断り、答えを文で書かせる。
    * 道具を1つも渡さない起動(`expected.tools` が空)は、フックを切る設定のファイルを使うので、この値は効かない。
+   * codex では、どちらの起動にも、読む道具が残る(`createCodexRunner`)。
    */
   readonly denyToolCalls?: boolean;
   /**

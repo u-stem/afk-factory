@@ -5,6 +5,7 @@ import {
   type CodexItem,
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
+import { textOfPart } from "@/server/infrastructure/agent/text-part";
 
 // ファクトリーが、codex の行に足した項目(`codex-runner.ts`)。
 const addedSchema = z.object({
@@ -12,11 +13,12 @@ const addedSchema = z.object({
   launch_id: z.string().min(1),
 });
 
-// MCP の結果の項目のうち、文のもの。ほかの種類は null にする。
-const textSchema = z.object({ type: z.literal("text"), text: z.string() });
-function textOf(part: unknown): string | null {
-  const text = textSchema.safeParse(part);
-  return text.success ? text.data.text : null;
+// codex は、コマンドをシェルで包んで知らせる。引用符を1組だけ外し、外せない形は、包みだけを除いて残す。
+const SHELL_WRAP = /^\/bin\/zsh -l?c (.*)$/s;
+const QUOTED = /^'([^']*)'$/s;
+function commandOf(command: string): string {
+  const inner = SHELL_WRAP.exec(command)?.[1] ?? command;
+  return QUOTED.exec(inner)?.[1] ?? inner;
 }
 
 /** 行に足した項目と、件の鍵。 */
@@ -41,7 +43,9 @@ function startedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
   } as const;
   switch (item.type) {
     case "command_execution":
-      return [{ ...call, name: "Bash", input: { command: item.command } }];
+      return [
+        { ...call, name: "Bash", input: { command: commandOf(item.command) } },
+      ];
     case "mcp_tool_call":
       return [
         {
@@ -80,7 +84,7 @@ function completedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
           kind: "tool_result",
           id: callId(place, item),
           content:
-            item.error?.message ?? (item.result?.content ?? []).map(textOf),
+            item.error?.message ?? (item.result?.content ?? []).map(textOfPart),
           error: item.status !== "completed",
         },
       ];

@@ -1492,6 +1492,7 @@ const dataFolders = [
   dirname(dirs.login),
   resolveDevelopmentDataHome(process.env, homedir()),
 ] as const;
+const systemTempFolders = readSystemTempFolders();
 const confinement = createConfinement({
   command: "/usr/bin/sandbox-exec",
   home: homedir(),
@@ -1499,7 +1500,7 @@ const confinement = createConfinement({
   databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,
-  systemTempFolders: readSystemTempFolders(),
+  systemTempFolders,
   deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
 });
 const runFolders = createRunFolders({ runsDir: dirs.runs });
@@ -1542,8 +1543,8 @@ const agentRunner = createRunnerByModel({
     command: "codex",
     ...agentDirs,
     loginDir: dirs.codexLogin,
-    home: homedir(),
-    dataFolders,
+    privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
+    port: () => server.port ?? PRODUCTION_PORT,
     registry,
     clock: systemClock,
     log: logLine,

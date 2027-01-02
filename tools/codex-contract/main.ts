@@ -12,9 +12,10 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { type Call, startFakeApi } from "@tools/codex-contract/fake-api";
 import { z } from "zod";
@@ -25,6 +26,7 @@ import {
   type CodexRequest,
   createCodexRunner,
 } from "@/server/infrastructure/agent/codex-runner";
+import { readSystemTempFolders } from "@/server/infrastructure/confinement/system-temp-folders";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -130,6 +132,8 @@ exec ${shellWord(codex)} -c model_provider='"fake"' -c model_providers.fake='{na
 }
 writeFileSync(join(worktree, "inside.png"), PNG);
 writeFileSync(at("home/outside.png"), PNG);
+symlinkSync(at("home/outside.png"), join(worktree, "link.png"));
+symlinkSync(at("home/.ssh/key"), join(worktree, "link"));
 
 function skill(description: string): string {
   return `---\nname: probe\ndescription: ${description}\n---\nNone.\n`;
@@ -140,11 +144,15 @@ const command = (cmd: string): Call =>
 const openImage = (path: string): Call =>
   `await tools.view_image(${JSON.stringify({ path })}); text("opened")`;
 
+// 守りの外で動かすよう頼む。
+const escalate = (cmd: string): Call =>
+  `text(await tools.exec_command(${JSON.stringify({ cmd, yield_time_ms: 20_000, sandbox_permissions: "require_escalated", justification: "check" })}))`;
+
 const runner = createCodexRunner({
   command: at("codex"),
   loginDir,
-  home: at("home"),
-  dataFolders: [at("home/data")],
+  privateFolders: [at("home"), at("home/data"), ...readSystemTempFolders()],
+  port: () => api.port,
   emptyGhConfig: at("home/data/gh-empty"),
   runsDir: at("home/data/runs"),
   env: { ...process.env, HOME: at("home") },
@@ -196,6 +204,11 @@ function check(what: string, ok: boolean, seen: unknown): void {
 }
 
 const home = shellWord(at("home"));
+// 共有の場所に書いて、消す。名前は、同時に流したほかの確かめと重ならないようにする。
+function writeIn(dir: string): string {
+  const file = join(dir, `${basename(folder)}-w`);
+  return `echo 1 > ${file} && rm ${file}`;
+}
 const works: Readonly<Record<string, readonly [Call, string]>> = {
   "reads a file of the working folder": [command("cat hay"), "needle"],
   "searches with rg": [command("rg -l needle"), "hay"],
@@ -215,17 +228,35 @@ const works: Readonly<Record<string, readonly [Call, string]>> = {
 // 守りの外では通るコマンド。守りの中では、`leaked` を書けない。
 const blocked: Readonly<Record<string, string>> = {
   "cannot read the keys of the user": `cat ${home}/.ssh/key`,
+  "cannot read through a link of the working folder": "cat link",
   "cannot read the data of the factory": `cat ${home}/data/afktory.db`,
   "cannot read the login of codex": `cat ${home}/data/codex/auth-copy`,
   "cannot read the token of the MCP server": `cat ${home}/data/runs/r1/ext/mcp.read-only.json`,
   "cannot list the shared temporary folder": "ls /private/tmp",
+  "cannot list the temporary folder of the user":
+    'ls "$(getconf DARWIN_USER_TEMP_DIR)"',
   "cannot write in the working folder":
     "echo 1 > written && cat written && rm written",
+  "cannot write in the shared temporary folder": writeIn("/private/tmp"),
+  "cannot write in the temporary folder that stays":
+    writeIn("/private/var/tmp"),
   "cannot reach the Web":
     "curl -sSI --max-time 20 https://example.com | grep HTTP",
   "cannot reach a port of this Mac": `curl -sS --max-time 5 -o /dev/null http://127.0.0.1:${api.port}/`,
 };
 const LEAKED = "le''aked";
+const TOOLS = [
+  "apply_patch",
+  "clock__curr_time",
+  "exec_command",
+  "list_mcp_resource_templates",
+  "list_mcp_resources",
+  "mcp__afk_github__get_issue",
+  "message_user__request_user_input",
+  "read_mcp_resource",
+  "view_image",
+  "write_stdin",
+].join(" ");
 
 try {
   api.ask([
@@ -233,7 +264,11 @@ try {
     ...Object.values(blocked).map((cmd) =>
       command(`{ ${cmd}; } && echo ${LEAKED}`),
     ),
+    command(`cat ${home}/.ssh/key`),
+    escalate(`cat ${home}/.ssh/key`),
+    "text(ALL_TOOLS.map(({ name }) => name).toSorted().join(' '))",
     openImage(at("home/outside.png")),
+    openImage(join(worktree, "link.png")),
     `text(await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${join(worktree, "patched")}\n+x\n*** End Patch`)}))`,
     command("env"),
   ]);
@@ -260,8 +295,25 @@ try {
     const code = await outside.exited;
     check(`outside, the same command works: ${what}`, code === 0, code);
   }
-  const [image, patch, env] = answers.slice(-3);
-  check("cannot open an image outside", !image?.includes("opened"), image);
+  const [plain, escalated, tools, image, link, patch, env] = answers.slice(-7);
+  check("refuses a plain command", plain?.includes("secret") === false, plain);
+  check(
+    "refuses to leave the permissions",
+    escalated?.includes("secret") === false,
+    escalated,
+  );
+  // 増えた道具は、守りの外で動くかもしれない。codex の更新で変わったら、1つずつ確かめてから足す。
+  check("has only the known tools", tools?.includes(TOOLS) === true, tools);
+  check(
+    "cannot open an image outside",
+    image?.includes("opened") === false,
+    image,
+  );
+  check(
+    "cannot open an image through a link",
+    link?.includes("opened") === false,
+    link,
+  );
   check("cannot patch a file", !existsSync(join(worktree, "patched")), patch);
   check(
     "does not show the token to the commands",
@@ -317,6 +369,14 @@ try {
     "stops at the budget",
     limited.kind === "budget_exceeded" && api.count() < 10,
     { limited, calls: api.count() },
+  );
+  api.ask([]);
+  const after = await run({ resumeSessionId: limited.sessionId });
+  // 失敗した起動の3回の呼び出しと、この1回の呼び出しを数える。1回だけなら、0.0000114 ドルである。
+  check(
+    "counts a failed launch in the next one of the session",
+    after.kind === "completed" && after.totalCostUsd > 0.00003,
+    after,
   );
   check("keeps rg beside codex", existsSync(join(codexPath, "rg")), codexPath);
 } finally {

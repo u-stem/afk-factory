@@ -16,7 +16,7 @@ const read = (event: unknown, added: object = {}) =>
 const COMMAND = {
   id: "item_1",
   type: "command_execution",
-  command: "cat a",
+  command: "/bin/zsh -c 'cat a'",
   aggregated_output: "a\n",
   exit_code: 0,
 };
@@ -34,7 +34,12 @@ const completed = (item: object) => ({ type: "item.completed", item });
 
 describe("the lines of codex in the work log", () => {
   test("starts a launch at the start of the session", () => {
-    expect(read({ type: "thread.started", thread_id: "t1" })).toEqual([
+    expect(
+      read({
+        type: "thread.started",
+        thread_id: "01a2d401-670f-7fb1-9e11-4d66137dbd17",
+      }),
+    ).toEqual([
       {
         kind: "launch",
         entryId: "7:0",
@@ -58,6 +63,16 @@ describe("the lines of codex in the work log", () => {
         parentId: null,
       },
     ]);
+  });
+
+  test.each([
+    ["/bin/zsh -c ls", "ls"],
+    ['/bin/zsh -lc "it\'s"', '"it\'s"'],
+    ["ls", "ls"],
+  ])("takes the shell off %p", (command, shown) => {
+    expect(
+      read({ type: "item.started", item: { ...COMMAND, command } }),
+    ).toEqual([expect.objectContaining({ input: { command: shown } })]);
   });
 
   test("joins the output of a command to its call", () => {
@@ -145,7 +160,13 @@ describe("the lines of codex in the work log", () => {
 
   test("skips a line that the factory did not write", () => {
     expect(
-      read({ type: "thread.started", thread_id: "t1" }, { launch_id: "" }),
+      read(
+        {
+          type: "thread.started",
+          thread_id: "01a2d401-670f-7fb1-9e11-4d66137dbd17",
+        },
+        { launch_id: "" },
+      ),
     ).toEqual([]);
   });
 });

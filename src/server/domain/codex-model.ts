@@ -43,7 +43,7 @@ const PRICES: Readonly<Record<CodexModel, Price>> = {
 const MILLION = 1_000_000;
 
 /** Codex が知らせる、使ったトークン数。 */
-export type CodexUsage = {
+type CodexUsage = {
   /** 入力の合計。キャッシュから読んだ分と、キャッシュに書いた分を含む。 */
   readonly inputTokens: number;
   readonly cachedInputTokens: number;
@@ -84,7 +84,7 @@ const LEAST_LIMIT_TOKENS = 2;
  * 米ドルの予算を、Codex に渡すトークン数の上限に直す。
  *
  * 単位は、キャッシュを使わない入力の1トークンである。
- * Codex は、キャッシュから読んだ分を上限に数えない(0.180.0 で確かめた)。その分だけ、実際の金額は予算を超えうる。
+ * Codex は、キャッシュから読んだ分を上限に数えない(0.180.0 で確かめた)。キャッシュに書いた分の割り増しも、渡せない。その分だけ、実際の金額は予算を超えうる。
  *
  * @param model 動かすモデル。
  * @param budgetUsd この起動で使ってよい金額。

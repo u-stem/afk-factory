@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,8 @@ import {
 
 const NOW = new Date("2027-01-02T03:04:05.000Z");
 
-const STARTED = { type: "thread.started", thread_id: "t1" };
+const SESSION = "01a2d401-670f-7fb1-9e11-4d66137dbd17";
+const STARTED = { type: "thread.started", thread_id: SESSION };
 const TURN = { type: "turn.started" };
 const MESSAGE = {
   type: "item.completed",
@@ -137,8 +139,8 @@ const run = (overrides: Partial<CodexRequest> = {}, resultGraceMs?: number) =>
   createCodexRunner({
     command: at("bin/codex"),
     loginDir: at("login"),
-    home: at("home"),
-    dataFolders: [at("data")],
+    privateFolders: [at("home"), at("data")],
+    port: () => 23_500,
     emptyGhConfig: at("gh-empty"),
     runsDir: at("runs"),
     env: { PATH: "/usr/bin:/bin", HOME: at("home") },
@@ -159,7 +161,7 @@ describe("a finished launch", () => {
   test("gives the last message and the price of the tokens", async () => {
     expect(await run()).toMatchObject({
       kind: "completed",
-      sessionId: "t1",
+      sessionId: SESSION,
       resultText: "Looks good.",
       totalCostUsd: 3,
       rateLimit: null,
@@ -170,7 +172,7 @@ describe("a finished launch", () => {
     const seen: unknown[] = [];
     await run({ onInit: (init) => void seen.push(init) });
     expect(seen).toEqual([
-      { sessionId: "t1", claudeCodeVersion: null, model: "gpt-6.2-sol" },
+      { sessionId: SESSION, claudeCodeVersion: null, model: "gpt-6.2-sol" },
     ]);
   });
 
@@ -217,8 +219,8 @@ describe("a finished launch", () => {
     expect(config()).toHaveProperty(["permissions", "afk", "filesystem"], {
       ":root": "deny",
       ":minimal": "read",
-      ":tmpdir": "deny",
       ":slash_tmp": "deny",
+      "/private/var/tmp": "deny",
       [at("home")]: "deny",
       [at("login")]: "deny",
       [at("data")]: "deny",
@@ -245,6 +247,25 @@ describe("a finished launch", () => {
       readFileSync(at("token"), "utf8"),
       readFileSync(at("config"), "utf8").includes("run-token"),
     ]).toEqual(["run-token", false]);
+  });
+
+  test("removes the old configurations that a crash left, and keeps the new ones", async () => {
+    const name = (digit: string) =>
+      `afk-${digit.repeat(8)}-0000-4000-8000-000000000000.config.toml`;
+    const hoursAgo = (hours: number) =>
+      new Date(NOW.getTime() - hours * 60 * 60 * 1000);
+    for (const [digit, hours] of [
+      ["a", 25],
+      ["b", 23],
+    ] as const) {
+      writeFileSync(at(`login/${name(digit)}`), "");
+      utimesSync(at(`login/${name(digit)}`), NOW, hoursAgo(hours));
+    }
+    await run();
+    expect(readdirSync(at("login")).toSorted()).toEqual([
+      name("b"),
+      "confinement-check",
+    ]);
   });
 
   test("leaves no configuration behind", async () => {
@@ -341,9 +362,17 @@ describe("a failed launch", () => {
     fakeCodex([STARTED, failed("budget reached")]);
     expect(await run()).toMatchObject({
       kind: "budget_exceeded",
-      sessionId: "t1",
+      sessionId: SESSION,
       totalCostUsd: null,
     });
+  });
+
+  test("lets codex write its record before it ends", async () => {
+    fakeCodex([STARTED, failed("budget reached")], {
+      after: `/bin/sleep 0.2; echo > "${at("record")}"; exit 1`,
+    });
+    await run();
+    expect(existsSync(at("record"))).toBe(true);
   });
 
   test("keeps the message of codex", async () => {
@@ -378,9 +407,11 @@ describe("a failed launch", () => {
 
 describe("the check before the launch", () => {
   test.each([
-    [3, "the commands could still read the login of codex"],
-    [4, "the commands could still write in the working folder"],
+    [3, "the commands could still read outside the working folder"],
+    [4, "the commands could still write"],
     [5, "the commands could not read the working folder"],
+    [6, "the commands could not run rg"],
+    [7, "the commands could still reach a port of this Mac"],
     [9, "codex sandbox failed with exit code 9: odd"],
   ])("does not start codex after the exit code %p", async (code, detail) => {
     fakeCodex([], { check: `echo odd >&2; exit ${code}` });
@@ -390,17 +421,36 @@ describe("the check before the launch", () => {
     ]);
   });
 
-  test.each(["config.toml", "AGENTS.md", "AGENTS.override.md"])(
-    "refuses a %s that would apply to every launch",
-    async (name) => {
-      fakeCodex([]);
-      writeFileSync(at(`login/${name}`), "");
-      expect(await run()).toMatchObject({
-        kind: "error",
-        detail: expect.stringContaining(`${name} must not exist`),
-      });
-    },
-  );
+  test("does not call a check that was stopped a hole", async () => {
+    fakeCodex([], { check: "/bin/sleep 30" });
+    expect(await run({ signal: AbortSignal.timeout(100) })).toMatchObject({
+      kind: "error",
+      detail: "the check of the permissions of codex was stopped",
+    });
+  });
+
+  test("reports that codex cannot start after the check", async () => {
+    fakeCodex([], { check: `/bin/rm -rf "${at("worktree")}"; exit 0` });
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining("codex could not start"),
+    });
+  });
+
+  test.each([
+    ".env",
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "config.toml",
+    "environments.toml",
+  ])("refuses a %s that would apply to every launch", async (name) => {
+    fakeCodex([]);
+    writeFileSync(at(`login/${name}`), "");
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining(`${name} must not exist`),
+    });
+  });
 
   test("refuses a launch that may write", async () => {
     fakeCodex([]);

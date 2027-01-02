@@ -4,6 +4,10 @@ import type { WorkLogLine } from "@/server/domain/work-log";
 import { codexWorkLogLines } from "@/server/infrastructure/agent/codex-work-log";
 import { parseLaunchMarker } from "@/server/infrastructure/agent/launch-marker";
 import { isErrorResult } from "@/server/infrastructure/agent/stream-json";
+import {
+  textOfPart,
+  textPartSchema,
+} from "@/server/infrastructure/agent/text-part";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、作業ログが読むものの形。
 // 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
@@ -45,10 +49,8 @@ const lineSchema = z.discriminatedUnion("type", [
   userSchema,
 ]);
 
-const textSchema = z.object({ type: z.literal("text"), text: z.string() });
-
 const assistantItemSchema = z.discriminatedUnion("type", [
-  textSchema,
+  textPartSchema,
   z.object({ type: z.literal("thinking"), thinking: z.string() }),
   z.object({
     type: z.literal("tool_use"),
@@ -78,12 +80,6 @@ function toIsoTime(value: unknown): string | null {
 // サブエージェントの中で出た行は、親の道具の呼び出しの ID を持つ。
 function parentIdOf(parent: unknown): string | null {
   return typeof parent === "string" && parent !== "" ? parent : null;
-}
-
-// 結果の項目は、文の項目なら文を、ほかの種類の項目なら null にする。
-function resultPart(item: unknown): string | null {
-  const text = textSchema.safeParse(item);
-  return text.success ? text.data.text : null;
 }
 
 // 件の鍵。行のファイルの中の位置(バイト)と、行の中の項目の位置を、`:` でつなぐ。
@@ -229,7 +225,7 @@ export function parseWorkLogLine(
             kind: "tool_result",
             id: item.data.tool_use_id,
             content:
-              typeof content === "string" ? content : content.map(resultPart),
+              typeof content === "string" ? content : content.map(textOfPart),
             error: item.data.is_error,
           },
         ];

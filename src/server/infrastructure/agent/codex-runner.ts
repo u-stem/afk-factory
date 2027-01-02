@@ -3,9 +3,10 @@ import {
   appendFileSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,12 +28,10 @@ import { codexEnv } from "@/server/infrastructure/agent/agent-env";
 import {
   endedOutcome,
   startAgentProcess,
+  type StartFailure,
   superviseAgent,
 } from "@/server/infrastructure/agent/agent-process";
-import {
-  CODEX_PERMISSIONS,
-  codexConfigText,
-} from "@/server/infrastructure/agent/codex-config";
+import { codexConfigText } from "@/server/infrastructure/agent/codex-config";
 import {
   codexFailure,
   parseCodexLine,
@@ -42,12 +41,13 @@ import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import { realPath } from "@/server/infrastructure/real-path";
 
 type RunnerOptions = {
   readonly command: string;
   readonly loginDir: string;
-  readonly home: string;
-  readonly dataFolders: readonly string[];
+  readonly privateFolders: readonly string[];
+  readonly port: () => number;
   readonly emptyGhConfig: string;
   readonly runsDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -78,20 +78,54 @@ const RESULT_GRACE_MS = 10_000;
 
 // ログインのフォルダにあると、どの起動にも重なるファイル。起動ごとの設定では、読ませないようにできない(0.180.0 で確かめた)。
 // 知らないうちに効くのを防ぐため、あれば起動を断る。利用者が置いたものかもしれないので、消さない。
-const SHARED_FILES = ["config.toml", "AGENTS.md", "AGENTS.override.md"];
+const SHARED_FILES = [
+  ".env",
+  "AGENTS.md",
+  "AGENTS.override.md",
+  "config.toml",
+  "environments.toml",
+];
+
+// 起動ごとの設定のファイルの名前の形。サーバーが落ちると残るので、次の起動が、古いものを消す。
+// 開発と本番のサーバーが、ログインのフォルダを分け合うので、ほかのサーバーが今使っている、新しいものは残す。
+const PROFILE_FILE = /^afk-[0-9a-f-]{36}\.config\.toml$/;
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+function removeStaleProfiles(loginDir: string, now: Date): void {
+  for (const name of readdirSync(loginDir)) {
+    const file = join(loginDir, name);
+    if (
+      PROFILE_FILE.test(name) &&
+      now.getTime() - statSync(file).mtimeMs > STALE_MS
+    ) {
+      rmSync(file, { force: true });
+    }
+  }
+}
 
 // 守りの確かめの、目印のファイルの名前。ログインのフォルダに置くので、コマンドからは読めないはずである。
 const CANARY = "confinement-check";
 
-// `$1` を読めるか、作業のフォルダに書ければ、守りが効いていない。作業のフォルダを読めなければ、作業ができない。
+// 次のどれかができれば、守りが効いていない。
+// - ログインのフォルダの `$1` か、断る規則を個別に書いていない `/Users` を読む
+// - 作業のフォルダと、codex が黙って書かせる共有の一時フォルダに、`$2` の名前で書く
+// - このサーバーのポート(`$3`)につなぐ
+// 作業のフォルダを読めないか、`rg` が動かなければ、作業ができない。
 const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
-/usr/bin/touch "$2" 2>/dev/null && { /bin/rm -f "$2"; exit 4; }
-/bin/ls . >/dev/null 2>&1 || exit 5`;
+/bin/ls /Users >/dev/null 2>&1 && exit 3
+for dir in . /private/tmp /private/var/tmp; do
+  /usr/bin/touch "$dir/$2" 2>/dev/null && { /bin/rm -f "$dir/$2"; exit 4; }
+done
+/usr/bin/nc -z -w 1 127.0.0.1 "$3" >/dev/null 2>&1 && exit 7
+/bin/ls . >/dev/null 2>&1 || exit 5
+rg --version >/dev/null 2>&1 || exit 6`;
 
 const PROBLEMS: ReadonlyMap<number, string> = new Map([
-  [3, "the commands could still read the login of codex"],
-  [4, "the commands could still write in the working folder"],
+  [3, "the commands could still read outside the working folder"],
+  [4, "the commands could still write"],
   [5, "the commands could not read the working folder"],
+  [6, "the commands could not run rg"],
+  [7, "the commands could still reach a port of this Mac"],
 ]);
 
 // 拡張が書いた、読むだけの起動の MCP の設定のうち、読むもの。
@@ -131,19 +165,10 @@ function readMcp(request: CodexRequest): McpConnection {
   return { servers, token };
 }
 
-// リンクをたどった後のパス。codex は、たどった後のパスで比べる。開発の置き場など、まだないものは、そのまま使う。
-function real(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-}
-
 // コマンドの側から要る、codex 自身のファイル。画像を開く道具は本体を、シェルは同梱の `rg` を動かす。
 // 入ったフォルダごとは読ませない。`~/.local/bin` に入れた人の、`~/.local` の全体が読めてしまうため。
 function ownFiles(command: string): string[] {
-  const binary = real(command);
+  const binary = realPath(command);
   return [binary, join(dirname(dirname(binary)), "codex-path")];
 }
 
@@ -164,6 +189,7 @@ function prepare(options: RunnerOptions, request: CodexRequest): Prepared {
     const file = join(loginDir, name);
     if (existsSync(file)) throw new Error(`${file} must not exist`);
   }
+  removeStaleProfiles(loginDir, options.clock.now());
   const mcp = readMcp(request);
   const env = codexEnv({ ...options, mcpToken: mcp.token });
   const command = Bun.which(options.command, {
@@ -192,10 +218,10 @@ function prepare(options: RunnerOptions, request: CodexRequest): Prepared {
         ),
         readable: [
           ...ownFiles(command),
-          realpathSync(request.cwd),
-          ...(request.readableFiles ?? []).map(real),
+          realPath(request.cwd),
+          ...(request.readableFiles ?? []).map(realPath),
         ],
-        denied: [options.home, loginDir, ...options.dataFolders].map(real),
+        denied: [loginDir, ...options.privateFolders].map(realPath),
         mcpServers: mcp.servers,
       }),
       { mode: 0o600 },
@@ -250,43 +276,49 @@ function codexArgs(
   ];
 }
 
-// 守りが効いているかを、モデルを呼ばずに、同じ設定で確かめる。効いていなければ、その理由を返す。
+// 守りが効いているかを、モデルを呼ばずに、同じ設定で確かめる。権限プロファイルは名指しせず、起動と同じく、設定の既定に選ばせる。効いていなければ、その理由を返す。
 async function findHole(
   options: RunnerOptions,
   request: CodexRequest,
   { command, profile, env }: Prepared,
-): Promise<string | undefined> {
+): Promise<StartFailure | undefined> {
   const result = await runCommandResult(
     [
       command,
       "sandbox",
       "--profile",
       profile,
-      "--permission-profile",
-      CODEX_PERMISSIONS,
       "--",
       "/bin/sh",
       "-c",
       CHECK,
       "afk-check",
       join(options.loginDir, CANARY),
-      join(request.cwd, `.${profile}`),
+      `.${profile}`,
+      String(options.port()),
     ],
     {
       cwd: request.cwd,
       env,
-      timeoutMs: CHECK_TIMEOUT_MS,
+      timeoutMs: Math.min(CHECK_TIMEOUT_MS, request.timeoutMs),
       registry: options.registry,
+      signal: request.signal,
     },
   );
+  // 止める合図でも、時間切れでも、同じ答えになる。守りが効いていないとは言えないので、`sandbox_failed` にしない。
   if (typeof result === "string") {
-    return `the check of the permissions of codex was ${result}`;
+    return {
+      kind: "error",
+      problem: `the check of the permissions of codex was ${result}`,
+    };
   }
   if (result.exitCode === 0) return undefined;
-  return (
-    PROBLEMS.get(result.exitCode) ??
-    `codex sandbox failed with exit code ${result.exitCode}: ${result.stderr.trim()}`
-  );
+  return {
+    kind: "sandbox_failed",
+    problem:
+      PROBLEMS.get(result.exitCode) ??
+      `codex sandbox failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+  };
 }
 
 // 答えの形を渡した起動の、最後の文。JSON として読めなければ undefined。
@@ -323,8 +355,9 @@ function createReader(
   let answer = "";
   const open = new Set<string>();
   const counts = { reads: 0, matched: 0, unknown: 0 };
+  // 失敗でも、自分で終わるのを待つ。セッションの記録を書き終えないと、続ける起動が、使った量を数え落とすため。
   const ended = (detail: string, kind: "budget_exceeded" | "error") => ({
-    stop: {
+    finish: (): AgentOutcome => ({
       kind,
       sessionId,
       // 失敗の知らせは、使った量を持たない。同じセッションの次の結果が、合計として持つ。
@@ -332,7 +365,7 @@ function createReader(
       detail,
       durationMs: elapsed(),
       rateLimit: null,
-    } satisfies AgentOutcome,
+    }),
   });
   return {
     sessionId: () => sessionId,
@@ -406,13 +439,17 @@ function createReader(
  * 外の場所は、読んだ後に数えるのではなく、権限プロファイルで読ませない。
  * 起動のたびに、同じ設定でコマンドを1つ動かし、守りが効いていなければ、モデルを呼ばずに `sandbox_failed` にする。
  *
+ * 道具の呼び出しを断る起動(`denyToolCalls`)と、道具を渡さない起動でも、読む道具は残る。codex には、道具を渡さない方法がないため。
+ * どの起動も読むだけなので、守りは変わらない。
+ *
  * 標準出力は、1行ずつ、時刻と起動の印を足して `logFile` に追記する。
  * 金額は、使ったトークン数を API の価格で換算したもので、セッションの合計である(`codexCostUsd`)。
  * 時間切れ、停止、後始末は、`superviseAgent` に任せる。
  *
  * @param options `command` は実行する codex のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CODEX_HOME`)。起動ごとの設定も、ここに書いて、終わったら消す。
- *   `home` は利用者のホーム、`dataFolders` はファクトリーのデータの置き場。どちらも、コマンドに読ませない。
+ *   `privateFolders` は、コマンドに読ませないフォルダ。利用者のホーム、ファクトリーのデータの置き場、OS の一時フォルダである。
+ *   `port` は、このサーバーのポート。待ち受けを始めた後に決まるので、使うときに読む。守りの確かめが、つなげないことを見る。
  *   `emptyGhConfig`、`runsDir`、`env` は、子の環境を作る値(`codexEnv`)。
  *   `clock` は、行に足す時刻。`registry` があれば、動いている間の止め方を登録する。
  *   `resultGraceMs` は、結果を受けてから終わりを待つミリ秒。省くと10秒。
@@ -457,7 +494,7 @@ async function runCodex(
   }
   try {
     const hole = await findHole(options, request, prepared);
-    if (hole !== undefined) return notStarted("sandbox_failed", hole);
+    if (hole !== undefined) return notStarted(hole.kind, hole.problem);
     const started = startAgentProcess({
       argv: lowPriorityArgv(codexArgs(prepared, request)),
       env: prepared.env,
@@ -476,7 +513,8 @@ async function runCodex(
         return reader.onLine(line);
       },
       graceMs: options.resultGraceMs ?? RESULT_GRACE_MS,
-      timeoutMs: request.timeoutMs,
+      // 守りの確かめも、渡された時間のうちに数える。
+      timeoutMs: Math.max(1, request.timeoutMs - elapsed()),
       signal: request.signal,
       registry: options.registry,
     });

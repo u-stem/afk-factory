@@ -10,8 +10,16 @@ const line = (value: unknown) => JSON.stringify(value);
 describe("parseCodexLine", () => {
   test("reads the ID of the session", () => {
     expect(
-      parseCodexLine(line({ type: "thread.started", thread_id: "t1" })),
-    ).toEqual({ type: "thread.started", thread_id: "t1" });
+      parseCodexLine(
+        line({
+          type: "thread.started",
+          thread_id: "01a2d401-670f-7fb1-9e11-4d66137dbd17",
+        }),
+      ),
+    ).toEqual({
+      type: "thread.started",
+      thread_id: "01a2d401-670f-7fb1-9e11-4d66137dbd17",
+    });
   });
 
   test("reads the tokens of a finished turn", () => {
@@ -52,6 +60,12 @@ describe("parseCodexLine", () => {
         line({ type: "item.completed", item: { id: "i", type: "web_search" } }),
       ),
     ).toEqual({ type: "unknown", name: "web_search" });
+  });
+
+  test("does not take a session ID that could be read as an option", () => {
+    expect(
+      parseCodexLine(line({ type: "thread.started", thread_id: "--sandbox" })),
+    ).toEqual({ type: "unknown", name: "thread.started" });
   });
 
   test("calls a broken line unknown", () => {

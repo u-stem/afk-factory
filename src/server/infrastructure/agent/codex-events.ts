@@ -59,7 +59,8 @@ const usageSchema = z
   }));
 
 const eventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("thread.started"), thread_id: z.string().min(1) }),
+  // 起動の引数に置く値なので、形を確かめる。
+  z.object({ type: z.literal("thread.started"), thread_id: z.uuid() }),
   z.object({ type: z.literal("turn.started") }),
   z.object({ type: z.literal("turn.completed"), usage: usageSchema }),
   z.object({
@@ -75,7 +76,7 @@ const eventSchema = z.discriminatedUnion("type", [
 ]);
 
 /** 出力の1行。`unknown` は、知らない種類か、形が合わない行。 */
-export type CodexEvent =
+type CodexEvent =
   | z.infer<typeof eventSchema>
   | { readonly type: "unknown"; readonly name: string };
 
@@ -112,6 +113,7 @@ export function parseCodexLine(line: string): CodexEvent {
  * 契約の利用の上限も `error` にする。`usage_limited` にすると、claude の作業まで、新しい着手を控えるため。
  *
  * @param message `turn.failed` の文。
+ * @returns ファクトリーが渡した上限に達したときだけ `budget_exceeded`。
  */
 export function codexFailure(message: string): "budget_exceeded" | "error" {
   return message === "budget reached" ? "budget_exceeded" : "error";

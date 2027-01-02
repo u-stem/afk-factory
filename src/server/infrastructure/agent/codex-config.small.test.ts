@@ -22,8 +22,8 @@ describe("codexConfigText", () => {
     expect(read()).toHaveProperty(["permissions", "afk", "filesystem"], {
       ":root": "deny",
       ":minimal": "read",
-      ":tmpdir": "deny",
       ":slash_tmp": "deny",
+      "/private/var/tmp": "deny",
       "/home/me": "deny",
       "/runs/r1/worktree": "read",
     });
@@ -42,7 +42,7 @@ describe("codexConfigText", () => {
   test("keeps the instructions as they are before the note on the tools", () => {
     expect(read()).toHaveProperty(
       "developer_instructions",
-      expect.stringMatching(/^Say "hi"\n\n# 道具の読み替え\n/),
+      expect.stringMatching(/^Say "hi"\n\n# ツールの読み替え\n/),
     );
   });
 

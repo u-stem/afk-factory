@@ -1,7 +1,7 @@
 import { codexBudget, type CodexModel } from "@/server/domain/codex-model";
 
-/** 起動ごとの設定の中の、権限プロファイルの名前。 */
-export const CODEX_PERMISSIONS = "afk";
+// 起動ごとの設定の中の、権限プロファイルの名前。
+const CODEX_PERMISSIONS = "afk";
 
 /** MCP の接続の値を渡す環境変数。codex だけが読み、codex が動かすコマンドには渡さない。 */
 export const CODEX_MCP_TOKEN_ENV = "AFK_MCP_TOKEN";
@@ -12,14 +12,14 @@ const EMPTY_HOME = "/var/empty";
 
 // 理由: 指示と頼みの文は、claude の道具の名前で書いてある。読み替えを渡さないと、ない道具を探して、読まずに終わることがあるため。
 // 消してよい条件: 読み替えを外したレビューで、ファイルと差分を今と同じだけ読むことを確かめたとき。
-const TOOL_NOTE = `# 道具の読み替え
+const TOOL_NOTE = `# ツールの読み替え
 
-- 指示と頼みの文にある道具の名前は、次のように読み替えてください。
+- 指示と依頼の文にあるツールの名前は、次のように読み替えてください。
   - \`Read\`: シェルの \`cat\` か \`sed -n\`。画像を開くときは \`view_image\`
   - \`Grep\`: シェルの \`rg\`
   - \`Glob\`: シェルの \`rg --files\`
-  - \`mcp__afk-github__\` で始まる道具: \`mcp__afk_github__\` で始まる同じ名前の道具
-- 読めるのは、作業のフォルダと、頼みの文が場所を示したファイルだけです。git は使えません。`;
+  - \`mcp__afk-github__\` で始まるツール: \`mcp__afk_github__\` で始まる同じ名前のツール
+- 読めるのは、作業のフォルダと、依頼の文が場所を示したファイルだけです。git は使えません。`;
 
 /** 起動ごとの設定を作るための値。 */
 export type CodexLaunchConfig = {
@@ -46,7 +46,8 @@ function text(value: string): string {
  *
  * - コマンドと、codex の画像を開く道具は、`readable` だけを読める。どこにも書けず、ネットワークにもつながらない
  *   - 広いパスの規則より、細かいパスの規則が勝つ
- *   - `:minimal` は、OS の道具の場所である。一時フォルダも含むので、別に断る
+ *   - `:minimal` は、OS の道具の場所である。OS のログと設定も含み、断る規則を足しても読めたままである(0.180.0 で確かめた)
+ *   - 共有の一時フォルダ(`/private/tmp` と `/private/var/tmp`)には、codex が黙って書かせるので、別に断る
  * - 利用者とリポジトリの指示(`AGENTS.md`)、skill、フック、plugin は読ませない
  * - 環境変数は、シェルに要るものだけを、コマンドに渡す
  * - 使ってよい量は、トークン数で渡す(`codexBudget`)
@@ -105,6 +106,8 @@ HOME = "${EMPTY_HOME}"
 
 [features]
 apps = false
+browser_use = false
+computer_use = false
 goals = false
 hooks = false
 image_generation = false
@@ -122,8 +125,8 @@ sampling_token_weight = ${outputWeight.toFixed(4)}
 [permissions.${CODEX_PERMISSIONS}.filesystem]
 ":root" = "deny"
 ":minimal" = "read"
-":tmpdir" = "deny"
 ":slash_tmp" = "deny"
+"/private/var/tmp" = "deny"
 ${files.join("\n")}
 
 [permissions.${CODEX_PERMISSIONS}.network]

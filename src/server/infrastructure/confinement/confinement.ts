@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -12,6 +12,7 @@ import {
 import { makeOwnFolder } from "@/server/infrastructure/own-folder";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import { realPath } from "@/server/infrastructure/real-path";
 
 const CHECK_TIMEOUT_MS = 10_000;
 
@@ -91,18 +92,9 @@ const PRIVATE_PATHS = [
   "Library/WebKit",
 ];
 
-// リンクをたどった後のパス。`sandbox-exec` は、たどった後のパスで比べる。なければ、そのまま使う。
-function real(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-}
-
 // ファイルのパス。まだないこともあるので、フォルダだけをたどる。
 function realFile(path: string): string {
-  return join(real(dirname(path)), basename(path));
+  return join(realPath(dirname(path)), basename(path));
 }
 
 /** コマンドを、囲いの中で動かす形にするもの。 */
@@ -201,24 +193,26 @@ export function createConfinement(options: {
     options.command,
     "-p",
     confinementProfile({
-      userHome: real(options.home),
-      privatePaths: PRIVATE_PATHS.map((name) => real(join(options.home, name))),
-      dataFolders: options.dataFolders.map(real),
-      worktree: real(paths.worktree),
-      clone: real(paths.clone),
-      home: real(paths.home),
-      outputs: real(paths.outputs),
-      runFolders: paths.runFolders.map(real),
-      cacheDir: real(cacheDir),
+      userHome: realPath(options.home),
+      privatePaths: PRIVATE_PATHS.map((name) =>
+        realPath(join(options.home, name)),
+      ),
+      dataFolders: options.dataFolders.map(realPath),
+      worktree: realPath(paths.worktree),
+      clone: realPath(paths.clone),
+      home: realPath(paths.home),
+      outputs: realPath(paths.outputs),
+      runFolders: paths.runFolders.map(realPath),
+      cacheDir: realPath(cacheDir),
       databaseFiles: [
         realFile(options.databasePath),
-        real(options.databasePath),
+        realPath(options.databasePath),
       ],
       readableFolders: [
-        ...options.readableFolders.map(real),
+        ...options.readableFolders.map(realPath),
         ...claude.readableFolders,
       ],
-      systemTempFolders: options.systemTempFolders.map(real),
+      systemTempFolders: options.systemTempFolders.map(realPath),
       claudeTemp: claude.claudeTemp,
       deniedPorts: options.deniedPorts(),
     }),
@@ -245,11 +239,11 @@ export function createConfinement(options: {
       const prefix = join(launch.dir, "confine.sh");
       mkdirSync(temp, { recursive: true });
       const argv = enter(paths, {
-        claudeTemp: real(temp),
+        claudeTemp: realPath(temp),
         readableFolders: [
           SHELL_SNAPSHOTS,
-          ownSessions(real(paths.worktree)),
-        ].map((name) => join(real(launch.loginDir), name)),
+          ownSessions(realPath(paths.worktree)),
+        ].map((name) => join(realPath(launch.loginDir), name)),
       });
       writeFileSync(
         prefix,
