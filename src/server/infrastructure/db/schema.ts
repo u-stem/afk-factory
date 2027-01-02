@@ -242,7 +242,7 @@ export const runs = sqliteTable(
     heldAt: integer("held_at", { mode: "timestamp_ms" }),
     // push を承認したコミット。承認していなければ NULL。止め直すときに NULL に戻す。
     pushAllowedSha: text("push_allowed_sha"),
-    // 人が承認した時刻。UTC のミリ秒。承認していなければ NULL。
+    // push を承認した時刻。UTC のミリ秒。承認していなければ NULL。
     pushAllowedAt: integer("push_allowed_at", { mode: "timestamp_ms" }),
     // push の承認を送った入口(`DecisionEntry`)。承認がないか、記録を始める前の承認は null。CHECK は付けない。
     pushAllowedEntry: text("push_allowed_entry"),

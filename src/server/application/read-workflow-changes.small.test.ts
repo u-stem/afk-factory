@@ -257,4 +257,22 @@ describe("createReadWorkflowChanges", () => {
       "too_large",
     ]);
   });
+
+  test("still shows a small file after one that passes the limit alone", async () => {
+    const diffs = {
+      large: `+${"x".repeat(WORKFLOW_DIFF_MAX_CHARS)}`,
+      small: "+on: push",
+    };
+
+    const files = await filesOf({
+      files: Object.keys(diffs).map((path) =>
+        entry({ path, added: 1, deleted: 0 }),
+      ),
+      diff: Object.entries(diffs)
+        .map(([path, line]) => section(path, [line]))
+        .join(""),
+    });
+
+    expect(files.map(({ unread }) => unread)).toEqual(["too_large", null]);
+  });
 });

@@ -373,7 +373,23 @@ beforeEach(async () => {
     // git を読む部品は、`read-workflow-changes.small.test.ts` が確かめる。ここは、保存先との組み立てを見る。
     readWorkflowChanges: async () => ({
       ok: true,
-      value: { head: HELD_SHA, files: [], omitted: 0 },
+      value: {
+        head: HELD_SHA,
+        files: [
+          {
+            path: ".github/workflows/ci.yml",
+            change: "modified",
+            kind: "file",
+            modeChange: null,
+            added: 1,
+            deleted: 0,
+            diff: "+on: push\n",
+            hiddenCharacters: 0,
+            unread: null,
+          },
+        ],
+        omitted: 0,
+      },
     }),
     approvePush: createApprovePush({
       workItems: repository,

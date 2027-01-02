@@ -114,10 +114,11 @@ function describeFiles(
     if (!agrees(file, own)) return describeFile(file, null, 0, "unreadable");
     // 行の終わりを、最後の行にも付ける。CRLF のファイルの、行末の CR を、隠れた文字に数えないため。
     const shown = showHiddenCharacters(own.map((line) => `${line}\n`).join(""));
+    if (total + shown.text.length > WORKFLOW_DIFF_MAX_CHARS) {
+      return describeFile(file, null, 0, "too_large");
+    }
     total += shown.text.length;
-    return total > WORKFLOW_DIFF_MAX_CHARS
-      ? describeFile(file, null, 0, "too_large")
-      : describeFile(file, shown.text, shown.count, null);
+    return describeFile(file, shown.text, shown.count, null);
   });
 }
 

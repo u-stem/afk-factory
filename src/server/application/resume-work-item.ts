@@ -25,7 +25,7 @@ export type ResumeWorkItem = (id: string) => ResumeWorkItemResult;
  * 2度押しても、最初に押した時刻を残す。押した順に再開するため。
  * 要件か設計の門で、まだ承認していない文書の実行は、何も書かずに `not_resumable` にする。再開しても、実行が同じ理由で止め直すだけで、
  * 「再開」を押した時刻を書くと、画面の承認の節と、人の出番の知らせと、確認待ちの数から外れてしまうため。承認は、画面の「この要件で進める」「この設計で進める」と、MCP の `approve_document` だけが書く。
- * CI のファイルの変更で止めた実行(`ci_files_changed`)も、人がまだ承認していなければ(`pushAllowedSha` がないか、`heldSha` と違えば)、同じく `not_resumable` にする。
+ * CI のファイルの変更で止めた実行(`ci_files_changed`)も、まだ承認していなければ(`pushAllowedSha` がないか、`heldSha` と違えば)、同じく `not_resumable` にする。
  * 承認していないのに「再開」を押した時刻を書くと、画面は承認したと言ってしまうため。承認は、画面の「承認して進める」と、任せる間の MCP の入口(`approve_workflow_changes`)だけが書く。
  *
  * @param deps タスクと実行と要件と設計の保存先、時刻の ports、受け付けた後に呼ぶ関数。
