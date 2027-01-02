@@ -45,7 +45,7 @@ test("a shorter time is saved only after the loss is confirmed", async ({
   await expect(dialog).toContainText(
     "中止した作業のフォルダを1件削除しますか？",
   );
-  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await dialog.getByRole("button", { name: "キャンセル" }).press("Enter");
   await expect(dialog).toBeHidden();
   await expect(select).toHaveText("14日");
   await expect(select).toBeFocused();
@@ -55,7 +55,7 @@ test("a shorter time is saved only after the loss is confirmed", async ({
   await expect(dialog).toContainText(
     "中止した作業のフォルダを2件削除しますか？",
   );
-  await dialog.getByRole("button", { name: "削除する" }).click();
+  await dialog.getByRole("button", { name: "削除する" }).press("Enter");
   await expect(select).toHaveText("3日");
   await expect.poll(() => savedDays(factory.url)).toBe(3);
 

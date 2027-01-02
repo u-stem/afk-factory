@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import type { ActionControl } from "@/client/features/work-items/hooks/use-item-action";
-import { acceptsActionClick } from "@/client/features/work-items/lib/item-actions";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { acceptsActionClick } from "@/client/lib/action-click";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 

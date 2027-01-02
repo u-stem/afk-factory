@@ -11,9 +11,9 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page } from "@playwright/test";
 
-import { ACTION_ARRIVAL_GUARD_MS } from "@/client/features/work-items/lib/item-actions";
+import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/action-click";
 
-import { flow, openScreen, PHONE } from "./screen";
+import { flow, openScreen, PHONE, pressTwiceInHaste } from "./screen";
 
 test.use(PHONE);
 
@@ -225,21 +225,7 @@ test("a tap on the approval that comes up under a hurried finger approves nothin
   const sent = await countApprovals(page);
   await openScreen(page, showcasePath(DESIGN_GATE), /./);
 
-  // 2度目の押下は、面が現れた最初のコマに、ページの中で起こす。外から押すと、間に合わないことがある。
-  await decide(page).evaluate(async (button) => {
-    if (button instanceof HTMLElement) button.click();
-    for (;;) {
-      await new Promise(requestAnimationFrame);
-      const approval = [
-        ...document.querySelectorAll("[data-sheet] button"),
-      ].find((candidate) => candidate.textContent === "この設計で進める");
-      if (approval === undefined) continue;
-      approval.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
-      );
-      return;
-    }
-  });
+  await pressTwiceInHaste(decide(page), "この設計で進める");
 
   await page.waitForTimeout(ACTION_ARRIVAL_GUARD_MS);
   expect(sent).toHaveLength(0);

@@ -9,7 +9,7 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page, Route } from "@playwright/test";
 import { DESIGN_REDONE_TITLE } from "@tools/showcase/gate-document-fixtures";
 
-import { ACTION_ARRIVAL_GUARD_MS } from "@/client/features/work-items/lib/item-actions";
+import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/action-click";
 
 import { settledTop } from "./bottom-sheet";
 import { openScreen } from "./screen";

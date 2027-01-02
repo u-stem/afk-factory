@@ -1,14 +1,17 @@
 /**
  * 確認のダイアログが、開いて、取り消して閉じられることを確かめる。
  *
- * 実行のボタンは押さない。確かめるのは、フォーカスと、取り消した後に何も変わらないことである。
+ * 実行のボタンは、受け付けないことを確かめるときだけ押す。確かめるのは、フォーカスと、取り消した後に何も変わらないことである。
  * 決まりの SSOT は docs/ui/detail.md の「PR を閉じるダイアログ」と、docs/ui/principles.md の「削除」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 
-import { openScreen } from "./screen";
+import { openScreen, PHONE, pressTwiceInHaste } from "./screen";
+
+/** 受け付けない間が過ぎ、削除を送るなら送り終えるまで待つ長さ(ms)。 */
+const SETTLE_MS = 800;
 
 test("the dialog to close a pull request starts on Cancel and Escape returns to the button", async ({
   page,
@@ -89,7 +92,7 @@ test("cancelling the confirmation to delete a product keeps the product", async 
   await expect(
     dialog.getByRole("button", { name: "キャンセル" }),
   ).toBeFocused();
-  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await dialog.getByRole("button", { name: "キャンセル" }).press("Enter");
 
   await expect(dialog).toBeHidden();
   await expect(remove).toBeFocused();
@@ -99,3 +102,34 @@ test("cancelling the confirmation to delete a product keeps the product", async 
       .getByRole("link", { name: "ブログ" }),
   ).toBeVisible();
 });
+
+for (const [where, viewport] of [
+  ["in the middle of a wide window", { width: 1280, height: 720 }],
+  ["from the bottom of a phone", PHONE.viewport],
+] as const) {
+  test(`a hurried second press does not confirm a deletion that opens ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const deleted: string[] = [];
+    await page.route("**/api/products/*", async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      deleted.push(route.request().url());
+      await route.fulfill({ status: 500, json: {} });
+    });
+    await openScreen(
+      page,
+      showcasePath("/products/:blog/settings"),
+      "ブログの設定",
+    );
+    const remove = page.getByRole("button", { name: "削除", exact: true });
+
+    await pressTwiceInHaste(remove, "削除する");
+
+    await page.waitForTimeout(SETTLE_MS);
+    expect(deleted).toHaveLength(0);
+    await expect(
+      page.getByRole("alertdialog", { name: "「ブログ」を削除しますか？" }),
+    ).toBeVisible();
+  });
+}

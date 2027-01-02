@@ -2,6 +2,7 @@ import { m } from "motion/react";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
+import { ArrivalGuard } from "@/client/components/arrival-guard";
 import { BottomSheet, SheetActions } from "@/client/components/bottom-sheet";
 import {
   AlertDialog,
@@ -41,6 +42,7 @@ export function ConfirmButton({
  * 広い幅では、画面の中央に出す。スマホの幅では、下から出る面にし、実行のボタンを上、「キャンセル」を下に置く。
  * 開いたときのフォーカスは、広い幅では「キャンセル」に、下から出る面では面そのものに置く。実行を、Enter の押し間違えで選ばないため。
  * 下から出る面は、下へ払う、外側を押す、×を押す、のどれでも、実行せずに閉じる。
+ * どちらの形でも、現れてすぐのポインターの押下は受け付けない(`ArrivalGuard`)。開くボタンを2度押した指の下に、実行のボタンが来ることがあるため。
  * 開いている間は、幅が変わっても(スマホを横に倒すなど)形を替えない。替えると作り直しになり、選んだものが消えるため。
  *
  * @param cancelRef 「キャンセル」のボタン。開き直したときに、使う側がフォーカスを移すのに使う。
@@ -152,16 +154,18 @@ export function ConfirmDialog({
             </AlertDialogHeader>
             {children?.(false)}
             <AlertDialogFooter>
-              <AlertDialogPrimitive.Cancel asChild>
-                <Button
-                  asChild
-                  variant="outline"
-                  className={MOTION_BUTTON_TRANSITION}
-                >
-                  <m.button {...cancelButton}>キャンセル</m.button>
-                </Button>
-              </AlertDialogPrimitive.Cancel>
-              {action}
+              <ArrivalGuard>
+                <AlertDialogPrimitive.Cancel asChild>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className={MOTION_BUTTON_TRANSITION}
+                  >
+                    <m.button {...cancelButton}>キャンセル</m.button>
+                  </Button>
+                </AlertDialogPrimitive.Cancel>
+                {action}
+              </ArrivalGuard>
             </AlertDialogFooter>
           </>,
         )}
