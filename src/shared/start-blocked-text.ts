@@ -22,7 +22,7 @@ export type StartBlockedReason =
 /**
  * 着手を止めている理由と、してほしいことの文。ファクトリーの知らせと、ブラウザの通知が使う。文の終わりの「。」は、出す側が決める。
  *
- * 前の2つは、ログインの問題の文である。
+ * 前の3つは、claude か codex のログインの問題の文である(`isLoginReason`)。
  */
 export const START_BLOCKED_TEXTS = {
   not_logged_in: "claude にログインしてください",

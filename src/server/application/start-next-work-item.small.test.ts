@@ -799,7 +799,7 @@ function setUp(options: Options = {}) {
     codexLogin: {
       check: async () => {
         codex.checks += 1;
-        return codex.loggedIn;
+        return codex.loggedIn ? "logged_in" : "logged_out";
       },
     },
     leakScanner: {

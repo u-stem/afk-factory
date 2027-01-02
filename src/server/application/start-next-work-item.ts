@@ -433,7 +433,7 @@ export function createStartNextWorkItem(
       GH_LOGIN_CACHE_MS,
     ),
     codexLoggedIn: cachedPass(
-      () => deps.codexLogin.check(),
+      async () => (await deps.codexLogin.check()) === "logged_in",
       deps.clock,
       CODEX_LOGIN_CACHE_MS,
     ),

@@ -17,6 +17,7 @@ import {
   CI_FAILURE_CAUSES,
   CI_REPAIR_REASONS,
 } from "@/server/domain/ci-repair";
+import { CODEX_LOGIN_STATES } from "@/server/domain/codex-login-state";
 import { TURN_TIMINGS } from "@/server/domain/design-decision";
 import type { MockupSummary } from "@/server/domain/design-mockup";
 import {
@@ -458,7 +459,7 @@ const attention = z.discriminatedUnion("kind", [
 export const factoryStatus = z.object({
   settings: z.object({ autoRun: z.boolean() }),
   login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
-  codexLogin: z.object({ loggedIn: z.boolean() }).nullable(),
+  codexLogin: z.object({ state: z.enum(CODEX_LOGIN_STATES) }).nullable(),
   running: z.boolean(),
   inFlight: z.boolean(),
   hold: z.object({ until: isoTime }).nullable(),

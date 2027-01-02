@@ -374,7 +374,7 @@ type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
 
 const FACTORY: Factory = {
   settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true, budgetUsd: 77 },
-  codexLogin: { loggedIn: false, command: CODEX_LOGIN_COMMAND },
+  codexLogin: { state: "logged_out", command: CODEX_LOGIN_COMMAND },
   login: {
     loggedIn: true,
     expiresAt: new Date("2026-12-20T00:00:00.000Z"),
@@ -3699,7 +3699,7 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toEqual({
       settings: { autoRun: true },
-      codexLogin: { loggedIn: false },
+      codexLogin: { state: "logged_out" },
       login: { loggedIn: true, expiresAt: "2026-12-20T00:00:00.000Z" },
       running: true,
       inFlight: true,

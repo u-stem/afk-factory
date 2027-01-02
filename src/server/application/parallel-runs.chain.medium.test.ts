@@ -195,7 +195,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
     },
     git: { branchTaken: async () => false },
     ghLogin: { check: async () => true },
-    codexLogin: { check: async () => true },
+    codexLogin: { check: async () => "logged_in" },
     leakScanner: { available: async () => true },
     checkRepository: async (_productId, fullName) => ({
       kind: "allowed",

@@ -35,6 +35,7 @@ import type {
   ChangeRequest,
   ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -180,8 +181,8 @@ const LOGGED_IN: LoginAnswer = { loggedIn: true, expiresAt: EXPIRES_AT };
 const LOGGED_OUT: LoginAnswer = { loggedIn: false, expiresAt: null };
 
 type Options = {
-  /** codex にログインしているか。省くと、していない。 */
-  codexLoggedIn?: boolean;
+  /** codex のログインの状態。省くと、していない。 */
+  codexState?: CodexLoginState;
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
@@ -287,6 +288,7 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  const codexTimeouts: (number | undefined)[] = [];
   const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、タスクの ID。
   const waitOfReads: string[] = [];
@@ -452,7 +454,10 @@ function setUp(options: Options = {}) {
   });
   const getFactory = createGetFactory({
     codexLogin: {
-      check: async () => options.codexLoggedIn === true,
+      check: async (timeoutMs) => {
+        codexTimeouts.push(timeoutMs);
+        return options.codexState ?? "logged_out";
+      },
       loginCommand: () => "codex login",
     },
     onFailure: () => {},
@@ -585,6 +590,7 @@ function setUp(options: Options = {}) {
   return {
     getFactory,
     loginTimeouts,
+    codexTimeouts,
     clock,
     login,
     reads,
@@ -2440,37 +2446,71 @@ describe("createGetFactory", () => {
     expect((await getFactory()).idleReason).toBeNull();
   });
 
-  test.each([true, false])(
-    "tells the login of codex while one of its models is chosen (%p)",
-    async (codexLoggedIn) => {
-      const { getFactory } = setUp({
-        codexLoggedIn,
-        reviewSettings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
-      });
+  describe("of codex", () => {
+    const WITH_CODEX = {
+      reviewSettings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+    } as const;
 
-      expect((await getFactory()).codexLogin).toEqual({
-        loggedIn: codexLoggedIn,
-        command: "codex login",
-      });
-    },
-  );
+    test.each(["logged_in", "logged_out", "missing", "unread"] as const)(
+      "tells the login while one of its models is chosen (%s)",
+      async (codexState) => {
+        const { getFactory } = setUp({ ...WITH_CODEX, codexState });
 
-  test("tells that the user logged in to codex on the first read after the cache time", async () => {
-    const world = {
-      codexLoggedIn: false,
-      reviewSettings: {
-        agentModel: "opus",
-        reviewModel: "gpt-6-luna",
-      } as const,
-    };
-    const { getFactory, clock } = setUp(world);
-    await getFactory();
-    world.codexLoggedIn = true;
-    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+        expect((await getFactory()).codexLogin).toEqual({
+          state: codexState,
+          command: "codex login",
+        });
+      },
+    );
 
-    const factory = await getFactory();
+    // サーバーは、10秒答えない応答を切る。
+    test("reads the login within the time limit for the answer", async () => {
+      const { getFactory, codexTimeouts } = setUp(WITH_CODEX);
 
-    expect(factory.codexLogin?.loggedIn).toBe(true);
+      await getFactory();
+
+      expect(codexTimeouts).toEqual([LOGIN_TIMEOUT_MS]);
+    });
+
+    test("does not wait for claude before it reads the login", async () => {
+      const { getFactory, login, codexTimeouts } = setUp(WITH_CODEX);
+      login.hold = true;
+
+      void getFactory();
+      await settle();
+
+      expect(codexTimeouts).toHaveLength(1);
+    });
+
+    test("does not read the login while only models of claude are chosen", async () => {
+      const { getFactory, codexTimeouts } = setUp();
+
+      await getFactory();
+
+      expect(codexTimeouts).toEqual([]);
+    });
+
+    test.each([
+      ["logged_out", "logged_in", "logged_in"],
+      // 時間切れの1回で、ログインしていないとは言わない。
+      ["logged_in", "unread", "logged_in"],
+    ] as const)(
+      "tells after the cache time what follows %s when codex answers %s",
+      async (before, after, expected) => {
+        const world: { codexState: CodexLoginState } & typeof WITH_CODEX = {
+          ...WITH_CODEX,
+          codexState: before,
+        };
+        const { getFactory, clock } = setUp(world);
+        await getFactory();
+        world.codexState = after;
+        clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+        const factory = await getFactory();
+
+        expect(factory.codexLogin?.state).toBe(expected);
+      },
+    );
   });
 
   test("reads the login within the time limit for the answer", async () => {

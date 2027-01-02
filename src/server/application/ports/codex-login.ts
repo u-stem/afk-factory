@@ -1,13 +1,16 @@
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
+
 /** ファクトリー専用のフォルダにある、codex のログインの状態。 */
 export interface CodexLogin {
   /**
-   * codex にログインしているかを確かめる。
+   * codex のログインの状態を読む。
    *
-   * 例外は投げない。codex を動かせないか、時間内に終わらなければ、ログインしていないとみなす。
+   * 例外は投げない。
    *
-   * @returns ログインしていれば true。期限は、codex が自分で延ばすので、答えない。
+   * @param timeoutMs 読むのを諦めるミリ秒。省くと、実装の既定の長さ。画面の応答のように、待てる長さが決まっているときに渡す。
+   * @returns 状態。期限は、codex が自分で延ばすので、答えない。
    */
-  check(): Promise<boolean>;
+  check(timeoutMs?: number): Promise<CodexLoginState>;
   /**
    * 利用者がログインするために、端末で流すコマンドを返す。
    *

@@ -95,9 +95,28 @@ function loginProblemOf(
   const claude = loginState(factory.login, now.getTime());
   if (claude === "logged_out") return "not_logged_in";
   if (claude === "expired") return "login_expired";
-  return factory.codexLogin?.loggedIn === false
-    ? "codex_not_logged_in"
-    : undefined;
+  return factory.codexLogin === null || factory.codexLogin.state === "logged_in"
+    ? undefined
+    : "codex_not_logged_in";
+}
+
+/**
+ * ログインの問題を指して設定の「作業」のページへ移ったときに、フォーカスを受けるログインの行を決める。
+ *
+ * 知らせと同じ順で選ぶ。知らせが codex を指しているのに、期限が近いだけの claude の行が受けると、読み上げの利用者に、違う内容を先に読むため。
+ *
+ * @param factory ファクトリーの状態。
+ * @param now 今の時刻。
+ * @returns 受ける行。ログインに問題がなければ null。
+ */
+export function loginRowToFocus(
+  factory: Factory,
+  now: Date,
+): "claude" | "codex" | null {
+  if (loginProblemOf(factory, now) === "codex_not_logged_in") return "codex";
+  return loginState(factory.login, now.getTime()) === "logged_in"
+    ? null
+    : "claude";
 }
 
 /**

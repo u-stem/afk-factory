@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import {
   factoryStatusLine,
+  loginRowToFocus,
   type StatusLine,
   withoutInternalErrorSurge,
 } from "@/client/features/factory/lib/factory-status-line";
@@ -136,7 +137,9 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
 const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
   [
     "codex is chosen but not logged in",
-    idleFactory({ codexLogin: { loggedIn: false, command: "codex login" } }),
+    idleFactory({
+      codexLogin: { state: "logged_out", command: "codex login" },
+    }),
     {
       text: "codex のログインを確認してください",
       link: TO_WORK_SETTINGS,
@@ -554,7 +557,7 @@ describe("factoryStatusLine", () => {
 
     test("comes after a missing login of codex", () => {
       const factory = idleFactory({
-        codexLogin: { loggedIn: false, command: "codex login" },
+        codexLogin: { state: "logged_out", command: "codex login" },
         attention: [SURGE],
       });
 
@@ -879,4 +882,32 @@ describe("factoryStatusLine", () => {
       );
     });
   });
+});
+
+describe("loginRowToFocus", () => {
+  const CODEX_OUT = { state: "logged_out", command: "codex login" } as const;
+  const OUT = { loggedIn: false, expiresAt: null, command: "claude" };
+  const EXPIRING = {
+    loggedIn: true,
+    expiresAt: IN_THREE_DAYS,
+    command: "claude",
+  };
+
+  test.each([
+    ["nothing is wrong", {}, null],
+    ["claude is logged out", { login: OUT }, "claude"],
+    ["claude expires soon", { login: EXPIRING }, "claude"],
+    ["codex is logged out", { codexLogin: CODEX_OUT }, "codex"],
+    ["both are logged out", { login: OUT, codexLogin: CODEX_OUT }, "claude"],
+    [
+      "codex is logged out and claude only expires soon",
+      { login: EXPIRING, codexLogin: CODEX_OUT },
+      "codex",
+    ],
+  ] as const)(
+    "picks the row that the line means when %s",
+    (_case, overrides, row) => {
+      expect(loginRowToFocus(idleFactory(overrides), NOW)).toBe(row);
+    },
+  );
 });
