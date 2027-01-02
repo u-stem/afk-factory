@@ -477,6 +477,20 @@ describe("the check before the launch", () => {
     });
   });
 
+  test("does not start on this Mac what belongs in a VM", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    expect([
+      await run({ place: { kind: "sandbox", name: "afk-1" } }),
+      existsSync(at("args")),
+    ]).toEqual([
+      expect.objectContaining({
+        kind: "error",
+        detail: "codex can only read, and only on this Mac",
+      }),
+      false,
+    ]);
+  });
+
   test("takes a launch without tools, which cannot write either", async () => {
     fakeCodex([STARTED, MESSAGE, COMPLETED]);
     expect(
