@@ -36,6 +36,12 @@ describe("agentEnv", () => {
     );
   });
 
+  test("drops the folders of PATH that the working folder would resolve", () => {
+    expect(
+      envFrom({ PATH: ".:/usr/bin:node_modules/.bin::bin:/bin" })["PATH"],
+    ).toBe("/usr/bin:/bin");
+  });
+
   test("leaves PATH out when the server has none", () => {
     expect(envFrom({ HOME: "/home/me" })["PATH"]).toBeUndefined();
   });

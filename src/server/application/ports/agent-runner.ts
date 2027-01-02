@@ -1,4 +1,5 @@
 import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { CodexModel } from "@/server/domain/codex-model";
 import type {
   ExpectedInit,
   InstructionAudience,
@@ -70,9 +71,10 @@ export type AgentRequest = {
   readonly expected: ExpectedInit;
   /**
    * 渡すモデルの別名(`--model`)。null なら渡さず、続けた起動は前の起動のモデルのままで動く。
+   * Codex のモデル(`CodexModel`)なら、claude ではなく codex を起動する。続ける起動には、セッションを始めたのと同じモデルを渡す。別の CLI は記録を読めず、codex の金額は、合計のトークン数を、渡したモデルの価格で換算するため。
    * 選び方は `launchChoiceOf`(`domain/launch-purpose.ts`)が決める。
    */
-  readonly model: AgentModelAlias | null;
+  readonly model: AgentModelAlias | CodexModel | null;
   /** 渡す effort(`--effort`)。null なら渡さない。 */
   readonly effort: AgentEffort | null;
   /** この起動で使ってよい金額(米ドル)。上限から、それまでの合計を引いた残り。 */
@@ -106,6 +108,7 @@ export type AgentRequest = {
    * 道具の一覧は、会話の前置きの先頭に入る。道具を減らしたり、`jsonSchema` で道具を足したりすると、続けるセッションのキャッシュが書き直される。
    * 道具を同じに保つ代わりに、呼び出しをフックで断り、答えを文で書かせる。
    * 道具を1つも渡さない起動(`expected.tools` が空)は、フックを切る設定のファイルを使うので、この値は効かない。
+   * codex では、どちらの起動にも、読む道具が残る。書くことは、どの起動でもできない(`createCodexRunner`)。
    */
   readonly denyToolCalls?: boolean;
   /**
@@ -161,10 +164,11 @@ export type AgentRequest = {
  * 読むだけの起動が、ファイルを読んだ場所の確かめ。
  *
  * 読む道具の呼び出しごとに、読む場所が、作業のフォルダの中かを、リンクをたどって確かめた数である。
- * 防ぐものではなく、読んだ後の確かめである。
+ * claude では、防ぐものではなく、読んだ後の確かめである。
+ * codex では、外を読ませないので、外を読んだ数はいつも 0 である(`createCodexRunner`)。
  */
 export type ReadAudit = {
-  /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。 */
+  /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。codex では、終わったシェルのコマンドの数。 */
   readonly reads: number;
   /** 道具(読む道具と、ファイルを読まないと分かっている道具)を呼び、その結果を受けた数。確かめが、この実行まで届いた印になる。 */
   readonly matched: number;
@@ -180,6 +184,7 @@ export type ReadAudit = {
  * エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。
  *
  * `readAudit` は、道具を使える、読むだけの起動(`AgentRequest.readOnly` で、`denyToolCalls` でない)の結果だけが持つ。終わり方によらず、持つ。
+ * codex は、どの起動にも読む道具が残るので、起動できたときはいつも持つ。有無で、起動の種類を見分けない。
  * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
  * `result` を受ける前に終わった起動は、持たない。
  */

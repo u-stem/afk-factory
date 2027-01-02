@@ -285,6 +285,7 @@ import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
+import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
@@ -302,6 +303,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { createRunnerByModel } from "@/server/infrastructure/agent/runner-by-model";
 import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
 import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
 import { createApplePushSender } from "@/server/infrastructure/apple-push-sender";
@@ -1484,20 +1486,22 @@ const sandboxEntry =
     ? undefined
     : { command: sbxCommand, env: process.env, log: logLine };
 // 設定が囲いを求めるリポジトリの、コマンドを閉じ込める囲い。
+// 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
+// ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
+const dataFolders = [
+  dirname(dirs.runs),
+  dirname(dirs.login),
+  resolveDevelopmentDataHome(process.env, homedir()),
+] as const;
+const systemTempFolders = readSystemTempFolders();
 const confinement = createConfinement({
   command: "/usr/bin/sandbox-exec",
   home: homedir(),
-  // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
-  // ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
-  dataFolders: [
-    dirname(dirs.runs),
-    dirname(dirs.login),
-    resolveDevelopmentDataHome(process.env, homedir()),
-  ],
+  dataFolders: [...dataFolders],
   databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,
-  systemTempFolders: readSystemTempFolders(),
+  systemTempFolders,
   deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
 });
 const runFolders = createRunFolders({ runsDir: dirs.runs });
@@ -1526,14 +1530,26 @@ const shellCommands = createShellCommandRunner({
   },
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
-const agentRunner = createClaudeRunner({
-  command: "claude",
-  ...agentDirs,
-  registry,
-  confinement,
-  sandbox: sandboxEntry,
-  clock: systemClock,
-  log: logLine,
+const agentRunner = createRunnerByModel({
+  claude: createClaudeRunner({
+    command: "claude",
+    ...agentDirs,
+    registry,
+    confinement,
+    sandbox: sandboxEntry,
+    clock: systemClock,
+    log: logLine,
+  }),
+  codex: createCodexRunner({
+    command: "codex",
+    ...agentDirs,
+    loginDir: dirs.codexLogin,
+    privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
+    port: () => server.port ?? PRODUCTION_PORT,
+    registry,
+    clock: systemClock,
+    log: logLine,
+  }),
 });
 // 起動の前に、同じ claude の版を読む。
 const agentVersion = createClaudeVersion({

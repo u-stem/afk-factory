@@ -22,6 +22,7 @@ function dirsUnder(root: string) {
     scratch: join(root, "scratch"),
     temp: join(root, "tmp"),
     login: join(root, "claude"),
+    codexLogin: join(root, "codex"),
     children: join(root, "children"),
     cache: join(root, "cache"),
     emptyGhConfig: join(root, "gh-empty"),

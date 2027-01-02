@@ -1,0 +1,544 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
+import { ON_MAC } from "@/server/domain/run-place";
+import {
+  type CodexRequest,
+  createCodexRunner,
+} from "@/server/infrastructure/agent/codex-runner";
+
+const NOW = new Date("2027-01-02T03:04:05.000Z");
+
+const SESSION = "01a2d401-670f-7fb1-9e11-4d66137dbd17";
+const STARTED = { type: "thread.started", thread_id: SESSION };
+const TURN = { type: "turn.started" };
+const MESSAGE = {
+  type: "item.completed",
+  item: { id: "item_9", type: "agent_message", text: "Looks good." },
+};
+const COMMAND = {
+  id: "item_1",
+  type: "command_execution",
+  command: "cat a",
+  aggregated_output: "a",
+  exit_code: 0,
+};
+const COMPLETED = {
+  type: "turn.completed",
+  usage: { input_tokens: 1_000_000, output_tokens: 100_000 },
+};
+const failed = (message: string) => ({
+  type: "turn.failed",
+  error: { message },
+});
+
+let folder: string;
+let logged: string[];
+const at = (path: string) => join(folder, path);
+
+beforeEach(() => {
+  logged = [];
+  folder = realpathSync(mkdtempSync(join(tmpdir(), "codex-runner-")));
+  for (const name of ["login", "worktree", "ext", "bin"]) mkdirSync(at(name));
+  writeFileSync(at("ext/instructions.read.md"), "Read with care.\n");
+  writeFileSync(
+    at("ext/mcp.read-only.json"),
+    JSON.stringify({
+      mcpServers: {
+        "afk-github": {
+          type: "http",
+          url: "http://127.0.0.1:1/agent-mcp",
+          headers: { Authorization: "Bearer run-token" },
+        },
+      },
+    }),
+  );
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// 偽の codex を置く。`sandbox` は `check` のシェルの文で答え、`exec` は `events` を出してから `after` を動かす。
+// 受け取った引数と、起動ごとの設定と、MCP の接続の値を、ファイルに残す。本物の codex には触れない。
+function fakeCodex(
+  events: readonly unknown[],
+  { check = "exit 0", after = "" } = {},
+): void {
+  writeFileSync(
+    at("stream"),
+    events
+      .map((event) =>
+        typeof event === "string" ? `${event}\n` : `${JSON.stringify(event)}\n`,
+      )
+      .join(""),
+  );
+  placeFakeCommand(
+    at("bin/codex"),
+    [
+      `if [ "$1" = sandbox ]; then ${check}; fi`,
+      `printf '%s\\0' "$@" > "${folder}/args"`,
+      `/bin/cat "$CODEX_HOME"/afk-*.config.toml > "${folder}/config"`,
+      `printf '%s' "$AFK_MCP_TOKEN" > "${folder}/token"`,
+      `while [ $# -gt 0 ]; do [ "$1" = --output-schema ] && /bin/cat "$2" > "${folder}/schema"; shift; done`,
+      `/bin/cat "${folder}/stream"`,
+      after,
+    ].join("\n"),
+  );
+}
+
+function request(overrides: Partial<CodexRequest> = {}): CodexRequest {
+  return {
+    cwd: at("worktree"),
+    place: ON_MAC,
+    prompt: "Review it",
+    extensionDir: at("ext"),
+    audience: "read",
+    expected: {
+      tools: ["Read"],
+      disallowedTools: [],
+      mcpServers: [],
+      pluginName: "afk",
+      skills: [],
+      agents: [],
+      permissionMode: "default",
+    },
+    model: "gpt-6.2-sol",
+    effort: null,
+    budgetUsd: 1,
+    timeoutMs: 10_000,
+    resumeSessionId: null,
+    persistSession: true,
+    jsonSchema: null,
+    readOnly: true,
+    logFile: at("agent.jsonl"),
+    launchLabel: null,
+    launchKey: null,
+    onInit: () => {},
+    telemetry: null,
+    signal: new AbortController().signal,
+    ...overrides,
+  };
+}
+
+const run = (
+  overrides: Partial<CodexRequest> = {},
+  resultGraceMs?: number,
+  env: Readonly<Record<string, string>> = { PATH: "/usr/bin:/bin" },
+) =>
+  createCodexRunner({
+    command: at("bin/codex"),
+    loginDir: at("login"),
+    privateFolders: [at("home"), at("data")],
+    port: () => 23_500,
+    emptyGhConfig: at("gh-empty"),
+    runsDir: at("runs"),
+    env: { ...env, HOME: at("home") },
+    clock: { now: () => NOW },
+    log: (message) => {
+      logged.push(message);
+    },
+    ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
+  }).run(request(overrides));
+
+const args = () => readFileSync(at("args"), "utf8").split("\0").slice(0, -1);
+const config = (): unknown =>
+  Bun.TOML.parse(readFileSync(at("config"), "utf8"));
+
+describe("a finished launch", () => {
+  beforeEach(() => fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]));
+
+  test("gives the last message and the price of the tokens", async () => {
+    expect(await run()).toMatchObject({
+      kind: "completed",
+      sessionId: SESSION,
+      resultText: "Looks good.",
+      totalCostUsd: 3,
+      rateLimit: null,
+    });
+  });
+
+  test("starts codex when the server has no PATH", async () => {
+    expect(await run({}, undefined, {})).toHaveProperty("kind", "completed");
+  });
+
+  test("tells the session and the model at the start", async () => {
+    const seen: unknown[] = [];
+    await run({ onInit: (init) => void seen.push(init) });
+    expect(seen).toEqual([
+      { sessionId: SESSION, claudeCodeVersion: null, model: "gpt-6.2-sol" },
+    ]);
+  });
+
+  test("starts codex with its own configuration", async () => {
+    await run();
+    expect(args()).toEqual([
+      "exec",
+      "--json",
+      "--strict-config",
+      "--ignore-rules",
+      "--skip-git-repo-check",
+      "--profile",
+      expect.stringMatching(/^afk-/),
+      "--cd",
+      at("worktree"),
+      "--model",
+      "gpt-6.2-sol",
+      "--",
+      "Review it",
+    ]);
+  });
+
+  test("passes the effort, the session and the choice not to keep it", async () => {
+    await run({
+      effort: "high",
+      resumeSessionId: "t0",
+      persistSession: false,
+    });
+    expect(args().slice(-7)).toEqual([
+      "--effort",
+      "high",
+      "--ephemeral",
+      "resume",
+      "t0",
+      "--",
+      "Review it",
+    ]);
+  });
+
+  test("lets codex read the working folder and the named files only", async () => {
+    writeFileSync(at("change.patch"), "");
+    await run({ readableFiles: [at("change.patch")] });
+    const codex = realpathSync(at("bin/codex"));
+    expect(config()).toHaveProperty(["permissions", "afk", "filesystem"], {
+      ":root": "deny",
+      ":minimal": "read",
+      ":slash_tmp": "deny",
+      "/private/var/tmp": "deny",
+      [at("home")]: "deny",
+      [at("login")]: "deny",
+      [at("data")]: "deny",
+      [codex]: "read",
+      [join(dirname(dirname(codex)), "codex-path")]: "read",
+      [at("worktree")]: "read",
+      [at("change.patch")]: "read",
+    });
+  });
+
+  test("hands the instructions of the audience", async () => {
+    await run();
+    expect(config()).toHaveProperty(
+      "developer_instructions",
+      expect.stringContaining("Read with care."),
+    );
+  });
+
+  test("hands the token of the MCP server outside the configuration", async () => {
+    await run({
+      expected: { ...request().expected, mcpServers: ["afk-github"] },
+    });
+    expect([
+      readFileSync(at("token"), "utf8"),
+      readFileSync(at("config"), "utf8").includes("run-token"),
+    ]).toEqual(["run-token", false]);
+  });
+
+  test("removes the old configurations that a crash left, and nothing else", async () => {
+    const name = (digit: string) =>
+      `afk-${digit.repeat(8)}-0000-4000-8000-000000000000.config.toml`;
+    const hoursAgo = (hours: number) =>
+      new Date(NOW.getTime() - hours * 60 * 60 * 1000);
+    for (const [file, hours] of [
+      [name("a"), 25],
+      [name("b"), 23],
+      ["auth.json", 25],
+    ] as const) {
+      writeFileSync(at(`login/${file}`), "");
+      utimesSync(at(`login/${file}`), NOW, hoursAgo(hours));
+    }
+    await run();
+    expect(readdirSync(at("login")).toSorted()).toEqual([
+      name("b"),
+      "auth.json",
+      "confinement-check",
+    ]);
+  });
+
+  test("leaves no configuration behind", async () => {
+    await run();
+    expect(readdirSync(at("login"))).toEqual(["confinement-check"]);
+  });
+
+  test("marks the launch and the time of each line in the log", async () => {
+    await run({ launchLabel: "implementing" });
+    const lines = readFileSync(at("agent.jsonl"), "utf8").trim().split("\n");
+    expect([lines.length, JSON.parse(lines[1] ?? "")]).toEqual([
+      5,
+      {
+        ...STARTED,
+        written_at: NOW.toISOString(),
+        launch_id: expect.stringMatching(/^afk-/),
+      },
+    ]);
+  });
+});
+
+describe("the shape of the answer", () => {
+  const answer = (text: string) => ({
+    ...MESSAGE,
+    item: { ...MESSAGE.item, text },
+  });
+
+  test("hands the schema to codex", async () => {
+    fakeCodex([STARTED, answer('{"ok":true}'), COMPLETED]);
+    await run({ jsonSchema: '{"type":"object"}' });
+    expect(readFileSync(at("schema"), "utf8")).toBe('{"type":"object"}');
+  });
+
+  test("reads the last message as the structured output", async () => {
+    fakeCodex([STARTED, answer('{"ok":true}'), COMPLETED]);
+    expect(await run({ jsonSchema: "{}" })).toHaveProperty("structuredOutput", {
+      ok: true,
+    });
+  });
+
+  test("gives no structured output for a message that is not JSON", async () => {
+    fakeCodex([STARTED, answer("no"), COMPLETED]);
+    expect(await run({ jsonSchema: "{}" })).toHaveProperty(
+      "structuredOutput",
+      undefined,
+    );
+  });
+});
+
+describe("the record of the reads", () => {
+  test("counts the calls that came back and those that did not", async () => {
+    fakeCodex([
+      STARTED,
+      { type: "item.started", item: COMMAND },
+      { type: "item.completed", item: COMMAND },
+      {
+        type: "item.completed",
+        item: {
+          id: "item_2",
+          type: "mcp_tool_call",
+          server: "afk-github",
+          tool: "get_issue",
+          arguments: {},
+        },
+      },
+      { type: "item.started", item: { ...COMMAND, id: "item_3" } },
+      COMPLETED,
+    ]);
+    expect(await run()).toHaveProperty("readAudit", {
+      reads: 1,
+      matched: 2,
+      outside: 0,
+      unconfirmed: 1,
+      unknown: 0,
+    });
+  });
+
+  test("counts each line it does not know, and logs each type once", async () => {
+    fakeCodex([
+      STARTED,
+      { type: "turn.paused" },
+      { type: "turn.paused" },
+      "{",
+      COMPLETED,
+    ]);
+    expect([await run(), logged]).toEqual([
+      expect.objectContaining({
+        readAudit: expect.objectContaining({ unknown: 3 }),
+      }),
+      [
+        "The output of codex had a line or an item of an unknown type: turn.paused",
+        "The output of codex had a line or an item of an unknown type: broken",
+      ],
+    ]);
+  });
+});
+
+describe("a failed launch", () => {
+  test("names the budget that the factory gave", async () => {
+    fakeCodex([STARTED, failed("budget reached")]);
+    expect(await run()).toMatchObject({
+      kind: "budget_exceeded",
+      sessionId: SESSION,
+      totalCostUsd: null,
+    });
+  });
+
+  test("lets codex write its record before it ends", async () => {
+    fakeCodex([STARTED, failed("budget reached")], {
+      after: `/bin/sleep 0.2; echo > "${at("record")}"; exit 1`,
+    });
+    await run();
+    expect(existsSync(at("record"))).toBe(true);
+  });
+
+  test("keeps the message of codex", async () => {
+    fakeCodex([STARTED, failed("You’ve hit your usage limit.")]);
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: "You’ve hit your usage limit.",
+    });
+  });
+
+  test("does not trust a result without a session", async () => {
+    fakeCodex([COMPLETED]);
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: "codex did not name its session",
+    });
+  });
+
+  test("reports an end without a result", async () => {
+    fakeCodex([STARTED], { after: "echo broken >&2; exit 7" });
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: "codex exited with code 7 without a result\nbroken",
+    });
+  });
+
+  test("keeps a result when codex does not end by itself", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED], { after: "/bin/sleep 30" });
+    expect(await run({}, 50)).toHaveProperty("kind", "completed");
+  });
+});
+
+describe("the check before the launch", () => {
+  test.each([
+    [3, "the commands could still read outside the working folder"],
+    [4, "the commands could still write"],
+    [5, "the commands could not read the working folder"],
+    [6, "the commands could not run rg"],
+    [7, "the commands could still reach a port of this Mac"],
+    [9, "codex sandbox failed with exit code 9: odd"],
+  ])("does not start codex after the exit code %p", async (code, detail) => {
+    fakeCodex([], { check: `echo odd >&2; exit ${code}` });
+    expect([await run(), existsSync(at("args"))]).toEqual([
+      expect.objectContaining({ kind: "sandbox_failed", detail }),
+      false,
+    ]);
+  });
+
+  test("does not call a check that was stopped a hole", async () => {
+    fakeCodex([], { check: "/bin/sleep 30" });
+    expect(await run({ signal: AbortSignal.timeout(100) })).toMatchObject({
+      kind: "error",
+      detail: "the check of the permissions of codex was stopped",
+    });
+  });
+
+  test("reports that codex cannot start after the check", async () => {
+    fakeCodex([], { check: `/bin/rm -rf "${at("worktree")}"; exit 0` });
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining("codex could not start"),
+    });
+  });
+
+  test.each([
+    ".env",
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "config.toml",
+    "environments.toml",
+  ])("refuses a %s that would apply to every launch", async (name) => {
+    fakeCodex([]);
+    writeFileSync(at(`login/${name}`), "");
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining(`${name} must not exist`),
+    });
+  });
+
+  test("refuses a launch that may write", async () => {
+    fakeCodex([]);
+    expect(await run({ readOnly: false })).toMatchObject({
+      kind: "error",
+      detail: "codex can only read, and only on this Mac",
+    });
+  });
+
+  test("does not start on this Mac what belongs in a VM", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    expect([
+      await run({ place: { kind: "sandbox", name: "afk-1" } }),
+      existsSync(at("args")),
+    ]).toEqual([
+      expect.objectContaining({
+        kind: "error",
+        detail: "codex can only read, and only on this Mac",
+      }),
+      false,
+    ]);
+  });
+
+  test("takes a launch without tools, which cannot write either", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    expect(
+      await run({
+        readOnly: false,
+        expected: { ...request().expected, tools: [] },
+      }),
+    ).toHaveProperty("kind", "completed");
+  });
+
+  test("calls a check that used up the time a timeout", async () => {
+    fakeCodex([], { check: "/bin/sleep 30" });
+    expect(await run({ timeoutMs: 100 })).toMatchObject({
+      kind: "timed_out",
+      detail: "codex did not start within 100 ms",
+    });
+  });
+
+  test("starts when another server removes its configuration meanwhile", async () => {
+    fakeCodex([STARTED, MESSAGE, COMPLETED]);
+    symlinkSync(
+      at("gone"),
+      at("login/afk-00000000-0000-4000-8000-000000000000.config.toml"),
+    );
+    expect(await run()).toHaveProperty("kind", "completed");
+  });
+
+  test("reports that codex is not installed", async () => {
+    expect(await run()).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining("codex could not start"),
+    });
+  });
+
+  test("refuses an MCP server that the extension did not write", async () => {
+    fakeCodex([]);
+    expect(
+      await run({ expected: { ...request().expected, mcpServers: ["other"] } }),
+    ).toMatchObject({
+      kind: "error",
+      detail: expect.stringContaining("no MCP server named other"),
+    });
+  });
+
+  test("cleans up when the instructions are missing", async () => {
+    fakeCodex([]);
+    rmSync(at("ext/instructions.read.md"));
+    await run();
+    expect(readdirSync(at("login"))).toEqual([]);
+  });
+});

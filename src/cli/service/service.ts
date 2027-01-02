@@ -813,8 +813,8 @@ async function checkEnvironmentTools(
     throw failure(
       `${report.missingForAgents.join("、")} が、エージェントの PATH では見つかりません。`,
       [
-        "エージェントには、PATH から mise の installs の下を外したものが渡ります。",
-        "mise の shims か、installs の外のパスから、見つかるようにしてください。",
+        "エージェントには、PATH から、mise の installs の下と、絶対パスでないものを外して渡します。",
+        "mise の shims か、installs の外の絶対パスから、見つかるようにしてください。",
       ].join("\n"),
     );
   }

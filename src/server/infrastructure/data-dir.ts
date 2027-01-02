@@ -58,6 +58,8 @@ type FactoryDirs = {
   readonly children: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
   readonly login: string;
+  /** エージェントの codex のログインを置く(`CODEX_HOME`)。利用者がふだん使う `~/.codex` とは分ける。 */
+  readonly codexLogin: string;
   /** 囲いの中で動かすコマンドの、道具のキャッシュを置く。利用者のキャッシュに書かせないため。 */
   readonly cache: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
@@ -103,6 +105,7 @@ export function resolveFactoryDirs(
     children: join(base, "children"),
     cache: join(base, "cache"),
     login: join(dataHome, "claude"),
+    codexLogin: join(dataHome, "codex"),
     emptyGhConfig: join(base, "gh-empty"),
     lentGhLogin: join(base, "gh-lent"),
   };
