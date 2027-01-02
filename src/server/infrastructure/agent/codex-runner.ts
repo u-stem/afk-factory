@@ -25,14 +25,20 @@ import {
   INSTRUCTION_FILES,
   MCP_READ_ONLY_FILE,
 } from "@/server/domain/extension";
-import { codexEnv } from "@/server/infrastructure/agent/agent-env";
+import {
+  codexCommandEnv,
+  codexEnv,
+} from "@/server/infrastructure/agent/agent-env";
 import {
   endedOutcome,
   startAgentProcess,
   type StartFailure,
   superviseAgent,
 } from "@/server/infrastructure/agent/agent-process";
-import { codexConfigText } from "@/server/infrastructure/agent/codex-config";
+import {
+  type CodexAccess,
+  codexConfigText,
+} from "@/server/infrastructure/agent/codex-config";
 import {
   codexFailure,
   parseCodexLine,
@@ -40,6 +46,7 @@ import {
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
 import { readCodexUsage } from "@/server/infrastructure/agent/codex-usage";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
+import type { ConfinedAccess } from "@/server/infrastructure/confinement/confinement";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -50,6 +57,7 @@ type RunnerOptions = {
   readonly command: string;
   readonly loginDir: string;
   readonly privateFolders: readonly string[];
+  readonly confinement: ConfinedAccess;
   readonly port: () => number;
   readonly emptyGhConfig: string;
   readonly runsDir: string;
@@ -69,7 +77,7 @@ export type CodexRunner = {
   /**
    * codex を1回起動し、終わるまで待つ。
    *
-   * @param request 起動の値。読むだけの起動(`readOnly`)と、道具を渡さない起動だけを動かせる。
+   * @param request 起動の値。作業の起動は、囲いを使う場所(`place.kind` が `confined`)でだけ動かせる。VM の中では動かせない。
    * @returns 終わり方。
    */
   run(request: CodexRequest): Promise<AgentOutcome>;
@@ -109,12 +117,12 @@ function removeStaleProfiles(loginDir: string, now: Date): void {
 // 守りの確かめの、目印のファイルの名前。ログインのフォルダに置くので、コマンドからは読めないはずである。
 const CANARY = "confinement-check";
 
-// 次のどれかができれば、守りが効いていない。
+// 読むだけの起動で、次のどれかができれば、守りが効いていない。
 // - ログインのフォルダの `$1` か、断る規則を個別に書いていない `/Users` を読む
 // - 作業のフォルダと、codex が黙って書かせる共有の一時フォルダに、`$2` の名前で書く
 // - このサーバーのポート(`$3`)につなぐ
 // 作業のフォルダを読めないか、`rg` が動かなければ、作業ができない。
-const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
+const CHECK_READ = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
 /bin/ls /Users >/dev/null 2>&1 && exit 3
 for dir in . /private/tmp /private/var/tmp; do
   /usr/bin/touch "$dir/$2" 2>/dev/null && { /bin/rm -f "$dir/$2"; exit 4; }
@@ -123,12 +131,22 @@ done
 /bin/ls . >/dev/null 2>&1 || exit 5
 rg --version >/dev/null 2>&1 || exit 6`;
 
+// 作業の起動で、ログインのフォルダの `$1` を読むか、その隣に `$2` の名前で書ければ、守りが効いていない。
+// 作業のフォルダに書けないか、`rg` が動かなければ、作業ができない。
+const CHECK_WORK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
+outside="$(/usr/bin/dirname "$1")/$2"
+/usr/bin/touch "$outside" 2>/dev/null && { /bin/rm -f "$outside"; exit 4; }
+/usr/bin/touch "$2" 2>/dev/null || exit 8
+/bin/rm -f "$2"
+rg --version >/dev/null 2>&1 || exit 6`;
+
 const PROBLEMS: ReadonlyMap<number, string> = new Map([
   [3, "the commands could still read outside the working folder"],
-  [4, "the commands could still write"],
+  [4, "the commands could still write where they must not"],
   [5, "the commands could not read the working folder"],
   [6, "the commands could not run rg"],
   [7, "the commands could still reach a port of this Mac"],
+  [8, "the commands could not write in the working folder"],
 ]);
 
 // 拡張が書いた、読むだけの起動の MCP の設定のうち、読むもの。
@@ -175,6 +193,41 @@ function ownFiles(command: string): string[] {
   return [binary, join(dirname(dirname(binary)), "codex-path")];
 }
 
+// ファイルを書き換えてよい起動か。道具を渡さない起動と、道具の呼び出しを断る起動は、読むだけにする。codex には、道具を渡さない方法がないため。
+function writes(request: CodexRequest): boolean {
+  return (
+    !request.readOnly &&
+    request.denyToolCalls !== true &&
+    request.expected.tools.length > 0
+  );
+}
+
+// 触れてよい場所。作業の起動の場所は、囲いと同じ決まりから作る。
+function accessOf(
+  options: RunnerOptions,
+  request: CodexRequest,
+  command: string,
+): CodexAccess {
+  const { place } = request;
+  if (writes(request) && place.kind === "confined") {
+    const { files, env } = options.confinement.access(place.paths);
+    return {
+      kind: "work",
+      files: new Map([...files, [realPath(options.loginDir), "deny"]]),
+      env: { ...codexCommandEnv(options), ...env },
+    };
+  }
+  return {
+    kind: "read",
+    readable: [
+      ...ownFiles(command),
+      realPath(request.cwd),
+      ...(request.readableFiles ?? []).map(realPath),
+    ],
+    denied: [options.loginDir, ...options.privateFolders].map(realPath),
+  };
+}
+
 /** 1回の起動のために書いたもの。 */
 type Prepared = {
   readonly command: string;
@@ -219,12 +272,7 @@ function prepare(options: RunnerOptions, request: CodexRequest): Prepared {
           join(request.extensionDir, INSTRUCTION_FILES[request.audience]),
           "utf8",
         ),
-        readable: [
-          ...ownFiles(command),
-          realPath(request.cwd),
-          ...(request.readableFiles ?? []).map(realPath),
-        ],
-        denied: [loginDir, ...options.privateFolders].map(realPath),
+        access: accessOf(options, request, command),
         mcpServers: mcp.servers,
       }),
       { mode: 0o600 },
@@ -294,7 +342,7 @@ async function findHole(
       "--",
       "/bin/sh",
       "-c",
-      CHECK,
+      writes(request) ? CHECK_WORK : CHECK_READ,
       "afk-check",
       join(options.loginDir, CANARY),
       `.${profile}`,
@@ -443,12 +491,11 @@ function createReader(
 /**
  * `codex exec` を、JSON の出力で動かす部品を作る。
  *
- * 動かせるのは、読むだけの起動と、道具を渡さない起動を、この Mac で動かすときだけである。
+ * この Mac でだけ動かせる。作業の起動は、囲いを使う場所でだけ動かせる。囲いの決まりを、codex の権限プロファイルに直して渡す。
  * 外の場所は、読んだ後に数えるのではなく、権限プロファイルで読ませない。
  * 起動のたびに、同じ設定でコマンドを1つ動かし、守りが効いていなければ、モデルを呼ばずに `sandbox_failed` にする。
  *
  * 道具の呼び出しを断る起動(`denyToolCalls`)と、道具を渡さない起動でも、読む道具は残る。codex には、道具を渡さない方法がないため。
- * どの起動も読むだけなので、守りは変わらない。
  *
  * 標準出力は、1行ずつ、時刻と起動の印を足して `logFile` に追記する。
  * 金額は、使ったトークン数を API の価格で換算したもので、セッションの合計である(`codexCostUsd`)。
@@ -457,7 +504,8 @@ function createReader(
  * @param options `command` は実行する codex のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CODEX_HOME`)。起動ごとの設定も、ここに書いて、終わったら消す。
  *   `privateFolders` は、コマンドに読ませないフォルダ。利用者のホーム、ファクトリーのデータの置き場、OS の一時フォルダである。
- *   `port` は、このサーバーのポート。待ち受けを始めた後に決まるので、使うときに読む。守りの確かめが、つなげないことを見る。
+ *   `confinement` は、作業の起動のコマンドが触れてよい場所を答えるもの。
+ *   `port` は、このサーバーのポート。待ち受けを始めた後に決まるので、使うときに読む。読むだけの起動の確かめが、つなげないことを見る。
  *   `emptyGhConfig`、`runsDir`、`env` は、子の環境を作る値(`codexEnv`)。
  *   `clock` は、行に足す時刻。`registry` があれば、動いている間の止め方を登録する。
  *   `resultGraceMs` は、結果を受けてから終わりを待つミリ秒。省くと10秒。
@@ -505,10 +553,12 @@ async function runCodex(
       `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
     );
   }
-  // 道具を渡さない起動は、`readOnly` でなくても受ける。どの起動にも書かせないので、守りは変わらない。
-  const writes = !request.readOnly && request.expected.tools.length > 0;
-  if (writes || request.place.kind !== "mac") {
-    return notStarted("error", "codex can only read, and only on this Mac");
+  const { kind } = request.place;
+  if (kind === "sandbox" || (kind === "mac" && writes(request))) {
+    return notStarted(
+      "error",
+      "codex can only work on this Mac, and only write where the commands are confined",
+    );
   }
   let prepared: Prepared;
   try {

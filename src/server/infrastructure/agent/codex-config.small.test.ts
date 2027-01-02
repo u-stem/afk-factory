@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import {
+  type CodexAccess,
   codexConfigText,
   type CodexLaunchConfig,
 } from "@/server/infrastructure/agent/codex-config";
@@ -9,9 +12,20 @@ const CONFIG: CodexLaunchConfig = {
   model: "gpt-6.2-sol",
   budgetUsd: 1,
   instructions: 'Say "hi"\n',
-  readable: ["/runs/r1/worktree"],
-  denied: ["/home/me"],
+  access: {
+    kind: "read",
+    readable: ["/runs/r1/worktree"],
+    denied: ["/home/me"],
+  },
   mcpServers: {},
+};
+const WORK: CodexAccess = {
+  kind: "work",
+  files: new Map([
+    ["/home/me/.ssh", "deny"],
+    ["/runs/r1/worktree", "write"],
+  ]),
+  env: { HOME: "/runs/r1/home", GIT_TERMINAL_PROMPT: "0" },
 };
 
 const read = (config: Partial<CodexLaunchConfig> = {}): unknown =>
@@ -32,8 +46,11 @@ describe("codexConfigText", () => {
   test("writes a folder once when it is given twice", () => {
     expect(
       read({
-        denied: ["/home/me", "/data", "/data"],
-        readable: ["/runs/r1/worktree", "/data/patch", "/data/patch"],
+        access: {
+          kind: "read",
+          denied: ["/home/me", "/data", "/data"],
+          readable: ["/runs/r1/worktree", "/data/patch", "/data/patch"],
+        },
       }),
     ).toHaveProperty(["permissions", "afk", "filesystem"], {
       ":root": "deny",
@@ -50,6 +67,55 @@ describe("codexConfigText", () => {
   test("closes the network of the commands", () => {
     expect(read()).toHaveProperty(["permissions", "afk", "network"], {
       enabled: false,
+    });
+  });
+
+  describe("for a launch that works", () => {
+    test("lets codex write only what the launch names", () => {
+      expect(read({ access: WORK })).toHaveProperty(
+        ["permissions", "afk", "filesystem"],
+        {
+          ":root": "read",
+          ":minimal": "read",
+          ":slash_tmp": "write",
+          "/private/var/tmp": "deny",
+          "/home/me/.ssh": "deny",
+          "/runs/r1/worktree": "write",
+        },
+      );
+    });
+
+    test("opens the network of the commands, and lets them listen on this Mac", () => {
+      expect(read({ access: WORK })).toMatchObject({
+        features: { network_proxy: true },
+        permissions: {
+          afk: {
+            network: {
+              enabled: true,
+              allow_local_binding: true,
+              domains: { "*": "allow" },
+            },
+          },
+        },
+      });
+    });
+
+    test("hands the environment to the commands", () => {
+      expect(read({ access: WORK })).toHaveProperty(
+        ["shell_environment_policy", "set"],
+        { HOME: "/runs/r1/home", GIT_TERMINAL_PROMPT: "0" },
+      );
+    });
+
+    test("tells how to edit a file instead of that it can only read", () => {
+      const { developer_instructions: text } = z
+        .object({ developer_instructions: z.string() })
+        .parse(read({ access: WORK }));
+
+      expect([
+        text.includes("`apply_patch`"),
+        text.includes("git は使えません"),
+      ]).toEqual([true, false]);
     });
   });
 

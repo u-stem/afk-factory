@@ -708,11 +708,14 @@ NODE_ENV=production PORT=23999 \
 - 流すのは、次のときである
   - Codex を起動する部品を変えたとき
     - `codex-` で始まるファイルと、`agent-env.ts` の `codexEnv` と、`agent-process.ts` である
+    - 囲いの決まり（`confinement-profile.ts` と `confinement-access.ts`）も、渡しているので当たる
   - `codex` の版を上げたとき
   - Codex の起動が、守りの確かめで失敗したとき
 - 確かめ方、置き場、終了コードは、上の「本物の claude との契約」と同じである
   - 終了コードの 127 は、`codex` がないか、Mac でないときである
-- 項目の SSOT は、`tools/codex-contract/main.ts` である
+- 項目の SSOT は、次の2つである
+  - 読むだけの起動: `tools/codex-contract/main.ts`
+  - 書き込む起動: `tools/codex-contract/work.ts`
 
 ## 文書の書き方
 

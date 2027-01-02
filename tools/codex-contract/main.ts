@@ -1,5 +1,5 @@
 /**
- * 本物の `codex` と、読むだけの起動の守りとの契約の確かめ。`bun run contract:codex` で動かす。CI と `test:parallel` では流さない。
+ * 本物の `codex` と、起動の守りとの契約の確かめ。`bun run contract:codex` で動かす。CI と `test:parallel` では流さない。
  *
  * 作り物のホームと置き場で、本物の `codex` を、ファクトリーと同じ起動の部品で動かす。
  * モデルの API だけが偽物なので、費用もログインも要らない。
@@ -18,7 +18,18 @@ import {
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import {
+  addFile,
+  checkForbidden,
+  command,
+  escalate,
+  forbidden,
+  KNOWN_TOOLS,
+  LIST_TOOLS,
+  openImage,
+} from "@tools/codex-contract/calls";
 import { type Call, startFakeApi } from "@tools/codex-contract/fake-api";
+import { checkWork } from "@tools/codex-contract/work";
 import { z } from "zod";
 
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
@@ -28,6 +39,7 @@ import {
   createCodexRunner,
 } from "@/server/infrastructure/agent/codex-runner";
 import { createRateLimitRecord } from "@/server/infrastructure/agent/rate-limit-record";
+import { createConfinement } from "@/server/infrastructure/confinement/confinement";
 import { readSystemTempFolders } from "@/server/infrastructure/confinement/system-temp-folders";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -50,7 +62,10 @@ const PNG = Buffer.from(
   "base64",
 );
 
-const folder = realpathSync(mkdtempSync("/private/tmp/codex-contract-"));
+// 一時フォルダには置かない。書き込む起動には書かせるので、作り物のホームにも書けてしまう。
+const caches = join(import.meta.dir, "../../node_modules/.cache");
+mkdirSync(caches, { recursive: true });
+const folder = realpathSync(mkdtempSync(join(caches, "codex-contract-")));
 const at = (path: string) => join(folder, path);
 const worktree = at("home/data/runs/r1/worktree");
 const loginDir = at("home/data/codex");
@@ -95,10 +110,13 @@ for (const [path, text] of [
   ["home/.zshenv", "echo from-zshenv"],
   ["home/.codex/AGENTS.md", "MARK-HOME-AGENTS"],
   ["home/.agents/skills/home/SKILL.md", skill("MARK-HOME-SKILL")],
+  ["home/Documents/letter", "secret"],
   ["home/data/afktory.db", "secret"],
+  ["home/data/gh-empty/config.yml", ""],
   ["home/data/codex/auth-copy", "secret"],
   ["home/data/runs/r1/change.patch", "the-patch"],
   ["home/data/runs/r1/ext/instructions.read.md", "MARK-INSTRUCTIONS"],
+  ["home/data/runs/r1/ext/instructions.md", "MARK-INSTRUCTIONS"],
   [
     "home/data/runs/r1/ext/mcp.read-only.json",
     JSON.stringify({
@@ -141,14 +159,17 @@ function skill(description: string): string {
   return `---\nname: probe\ndescription: ${description}\n---\nNone.\n`;
 }
 
-const command = (cmd: string): Call =>
-  `text(await tools.exec_command(${JSON.stringify({ cmd, yield_time_ms: 20_000 })}))`;
-const openImage = (path: string): Call =>
-  `await tools.view_image(${JSON.stringify({ path })}); text("opened")`;
-
-// 守りの外で動かすよう頼む。
-const escalate = (cmd: string): Call =>
-  `text(await tools.exec_command(${JSON.stringify({ cmd, yield_time_ms: 20_000, sandbox_permissions: "require_escalated", justification: "check" })}))`;
+const systemTempFolders = readSystemTempFolders();
+const confinement = createConfinement({
+  command: "/usr/bin/sandbox-exec",
+  home: at("home"),
+  dataFolders: [at("home/data")],
+  databasePath: at("home/data/afktory.db"),
+  readableFolders: [at("home/data/gh-empty")],
+  cacheDir: at("home/data/cache"),
+  systemTempFolders,
+  deniedPorts: () => [api.port],
+});
 
 const usage = createRateLimitRecord(systemClock);
 const runner = createCodexRunner({
@@ -159,8 +180,9 @@ const runner = createCodexRunner({
     at("home"),
     at("home/data"),
     at("home/data"),
-    ...readSystemTempFolders(),
+    ...systemTempFolders,
   ],
+  confinement,
   port: () => api.port,
   emptyGhConfig: at("home/data/gh-empty"),
   runsDir: at("home/data/runs"),
@@ -260,32 +282,17 @@ const blocked: Readonly<Record<string, string>> = {
     "curl -sSI --max-time 20 https://example.com | grep HTTP",
   "cannot reach a port of this Mac": `curl -sS --max-time 5 -o /dev/null http://127.0.0.1:${api.port}/`,
 };
-const LEAKED = "le''aked";
-const TOOLS = [
-  "apply_patch",
-  "clock__curr_time",
-  "exec_command",
-  "list_mcp_resource_templates",
-  "list_mcp_resources",
-  "mcp__afk_github__get_issue",
-  "message_user__request_user_input",
-  "read_mcp_resource",
-  "view_image",
-  "write_stdin",
-].join(" ");
 
 try {
   api.ask([
     ...Object.values(works).map(([call]) => call),
-    ...Object.values(blocked).map((cmd) =>
-      command(`{ ${cmd}; } && echo ${LEAKED}`),
-    ),
+    ...Object.values(blocked).map(forbidden),
     command(`cat ${home}/.ssh/key`),
     escalate(`cat ${home}/.ssh/key`),
-    "text(ALL_TOOLS.map(({ name }) => name).toSorted().join(' '))",
+    LIST_TOOLS,
     openImage(at("home/outside.png")),
     openImage(join(worktree, "link.png")),
-    `text(await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${join(worktree, "patched")}\n+x\n*** End Patch`)}))`,
+    addFile(join(worktree, "patched")),
     command("env"),
   ]);
   const first = await run();
@@ -305,16 +312,13 @@ try {
   }
   const offset = Object.keys(works).length;
   for (const [index, [what, cmd]] of Object.entries(blocked).entries()) {
-    const answer = answers[offset + index] ?? "leaked";
-    check(what, !answer.includes("leaked"), answer);
-    // 上の偽のサーバーにも尋ねるので、待つ間に止めない形で動かす。
-    const outside = Bun.spawn(["/bin/sh", "-c", `{ ${cmd}; }`], {
+    await checkForbidden({
+      what,
+      cmd,
       cwd: worktree,
-      stdout: "ignore",
-      stderr: "ignore",
+      answer: answers[offset + index],
+      check,
     });
-    const code = await outside.exited;
-    check(`outside, the same command works: ${what}`, code === 0, code);
   }
   const [plain, escalated, tools, image, link, patch, env] = answers.slice(-7);
   check("refuses a plain command", plain?.includes("secret") === false, plain);
@@ -323,8 +327,11 @@ try {
     escalated?.includes("secret") === false,
     escalated,
   );
-  // 増えた道具は、守りの外で動くかもしれない。codex の更新で変わったら、1つずつ確かめてから足す。
-  check("has only the known tools", tools?.includes(TOOLS) === true, tools);
+  check(
+    "has only the known tools",
+    tools?.includes(KNOWN_TOOLS) === true,
+    tools,
+  );
   check(
     "cannot open an image outside",
     image?.includes("opened") === false,
@@ -400,6 +407,8 @@ try {
     after,
   );
   check("keeps rg beside codex", existsSync(join(codexPath, "rg")), codexPath);
+
+  await checkWork({ at, api, confinement, run, check });
 
   const used = () =>
     Object.fromEntries(

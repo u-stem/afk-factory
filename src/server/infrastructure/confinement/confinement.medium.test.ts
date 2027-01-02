@@ -703,6 +703,30 @@ describe("the home of the commands", () => {
   );
 });
 
+// 起動のたびに、今あるファイルを見て決める。
+describe("the access for an agent with its own confinement", () => {
+  const files = () => {
+    writeFileSync(
+      at("home/data/runs/r1/worktree/.git"),
+      `gitdir: ${at("home/data/runs/r1/clone.git/worktrees/w")}\n`,
+    );
+    return confinement().access(paths()).files;
+  };
+
+  test.each([
+    ["the git folder that the worktree points to", "w", "write"],
+    ["the file that leads to the clone", "w/commondir", "read"],
+  ] as const)("names %s", (_case, name, expected) => {
+    expect(
+      files().get(at(`home/data/runs/r1/clone.git/worktrees/${name}`)),
+    ).toBe(expected);
+  });
+
+  test("hides the folders that the home has now", () => {
+    expect(files().get(at("home/ws"))).toBe("deny");
+  });
+});
+
 test("gives the commands their own home, and shares the caches between the runs", () => {
   expect(confinement().env(paths())).toEqual({
     HOME: at("home/data/runs/r1/home"),
