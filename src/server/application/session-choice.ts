@@ -1,4 +1,5 @@
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import { isCodexModel } from "@/server/domain/codex-model";
 import { continuedModelOf } from "@/server/domain/launch-model";
 import {
   type LaunchChoice,
@@ -32,4 +33,20 @@ export function sessionChoiceOf(
     ...choice,
     model: continuedModelOf(choice.model, begun?.requestedModel ?? null),
   };
+}
+
+/**
+ * 会話を、codex で進めているか。会話は、始めた CLI のまま続くので、どの起動も同じ答えになる。
+ *
+ * @param runLaunches 起動の記録。
+ * @param session 実行と、セッションの ID。まだ始めていなければ null。
+ */
+export function beganOnCodex(
+  runLaunches: Pick<RunLaunchRepository, "findLastOfSession">,
+  session: { readonly runId: string; readonly sessionId: string | null },
+): boolean {
+  const { runId, sessionId } = session;
+  if (sessionId === null) return false;
+  const last = runLaunches.findLastOfSession(runId, sessionId);
+  return last !== undefined && isCodexModel(last.requestedModel);
 }
