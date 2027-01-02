@@ -1,10 +1,8 @@
 import type { Factory } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
+import { GH_QUERY_FAILURE_TEXTS } from "@/shared/gh-failure-text";
 import {
-  GH_QUERY_FAILURE_TEXTS,
-  GH_TOKEN_REJECTED_TEXT,
-} from "@/shared/gh-failure-text";
-import {
+  isStartBlockedReason,
   reviewBacklogText,
   START_BLOCKED_TEXTS,
 } from "@/shared/start-blocked-text";
@@ -127,7 +125,15 @@ export function idleStatus(
     return { text: pendingText(factory.update), tone: "waiting" };
   }
   if (!factory.settings.autoRun) return null;
-  switch (factory.idleReason) {
+  const { idleReason } = factory;
+  // claude のログインの問題は、理由より先に、ログインの状態から決める。
+  if (idleReason === "not_logged_in" || idleReason === "login_expired") {
+    return null;
+  }
+  if (isStartBlockedReason(idleReason)) {
+    return { text: START_BLOCKED_TEXTS[idleReason], tone: "action" };
+  }
+  switch (idleReason) {
     case "usage_limited": {
       // 解除の時刻は、サーバーが、最後の知らせと利用の上限で一時停止した実行から決める。起こし直しても消えないため。
       const endsAt = factory.usageLimitEndsAt;
@@ -150,10 +156,6 @@ export function idleStatus(
         tone: "waiting",
       };
     }
-    case "gh_not_logged_in":
-      return { text: START_BLOCKED_TEXTS.gh_not_logged_in, tone: "action" };
-    case "leak_scanner_missing":
-      return { text: START_BLOCKED_TEXTS.leak_scanner_missing, tone: "action" };
     case "review_backlog":
       return {
         text: reviewBacklogText(
@@ -163,26 +165,15 @@ export function idleStatus(
         ),
         tone: "action",
       };
-    case "gh_missing":
-    case "gh_unexpected":
-      return {
-        text: GH_QUERY_FAILURE_TEXTS[factory.idleReason],
-        tone: "action",
-      };
     case "gh_timeout":
     case "gh_network":
     case "gh_rate_limited":
       return {
-        text: GH_QUERY_FAILURE_TEXTS[factory.idleReason],
+        text: GH_QUERY_FAILURE_TEXTS[idleReason],
         tone: "waiting",
       };
-    case "gh_token_rejected":
-      return { text: GH_TOKEN_REJECTED_TEXT, tone: "action" };
     // 止めていることは、理由ではなく、止めている印(`hold`)から決める。自動進行が切れていても伝えるため(`factoryStatusLine`)。
     case "held":
-    // ログインの問題は、理由より先に、ログインの状態から決める。
-    case "not_logged_in":
-    case "login_expired":
     case "auto_run_off":
     case "busy":
     case "nothing_to_start":

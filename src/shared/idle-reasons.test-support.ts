@@ -9,6 +9,7 @@ const REASON_SET: Record<StartIdleReason, true> = {
   update_pending: true,
   not_logged_in: true,
   login_expired: true,
+  codex_not_logged_in: true,
   gh_not_logged_in: true,
   leak_scanner_missing: true,
   review_backlog: true,

@@ -263,6 +263,8 @@ type Options = {
   reviewHeld?: readonly string[];
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
+  /** codex にログインしているか。既定は、していない。 */
+  codexLoggedIn?: boolean;
   /** betterleaks を起動できるか。既定は起動できる。 */
   leakScannerAvailable?: boolean;
   running?: Run;
@@ -487,6 +489,7 @@ function setUp(options: Options = {}) {
   const ciSettled: string[] = [];
   const ciKept: string[][] = [];
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
+  const codex = { loggedIn: options.codexLoggedIn === true, checks: 0 };
   const leakScanner = {
     available: options.leakScannerAvailable ?? true,
     checks: 0,
@@ -793,6 +796,12 @@ function setUp(options: Options = {}) {
         return gh.loggedIn;
       },
     },
+    codexLogin: {
+      check: async () => {
+        codex.checks += 1;
+        return codex.loggedIn;
+      },
+    },
     leakScanner: {
       available: async () => {
         leakScanner.checks += 1;
@@ -953,6 +962,7 @@ function setUp(options: Options = {}) {
     ciSettled,
     ciKept,
     gh,
+    codex,
     hold,
     leakScanner,
     clock,
@@ -2603,6 +2613,12 @@ describe("pauses by a stopped factory", () => {
   });
 });
 
+// レビューに codex のモデルを選んだ設定。
+const CODEX_REVIEWS = {
+  agentModel: "opus",
+  reviewModel: "gpt-6-luna",
+} as const;
+
 describe("createStartNextWorkItem", () => {
   // 各行は、次に確かめる条件にも当たる。先に確かめる条件の理由が返ることを示す。
   test.each([
@@ -2620,9 +2636,14 @@ describe("createStartNextWorkItem", () => {
       "login_expired",
       {
         login: { loggedIn: true, expiresAt: NOW },
+        settings: CODEX_REVIEWS,
         ghLoggedIn: false,
         inReview: 3,
       },
+    ],
+    [
+      "codex_not_logged_in",
+      { settings: CODEX_REVIEWS, ghLoggedIn: false, inReview: 3 },
     ],
     [
       "gh_not_logged_in",
@@ -2641,6 +2662,15 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ idle: reason });
     },
   );
+
+  test("starts a work item with a codex model once codex is logged in", async () => {
+    const { startNext } = setUp({
+      settings: CODEX_REVIEWS,
+      codexLoggedIn: true,
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
 
   test("stays idle as not logged in when the login cannot be read", async () => {
     const { startNext } = setUp({ login: null });
@@ -2838,6 +2868,54 @@ describe("createStartNextWorkItem", () => {
       clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
 
       expect(await startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
+  });
+
+  describe("codex login", () => {
+    const WITH_CODEX: Options = { settings: CODEX_REVIEWS, candidates: [] };
+
+    test("does not ask codex while only models of claude are chosen", async () => {
+      const { startNext, codex } = setUp();
+
+      await startNext();
+
+      expect(codex.checks).toBe(0);
+    });
+
+    test("asks codex again at the next check after a failed login", async () => {
+      const { startNext, codex } = setUp(WITH_CODEX);
+      await startNext();
+      codex.loggedIn = true;
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test.each([
+      ["reuses a logged-in answer for 5 minutes", FIVE_MINUTES_MS - 1, 1],
+      ["asks codex again after 5 minutes", FIVE_MINUTES_MS, 2],
+    ])("%s", async (_case, laterMs, checks) => {
+      const { startNext, codex, clock } = setUp({
+        ...WITH_CODEX,
+        codexLoggedIn: true,
+      });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + laterMs);
+
+      await startNext();
+
+      expect(codex.checks).toBe(checks);
+    });
+
+    test("notices a logout once the answer has expired", async () => {
+      const { startNext, codex, clock } = setUp({
+        ...WITH_CODEX,
+        codexLoggedIn: true,
+      });
+      await startNext();
+      codex.loggedIn = false;
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      expect(await startNext()).toEqual({ idle: "codex_not_logged_in" });
     });
   });
 

@@ -1,6 +1,15 @@
 import type { AgentEffort } from "@/server/domain/agent-model";
+import { isCodexModel } from "@/server/domain/codex-model";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { LaunchModel } from "@/server/domain/launch-model";
+
+const LAUNCH_PURPOSES = [
+  "build",
+  "plan",
+  "review",
+  "text",
+  "readiness",
+] as const;
 
 /**
  * エージェントの起動の目的。モデルと effort を、目的ごとに選ぶ単位である。
@@ -17,7 +26,7 @@ import type { LaunchModel } from "@/server/domain/launch-model";
  *
  * アシスタントは、含まない。いつも基本のモデルと effort で、別の口(`AssistantAgent`)から起動するためである。
  */
-export type LaunchPurpose = "build" | "plan" | "review" | "text" | "readiness";
+export type LaunchPurpose = (typeof LAUNCH_PURPOSES)[number];
 
 /** 実行の中の起動の目的。`readiness` は、実行の外で起動するので含まない。 */
 export type RunLaunchPurpose = Exclude<LaunchPurpose, "readiness">;
@@ -62,6 +71,17 @@ export function launchChoiceOf(
     model: modelOf(settings, purpose),
     effort: purpose === "review" ? (reviewEffort ?? agentEffort) : agentEffort,
   };
+}
+
+/**
+ * 設定が、どれかの目的に codex のモデルを選んでいるか。選んでいれば、codex のログインが要る。
+ *
+ * @param settings 設定。
+ */
+export function choosesCodex(settings: LaunchChoiceSettings): boolean {
+  return LAUNCH_PURPOSES.some((purpose) =>
+    isCodexModel(modelOf(settings, purpose)),
+  );
 }
 
 function modelOf(

@@ -380,6 +380,7 @@ describe("idleStatus", () => {
 // ブラウザの通知の題は、ファクトリーの知らせの文と同じにする(docs/ui/principles.md の「通知」)。
 describe("idleStatus and the notification title", () => {
   test.each([
+    ["codex not logged in", "codex_not_logged_in"],
     ["gh not logged in", "gh_not_logged_in"],
     ["betterleaks missing", "leak_scanner_missing"],
     ["gh missing", "gh_missing"],

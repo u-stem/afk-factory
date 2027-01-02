@@ -546,6 +546,7 @@ describe("listAttention", () => {
     test.each([
       "not_logged_in",
       "login_expired",
+      "codex_not_logged_in",
       "gh_not_logged_in",
       "leak_scanner_missing",
       "gh_missing",
