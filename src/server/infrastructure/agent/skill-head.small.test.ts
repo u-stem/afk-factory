@@ -41,8 +41,21 @@ describe("readSkillHead", () => {
   });
 
   test("takes a frontmatter that is not closed as the body", () => {
-    expect(readSkillHead("---\nhooks: {}").hooks).toBe(false);
+    expect(readSkillHead("---\nname: a\n\nLints it.")).toEqual({
+      ...NOTHING,
+      purpose: "---\nname: a",
+    });
   });
+
+  // Claude Code は、行の途中の `---` でも閉じる。見落とすと、Claude では動くフックを、黙って飛ばす。
+  test.each([["  ---"], ["--- # end"]])(
+    "finds the hooks before a closing line that it does not know (%j)",
+    (closing) => {
+      const content = `---\nhooks: {}\n${closing}\nSteps`;
+
+      expect(readSkillHead(content).hooks).toBe(true);
+    },
+  );
 
   test("finds a skill that only a person may call", () => {
     const content = "---\ndisable-model-invocation: true\n---\n";
@@ -71,11 +84,23 @@ describe("readSkillHead", () => {
       });
     });
 
-    test("finds a skill that only a person may call", () => {
-      const content = `---\n${BROKEN}\ndisable-model-invocation: true\n---\n`;
+    test.each([["true"], ["true "], ['"true"'], ["true # only me"]])(
+      "finds a skill that only a person may call (%j)",
+      (value) => {
+        const content = `---\n${BROKEN}\ndisable-model-invocation: ${value}\n---\n`;
 
-      expect(readSkillHead(content).personOnly).toBe(true);
-    });
+        expect(readSkillHead(content).personOnly).toBe(true);
+      },
+    );
+
+    test.each([["|"], [">-"]])(
+      "takes the first paragraph for a description of many lines (%s)",
+      (mark) => {
+        const content = `---\nargument-hint: [a] [b]\ndescription: ${mark}\n  Deploys it.\n---\nSteps`;
+
+        expect(readSkillHead(content).purpose).toBe("Steps");
+      },
+    );
 
     test.each([["hooks: {}"], ['"hooks": {}'], ["hooks:\n  Stop: []"]])(
       "finds the hooks in %j",
