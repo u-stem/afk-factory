@@ -65,10 +65,17 @@ function asciiLiteral(value: string): string {
   return `"${literal}"`;
 }
 
-// 先頭の BOM を1つ外し、改行を `\\n` にそろえる。
-function foldText(content: string): string {
+/**
+ * 先頭の BOM を1つ外し、改行を `\\n` にそろえる。
+ *
+ * @param content ファイルの中身。
+ */
+export function foldText(content: string): string {
   return content.replace(/^\ufeff/, "").replaceAll(/\r\n?/g, "\n");
 }
+
+// 開く区切りの行。閉じる行と同じく、`---` の後ろの空白と tab を許す。Claude Code も許すので、許さないと、あるものを見落とす。
+const OPENING_LINE = /^---[ \t]*\n/;
 
 // 閉じる区切りの行。`---` と、同じ行の空白と tab だけ。
 const CLOSING_LINE = /^---[ \t]*$/m;
@@ -77,10 +84,16 @@ type Split =
   | { readonly ok: true; readonly block: string | null; readonly body: string }
   | { readonly ok: false; readonly reason: string };
 
-// 本文と frontmatter の本文に分ける。`---` と改行で始まらなければ、全体が本文で、frontmatter はない。
-function split(text: string): Split {
-  if (!text.startsWith("---\n")) return { ok: true, block: null, body: text };
-  const rest = text.slice("---\n".length);
+/**
+ * Markdown を、frontmatter と本文に分ける。
+ *
+ * @param text `foldText` を通した中身。
+ * @returns 区切りの行を除いた frontmatter と、本文。`---` の行で始まらなければ、frontmatter は null で、全体が本文。閉じていなければ、その理由。
+ */
+export function splitFrontmatter(text: string): Split {
+  const opening = OPENING_LINE.exec(text);
+  if (opening === null) return { ok: true, block: null, body: text };
+  const rest = text.slice(opening[0].length);
   const closing = CLOSING_LINE.exec(rest);
   if (closing === null) {
     return { ok: false, reason: "its frontmatter is not closed" };
@@ -120,7 +133,7 @@ function literalOf(type: ValueType, value: unknown): string | undefined {
  * エージェントが読むファイルの frontmatter は、リポジトリのバイトをそのまま使わない。
  * `hooks` や `mcpServers` などのキーは、道具の呼び出しの外で、ホストのコマンドやサーバーを動かせる。
  * 読み手ごとに違う frontmatter の見つけ方と、YAML の読み方の差を、検出では塞ぎきれないため、渡すキーだけを選んで書き直す。
- * - frontmatter は、先頭の `---` の行から、次の `---` の行(空白と tab は許す)まで。なければ、全体が本文
+ * - frontmatter は、先頭の `---` の行から、次の `---` の行まで。どちらの行も、後ろの空白と tab は許す。なければ、全体が本文
  * - frontmatter は、閉じていて、YAML として読めて、表で、長さの上限(`MAX_FRONTMATTER_LENGTH`)以下でなければ、部品を渡さない
  * - 渡すキーは、`ALLOWED_KEYS` だけ。型が違えば、部品を渡さない。ほかのキーは、捨てて、名前を返す
  * - 書き出す値は、`\uXXXX` で、ASCII の印字できる文字だけにした、二重引用符の文字列。値に `---` が入るなら、部品を渡さない
@@ -137,7 +150,7 @@ export function normaliseFrontmatter(
   content: string,
   fallbackName: string,
 ): Normalised {
-  const parts = split(foldText(content));
+  const parts = splitFrontmatter(foldText(content));
   if (!parts.ok) return parts;
   let mapping: Record<string, unknown> = {};
   if (parts.block !== null) {

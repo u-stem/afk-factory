@@ -15,6 +15,23 @@ function named(part: string, names: readonly string[]): readonly string[] {
   ];
 }
 
+// フックを持つまま渡す skill。作業するリポジトリが同じ名前の skill で置き換えたものは、フックのないほうを渡すので、除く。
+function skillsWithHooksOf(
+  stages: readonly (StageExtensions | ProductStageExtensions)[],
+): readonly string[] {
+  const replaced = new Set(
+    stages
+      .filter(({ stage }) => stage === "repository")
+      .flatMap(({ skills }) => skills.map(({ name }) => name)),
+  );
+  return stages
+    .flatMap(
+      ({ skillsWithHooks = [] }: Partial<ProductStageExtensions>) =>
+        skillsWithHooks,
+    )
+    .filter((name) => !replaced.has(name));
+}
+
 /**
  * Codex で動かす実行が使うもののうち、まだ Codex に渡せないものを挙げる。
  *
@@ -36,7 +53,6 @@ export function codexGapsOf(
   return [
     ...(place === "sandbox" ? ["the VM for Docker"] : []),
     ...(place === "mac" ? ["commands without the confinement"] : []),
-    ...named("the skills", namesOf(stages.flatMap(({ skills }) => skills))),
     ...named("the sub-agents", namesOf(stages.flatMap(({ agents }) => agents))),
     ...named(
       "the MCP servers",
@@ -45,6 +61,7 @@ export function codexGapsOf(
     ...(stages.some((stage) => "hooks" in stage && stage.hooks === true)
       ? ["the hooks of the product extension"]
       : []),
+    ...named("the hooks of the skills", skillsWithHooksOf(stages)),
     ...named(
       "the deny rules",
       added.flatMap(({ deny }) => deny),

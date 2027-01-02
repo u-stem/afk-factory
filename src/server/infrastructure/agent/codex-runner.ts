@@ -48,6 +48,7 @@ import {
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
+import { readCodexSkills } from "@/server/infrastructure/agent/codex-skills";
 import {
   readCodexUsage,
   usedUpUntil,
@@ -259,6 +260,7 @@ function accessOf(
           readFileSync(join(request.extensionDir, SETTINGS_FILE), "utf8"),
         ),
       ).attribution.commit,
+      skills: readCodexSkills(request.extensionDir, request.expected.skills),
     };
   }
   return {
