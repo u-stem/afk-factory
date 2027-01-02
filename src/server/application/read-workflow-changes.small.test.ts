@@ -177,6 +177,14 @@ describe("createReadWorkflowChanges", () => {
     },
   );
 
+  test("does not show a content that is not UTF-8", async () => {
+    const [file] = await filesOf({
+      diff: section(PATH, [" on: push", "-run: \ufffd", "+run: \ufffd"]),
+    });
+
+    expect(file).toMatchObject({ diff: null, unread: "unreadable" });
+  });
+
   test("finds the lines of a deleted file by its old path", async () => {
     const [file] = await filesOf({
       files: [entry({ change: "deleted", added: 0 })],

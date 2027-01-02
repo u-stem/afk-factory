@@ -13,7 +13,7 @@ import { showHiddenCharacters } from "@/server/domain/hidden-characters";
  *
  * `binary` は、git が行を数えない。`too_large` は、どちらかの側が `CI_FILE_LARGE_BYTES` を超えるか、差分の合計が上限(`WORKFLOW_DIFF_MAX_CHARS`、`WORKFLOW_DIFF_MAX_BYTES`)を超える。
  * `symlink` は、差分にはリンク先のパスしか出ず、CI が読む中身が、一覧にないファイルのことがある。
- * `submodule` は、中身がこのリポジトリにない。`unreadable` は、名前が UTF-8 でないか、差分の行の数が、一覧の数と合わない。
+ * `submodule` は、中身がこのリポジトリにない。`unreadable` は、名前か中身が UTF-8 でないか、差分の行の数が、一覧の数と合わない。
  */
 export const WORKFLOW_UNREAD_REASONS = [
   "binary",
@@ -26,8 +26,13 @@ export const WORKFLOW_UNREAD_REASONS = [
 /** `WORKFLOW_UNREAD_REASONS` の1つ。 */
 type WorkflowUnreadReason = (typeof WORKFLOW_UNREAD_REASONS)[number];
 
-/** 返す差分の、全ファイルの文字数の合計の上限。これより多くは、エージェントが1回で読み切れない。 */
-export const WORKFLOW_DIFF_MAX_CHARS = 200_000;
+/**
+ * 返す差分の、全ファイルの文字数の合計の上限。
+ *
+ * Claude Code は、5万文字を超える MCP の結果をファイルに書き出し、エージェントには場所だけを渡す。
+ * 読み飛ばしたまま承認させないよう、ほかの欄を足しても、ふつうは1回の結果に収まる大きさにする。
+ */
+export const WORKFLOW_DIFF_MAX_CHARS = 40_000;
 
 /**
  * git から読む差分の大きさの上限(バイト)。
@@ -65,11 +70,14 @@ export type ReadWorkflowChanges = (
 
 const CONFLICT = { ok: false, reason: "conflict" } as const;
 
+// UTF-8 でないバイトは、読むときに、この文字になる。元のバイトが分からないので、名前か中身にあれば、読めないものとして扱う。
+const NOT_UTF8 = "\ufffd";
+
 // git に頼む前に分かる、差分を返さないわけ。
 function unreadByList(file: CiFileEntry): WorkflowUnreadReason | null {
   if (file.kind !== "file") return file.kind;
-  // UTF-8 でない名前は、読むときに U+FFFD になる。本物の U+FFFD を持つ名前と重なり、ほかのファイルの中身を見せてしまうため、読まない。
-  if (file.path.includes("\ufffd")) return "unreadable";
+  // UTF-8 でない名前は、本物の U+FFFD を持つ名前と重なり、ほかのファイルの中身を見せてしまう。
+  if (file.path.includes(NOT_UTF8)) return "unreadable";
   if (file.large) return "too_large";
   return file.added === null || file.deleted === null ? "binary" : null;
 }
@@ -122,7 +130,9 @@ function describeFiles(
       unreadByList(file) ?? (diff === undefined ? "too_large" : null);
     if (skipped !== null) return describeFile(file, null, 0, skipped);
     const own = lines.get(file.path) ?? [];
-    if (!agrees(file, own)) return describeFile(file, null, 0, "unreadable");
+    if (!agrees(file, own) || own.some((line) => line.includes(NOT_UTF8))) {
+      return describeFile(file, null, 0, "unreadable");
+    }
     // 行の終わりを、最後の行にも付ける。CRLF のファイルの、行末の CR を、隠れた文字に数えないため。
     const shown = showHiddenCharacters(own.map((line) => `${line}\n`).join(""));
     if (total + shown.text.length > WORKFLOW_DIFF_MAX_CHARS) {
