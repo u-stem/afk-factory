@@ -11,6 +11,7 @@ import type { PullRequestHost } from "@/server/application/ports/pull-request-ho
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 
 /**
  * 閉じてやり直せなかった理由。
@@ -64,9 +65,10 @@ export function createCloseAndRetryWorkItem(deps: {
   const closeWorkItemPullRequest = createCloseWorkItemPullRequest(deps);
 
   // 中止にした後は、やり直せなくても、タスクも閉じた理由も残す。人が、普通の「やり直す」で続ける。
-  const retryAfterFinish = async (id: string) => {
+  // MCP からのやり直しは、作業の流れを選び直させない(`retry-work-item.ts`)。閉じる操作を挟んでも、同じにする。
+  const retryAfterFinish = async (id: string, entry: DecisionEntry) => {
     try {
-      const retried = await deps.retry(id, "human");
+      const retried = await deps.retry(id, entry === "mcp" ? "mcp" : "human");
       if (retried.ok) return { ok: true } as const;
       // 確認待ちのタスクは、サブタスクに分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
       return retried.reason === "split_not_retryable"
@@ -80,6 +82,6 @@ export function createCloseAndRetryWorkItem(deps: {
 
   return async (id, input) => {
     const closed = await closeWorkItemPullRequest(id, input);
-    return closed.ok ? retryAfterFinish(id) : closed;
+    return closed.ok ? retryAfterFinish(id, input.entry) : closed;
   };
 }
