@@ -10,7 +10,7 @@ import {
 // 値の場所に取る、最小の幅。なければ undefined。
 function heldWidths(holdsValueWidth: boolean) {
   const row = { id: "a", label: "内部エラー", holdsValueWidth };
-  const widthIn = (html: string) => /\bmin-w-[1-9]\d*/.exec(html)?.[0];
+  const widthIn = (html: string) => /\bmin-w-(?!0)[^\s"]+/.exec(html)?.[0];
   return {
     waiting: widthIn(
       renderToStaticMarkup(

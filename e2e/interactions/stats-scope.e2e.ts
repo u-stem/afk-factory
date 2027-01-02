@@ -241,9 +241,19 @@ test("numbers that cannot be narrowed are told to be of the whole factory", asyn
   ).toBeVisible();
 });
 
-// 名前の折り返しが、件数の桁で変わりうる幅。1280 は2桁の件数、1440 は1桁の件数で変わる。
-for (const width of [1280, 1440]) {
-  test(`the marked rows keep their height when the numbers arrive (${width}px)`, async ({
+// 名前の折り返しが、値の長さで変わりうる幅と、そこで出す件数。undefined は見本の件数のまま、null は「記録なし」。
+// 狭い幅では、文字が大きくなり、同じ値でも広い場所が要る。
+const MARKED_ROWS = [
+  { width: 1280, count: undefined },
+  { width: 1440, count: undefined },
+  { width: 1280, count: 120 },
+  { width: 380, count: 1234 },
+  { width: 1440, count: null },
+  { width: 400, count: null },
+] as const;
+for (const { width, count } of MARKED_ROWS) {
+  const shown = count === undefined ? "the sample counts" : `count ${count}`;
+  test(`the marked rows keep their height when the numbers arrive (${width}px, ${shown})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -252,7 +262,14 @@ for (const width of [1280, 1440]) {
       (url) => url.pathname.startsWith("/api/metrics"),
       async (route) => {
         await answer.promise;
-        await route.continue();
+        const response = await route.fetch();
+        const metrics = await response.json();
+        // 区切りごとの数字の応答は、そのまま返す。
+        if (count !== undefined && "internalErrors" in metrics) {
+          metrics.internalErrors.count = count;
+          metrics.unexpectedStops.count = count;
+        }
+        await route.fulfill({ response, json: metrics });
       },
     );
     await page.goto("/stats/overview?product=none");
