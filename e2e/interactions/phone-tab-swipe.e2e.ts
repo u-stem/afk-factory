@@ -8,6 +8,7 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 
+import { misreportBar, watchGround } from "./bar-ground";
 import { drawFinger } from "./finger";
 import { openScreen } from "./screen";
 
@@ -70,6 +71,23 @@ for (const [name, move] of [
     ).toBeVisible();
   });
 }
+
+test("the mark in the bottom bar stays where it is during a swipe", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:review"), /./);
+  await misreportBar(page);
+
+  const seen = await watchGround(page, async () => {
+    await drawFinger(page, RIGHT, LEFT);
+    await expectTab(page, "状況");
+  });
+
+  const [first] = seen;
+  expect(seen.filter(({ x, y }) => x !== first?.x || y !== first.y)).toEqual(
+    [],
+  );
+});
 
 test("a swipe from far down a tab shows the next one from its top at once", async ({
   page,
