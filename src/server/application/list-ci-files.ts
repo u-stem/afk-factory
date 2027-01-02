@@ -13,7 +13,10 @@ import {
   SUBMODULE_MODE,
   SYMLINK_MODE,
 } from "@/server/domain/ci-files";
-import { showHiddenCharacters } from "@/server/domain/hidden-characters";
+import {
+  showHiddenCharacters,
+  showHiddenCharactersOfSides,
+} from "@/server/domain/hidden-characters";
 
 /** 一覧に並べるファイルの数の上限。超えた数は `omitted` で返す。 */
 export const CI_FILE_LIST_LIMIT = 100;
@@ -32,8 +35,8 @@ export const CI_FILE_CHANGES = ["added", "modified", "deleted"] as const;
  *
  * `binary` は、git が行を数えなかった(`added` が null)か。大きいか、ファイルでないときは null。目安であり、決めるのは中身の API である。
  * `shownPath` は、`path` の、描いても見えない文字を印に替えたもの(`showHiddenCharacters`)。画面は、これを見せる。中身を頼むときは `path` を使う。
- * `hasHiddenCharacters` は、`path` かリンク先に、その文字があるか。中身にあるかは、中身の API が答える。
- * `link` はシンボリックリンクの前と後のリンク先(リンクでない側は null)。見えない文字は、印に替えてある。
+ * `hasHiddenCharacters` は、変更の後に残る `path` かリンク先に、その文字があるか。中身にあるかは、中身の API が答える。
+ * `link` はシンボリックリンクの前と後のリンク先(リンクでない側は null)。見えない文字は、印に替えてある(`showHiddenCharactersOfSides`)。
  * `submodule` はサブモジュールの前と後のコミット(サブモジュールでない側は null)。
  */
 export type CiFileEntry = {
@@ -97,7 +100,9 @@ async function linkTarget(
 ): Promise<string | null> {
   const linkOid = sideOid(oid, mode, SYMLINK_MODE);
   if (linkOid === null) return null;
-  const read = await git.readBlob(repository, linkOid, LINK_MAX_BYTES);
+  const read = await git.readBlob(repository, linkOid, LINK_MAX_BYTES, {
+    keepBom: true,
+  });
   return read.kind === "text" ? read.text : null;
 }
 
@@ -108,11 +113,6 @@ function fileOids(entries: readonly TreeDiffEntry[]): string[] {
       ? [entry.oldOid, entry.newOid].filter((oid) => oid !== null)
       : [],
   );
-}
-
-// 見えない文字を、印に替える。ない側は、ないまま返す。
-function marked(text: string | null) {
-  return text === null ? { text, count: 0 } : showHiddenCharacters(text);
 }
 
 function sizeOf(sizes: ReadonlyMap<string, number>, oid: string): number {
@@ -135,16 +135,15 @@ async function describeEntry(
     );
   const hasSubmodule = [entry.oldMode, entry.newMode].includes(SUBMODULE_MODE);
   const path = showHiddenCharacters(entry.path);
-  const before = marked(
+  const { hiddenAfter, ...link } = showHiddenCharactersOfSides(
     await linkTarget(git, repository, entry.oldOid, entry.oldMode),
-  );
-  const after = marked(
     await linkTarget(git, repository, entry.newOid, entry.newMode),
   );
   return {
     path: entry.path,
     shownPath: path.text,
-    hasHiddenCharacters: path.count + before.count + after.count > 0,
+    hasHiddenCharacters:
+      hiddenAfter || (entry.status !== "D" && path.count > 0),
     change: CHANGE_NAMES[entry.status],
     kind,
     modeChange:
@@ -155,8 +154,7 @@ async function describeEntry(
     deleted: entry.deleted,
     binary: kind === "file" && !large ? entry.added === null : null,
     large,
-    link:
-      kind === "symlink" ? { before: before.text, after: after.text } : null,
+    link: kind === "symlink" ? link : null,
     submodule: hasSubmodule
       ? {
           before: sideOid(entry.oldOid, entry.oldMode, SUBMODULE_MODE),

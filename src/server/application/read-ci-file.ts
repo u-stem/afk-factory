@@ -9,12 +9,13 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { entryKind } from "@/server/domain/ci-files";
-import { showHiddenCharacters } from "@/server/domain/hidden-characters";
+import { showHiddenCharactersOfSides } from "@/server/domain/hidden-characters";
 
 /**
  * 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。
  *
- * 描いても見えない文字は、印に替えてある(`showHiddenCharacters`)。`hasHiddenCharacters` は、どちらかの側に、その文字があったか。
+ * 描いても見えない文字は、印に替えてある(`showHiddenCharactersOfSides`)。
+ * `hasHiddenCharacters` は、止めたコミットの側に、その文字があるか。消すだけの変更では偽になる。承認しないよう勧める相手ではないため。
  */
 type CiFileContent =
   | {
@@ -41,10 +42,8 @@ const CONFLICT = { ok: false, reason: "conflict" } as const;
 const NOT_LISTED = { ok: false, reason: "not_listed" } as const;
 const TOO_LARGE = { ok: false, reason: "too_large" } as const;
 
-function textOf(read: BlobRead | null) {
-  return read !== null && read.kind === "text"
-    ? showHiddenCharacters(read.text)
-    : { text: null, count: 0 };
+function textOf(read: BlobRead | null): string | null {
+  return read !== null && read.kind === "text" ? read.text : null;
 }
 
 /**
@@ -81,7 +80,9 @@ export function createReadCiFile(deps: {
     const readSide = async (oid: string | null) =>
       oid === null
         ? null
-        : deps.git.readBlob(run.repository, oid, CI_FILE_CONTENT_MAX_BYTES);
+        : deps.git.readBlob(run.repository, oid, CI_FILE_CONTENT_MAX_BYTES, {
+            keepBom: true,
+          });
     const [before, after] = await Promise.all([
       readSide(entry.oldOid),
       readSide(entry.newOid),
@@ -91,15 +92,13 @@ export function createReadCiFile(deps: {
     if (reads.some((read) => read?.kind === "binary")) {
       return { ok: true, value: { kind: "binary" } };
     }
-    const [shownBefore, shownAfter] = [textOf(before), textOf(after)];
+    const { hiddenAfter, ...shown } = showHiddenCharactersOfSides(
+      textOf(before),
+      textOf(after),
+    );
     return {
       ok: true,
-      value: {
-        kind: "text",
-        before: shownBefore.text,
-        after: shownAfter.text,
-        hasHiddenCharacters: shownBefore.count + shownAfter.count > 0,
-      },
+      value: { kind: "text", ...shown, hasHiddenCharacters: hiddenAfter },
     };
   };
 }

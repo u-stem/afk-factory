@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { PathText } from "@/client/components/path-text";
 import { WrappedText } from "@/client/components/wrapped-text";
 import type { CiFileEntry } from "@/client/features/work-items/api/work-items-api";
-import { showsMarks } from "@/client/features/work-items/lib/ci-file-diff";
+import { leavesHiddenCharacters } from "@/client/features/work-items/lib/ci-file-diff";
 import {
   changeLabel,
   fileNote,
@@ -17,7 +17,7 @@ import type { LoadedContent } from "@/client/features/work-items/lib/ci-files-lo
  *
  * 見出しに、パス、変わり方、足した行と消した行の数を置き、その下に注記と差分(`children`)を置く。
  * 背景と枠線は、知らせの帯と同じ控えめなトークンにする。色では区別しない。
- * 見えない文字を印に替えていれば、印の意味を伝える文を添える。`content` は、読んだ中身。まだ読んでいなければ渡さない。
+ * 変更の後に見えない文字が残れば、印の意味を伝える文を添える。`content` は、読んだ中身。まだ読んでいなければ渡さない。
  * `action` は、見出しの右端に置く操作(差分をすべて広げるボタン)。
  */
 export function CiFileCard({
@@ -56,7 +56,7 @@ export function CiFileCard({
           {note}
         </p>
       )}
-      {showsMarks(file, content) && (
+      {leavesHiddenCharacters(file, content) && (
         <p className="border-t border-border px-3 py-2 text-note text-pretty">
           <WrappedText text={HIDDEN_CHARACTERS_TEXT} />
         </p>

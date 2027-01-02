@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { CiFileEntry } from "@/client/features/work-items/api/work-items-api";
 import {
   COLLAPSE_LINES,
+  leavesHiddenCharacters,
   PRELOAD_FILES,
   preloadedFiles,
   showsDiff,
-  showsMarks,
   startsCollapsed,
 } from "@/client/features/work-items/lib/ci-file-diff";
 
@@ -25,10 +25,12 @@ const FILE: CiFileEntry = {
   submodule: null,
 };
 
-describe("showsMarks", () => {
+describe("leavesHiddenCharacters", () => {
   const text = { kind: "text", before: null, after: "a" } as const;
 
-  test.each<[string, boolean, Parameters<typeof showsMarks>[1], boolean]>([
+  test.each<
+    [string, boolean, Parameters<typeof leavesHiddenCharacters>[1], boolean]
+  >([
     ["in the path", true, undefined, true],
     ["in the content", false, { ...text, hasHiddenCharacters: true }, true],
     ["nowhere", false, { ...text, hasHiddenCharacters: false }, false],
@@ -37,7 +39,9 @@ describe("showsMarks", () => {
   ])(
     "tells whether a character was marked (%s)",
     (_case, hasHiddenCharacters, content, expected) => {
-      expect(showsMarks({ hasHiddenCharacters }, content)).toBe(expected);
+      expect(leavesHiddenCharacters({ hasHiddenCharacters }, content)).toBe(
+        expected,
+      );
     },
   );
 });

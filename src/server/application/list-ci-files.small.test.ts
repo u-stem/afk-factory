@@ -296,12 +296,27 @@ describe("createListCiFiles", () => {
     });
   });
 
+  test("tells no hidden character for a deleted file", async () => {
+    const { list } = setUp({
+      entries: [
+        entry(".github/workflows/c\u200bi.yml", { status: "D", newOid: null }),
+      ],
+    });
+
+    const result = await list("item-1", "run-1");
+
+    expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
+      shownPath: ".github/workflows/c<hidden U+200B>i.yml",
+      hasHiddenCharacters: false,
+    });
+  });
+
   test.each([
-    ["before", "1"],
-    ["after", "2"],
+    ["before", "1", false],
+    ["after", "2", true],
   ])(
     "marks the characters of a link target that cannot be seen (%s)",
-    async (side, digit) => {
+    async (side, digit, hasHiddenCharacters) => {
       const { list } = setUp({
         entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
         blobs: { [digit.repeat(40)]: { kind: "text", text: "a\u200bb" } },
@@ -311,7 +326,7 @@ describe("createListCiFiles", () => {
 
       expect(result.ok ? result.value.files[0] : undefined).toMatchObject({
         link: { [side]: "a<hidden U+200B>b" },
-        hasHiddenCharacters: true,
+        hasHiddenCharacters,
       });
     },
   );

@@ -27,12 +27,12 @@ export function showsDiff(file: CiFileEntry): boolean {
 }
 
 /**
- * ファイルの枠に、見えない文字を印に替えて見せているか。
+ * 変更の後のファイルに、見えない文字が残るか。残るファイルには、注意の文を添える。
  *
- * @param file 一覧の1つのファイル。パスとリンク先の印を答える。
+ * @param file 一覧の1つのファイル。パスとリンク先に残るかを答える。
  * @param content 中身を読んだ答え。まだ読んでいなければ undefined。
  */
-export function showsMarks(
+export function leavesHiddenCharacters(
   file: Pick<CiFileEntry, "hasHiddenCharacters">,
   content: CiFileContentAnswer | undefined,
 ): boolean {

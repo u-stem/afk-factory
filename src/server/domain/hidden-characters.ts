@@ -69,13 +69,65 @@ export function showHiddenCharacters(text: string): {
   readonly text: string;
   readonly count: number;
 } {
+  return replaceRuns(text, hiddenCharacterMark);
+}
+
+// 見えない文字の並びを、`markOf` が返す印に置き換える。
+function replaceRuns(text: string, markOf: (run: string) => string) {
   let shown = "";
   let from = 0;
   let count = 0;
   for (const run of hiddenCharacterRuns(text)) {
-    shown += text.slice(from, run.index) + hiddenCharacterMark(run.text);
+    shown += text.slice(from, run.index) + markOf(run.text);
     from = run.index + run.text.length;
     count += Array.from(run.text).length;
   }
   return { text: shown + text.slice(from), count };
+}
+
+// 印と同じ始まりの文。`literal ` を足した後の形も含める。足した文と、元からその形の文を、同じにしないため。
+const LOOKS_LIKE_MARK = /<((?:literal )*)hidden /g;
+
+/**
+ * 変更の前と後の文の、描いても見えない文字を、読める印に置き換える。違う文は、置き換えた後も違う文になる。
+ *
+ * 画面は、置き換えた後の文から差分を作る。違う文が同じ印になると、変わった所が差分から消えるので、`showHiddenCharacters` は使えない。
+ * 次の2つだけが、`showHiddenCharacters` の印と違う。
+ * - 残りを数だけで書く長い並びには、並びごとに違う番号を添える(`<hidden … and 3 more, #1>`)
+ * - 印と同じ形の文が元からあれば、`<literal hidden …>` に替えて、本物の印と分ける
+ *
+ * どちらの側にも見えない文字がなければ、両方をそのまま返す。
+ *
+ * @param before 変更の前の文。ない側は null。
+ * @param after 変更の後の文。ない側は null。
+ * @returns 置き換えた文。ない側は null のまま。`hiddenAfter` は、変更の後の側に、見えない文字があるか。
+ */
+export function showHiddenCharactersOfSides(
+  before: string | null,
+  after: string | null,
+): {
+  readonly before: string | null;
+  readonly after: string | null;
+  readonly hiddenAfter: boolean;
+} {
+  const numbers = new Map<string, number>();
+  const markOf = (run: string) => {
+    const mark = hiddenCharacterMark(run);
+    if (Array.from(run).length <= LISTED_MAX) return mark;
+    const number = numbers.get(run) ?? numbers.size + 1;
+    numbers.set(run, number);
+    return `${mark.slice(0, -1)}, #${number}>`;
+  };
+  const show = (text: string | null) =>
+    text === null
+      ? { text, count: 0 }
+      : replaceRuns(
+          text.replace(LOOKS_LIKE_MARK, "<literal $1hidden "),
+          markOf,
+        );
+  const shown = { before: show(before), after: show(after) };
+  const hiddenAfter = shown.after.count > 0;
+  return shown.before.count === 0 && !hiddenAfter
+    ? { before, after, hiddenAfter }
+    : { before: shown.before.text, after: shown.after.text, hiddenAfter };
 }
