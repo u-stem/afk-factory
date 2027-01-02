@@ -1,4 +1,5 @@
 import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import type { CodexModel } from "@/server/domain/codex-model";
 import type {
   ExpectedInit,
@@ -186,6 +187,7 @@ export type ReadAudit = {
  *
  * `readAudit` は、道具を使える、読むだけの起動(`AgentRequest.readOnly` で、`denyToolCalls` でない)の結果だけが持つ。終わり方によらず、持つ。
  * codex は、どの起動にも読む道具が残るので、起動できたときはいつも持つ。有無で、起動の種類を見分けない。
+ * `calls` は、モデルを呼んだ記録を、終わった後に知らせるエージェント(codex)だけが持つ。claude は、起動の間に送る(`AgentRequest.telemetry`)。
  * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
  * `result` を受ける前に終わった起動は、持たない。
  */
@@ -211,7 +213,7 @@ export type AgentOutcome = (
         | "usage_limited";
       /** `system/init` を受ける前に終わったときは null。 */
       readonly sessionId: string | null;
-      /** 結果を受ける前に終わったときは null。 */
+      /** セッションの合計。結果を受ける前に終わったときは null。codex は、使った量を読めれば、どう終わっても持つ。 */
       readonly totalCostUsd: number | null;
       /** 人が読める短い英語の説明。 */
       readonly detail: string;
@@ -228,6 +230,7 @@ export type AgentOutcome = (
 ) & {
   readonly readAudit?: ReadAudit | undefined;
   readonly usedModels?: readonly string[] | null | undefined;
+  readonly calls?: readonly AgentApiCall[] | undefined;
 };
 
 /** エージェントを動かす。 */

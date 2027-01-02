@@ -675,7 +675,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     runLaunches,
-    apiCalls: { listByLaunch: () => [] },
+    apiCalls: { addAll: () => {}, listByLaunch: () => [] },
     prePrReviews: createFakePrePrReviews(),
     reviewReaders: createFakeReviewReaders(),
     mutationReport: { read: async () => ({ kind: "missing" }) },

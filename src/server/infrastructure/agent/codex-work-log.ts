@@ -59,7 +59,34 @@ function startedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
   }
 }
 
-// 終わった項目。文と考えは、終わったときにだけ届く。
+// ファイルの書き換え。claude の道具の名前にそろえ、ファイルごとに、呼び出しと結果の組にする。作業ログの見出しは、1つの呼び出しに1つのファイルを書くため。
+function fileChangeLines(
+  item: Extract<CodexItem, { type: "file_change" }>,
+  place: Place,
+): readonly WorkLogLine[] {
+  return item.changes.flatMap(({ path, kind }, index) => {
+    const id = `${callId(place, item)}:${index}`;
+    return [
+      {
+        kind: "tool_use",
+        entryId: place.entryId,
+        at: place.at,
+        id,
+        parentId: null,
+        name: kind === "add" ? "Write" : "Edit",
+        input: { file_path: path },
+      },
+      {
+        kind: "tool_result",
+        id,
+        content: "",
+        error: item.status !== "completed",
+      },
+    ] as const;
+  });
+}
+
+// 終わった項目。文と考えとファイルの書き換えは、終わったときにだけ読む。
 function completedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
   const { at, entryId } = place;
   switch (item.type) {
@@ -78,6 +105,8 @@ function completedLines(item: CodexItem, place: Place): readonly WorkLogLine[] {
           error: item.exit_code !== 0,
         },
       ];
+    case "file_change":
+      return fileChangeLines(item, place);
     case "mcp_tool_call":
       return [
         {

@@ -32,7 +32,7 @@ type Price = {
 };
 
 // OpenAI の API の標準の価格(https://developers.openai.com/api/docs/pricing)。2027-01-02 に確かめた。
-// 入力が272,000トークンを超えた呼び出しは、もっと高い。Codex が知らせるのは合計だけで、呼び出しごとの長さが分からないので、数えない。
+// 入力が272,000トークンを超えた呼び出しは、もっと高い。起動の結果が持つのは合計だけで、呼び出しごとの長さが分からないので、その分は数えない。
 const PRICES: Readonly<Record<CodexModel, Price>> = {
   "gpt-6.3-astra": { input: 8, cachedInput: 0.4, cacheWrite: 10, output: 40 },
   "gpt-6.2-sol": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },

@@ -373,7 +373,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
-    apiCalls: { listByLaunch: () => [] },
+    apiCalls: { addAll: () => {}, listByLaunch: () => [] },
     prePrReviews: createFakePrePrReviews(),
     reviewReaders: createFakeReviewReaders(),
     mutationReport: { read: async () => ({ kind: "missing" }) },

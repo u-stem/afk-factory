@@ -842,7 +842,10 @@ function setUp(options: Options = {}) {
     },
     runSessions,
     runLaunches,
-    apiCalls: { listByLaunch: options.listCalls ?? (() => []) },
+    apiCalls: {
+      addAll: () => {},
+      listByLaunch: options.listCalls ?? (() => []),
+    },
     prePrReviews,
     reviewReaders,
     runOutputs: { prepare: async () => {}, take: async () => {} },

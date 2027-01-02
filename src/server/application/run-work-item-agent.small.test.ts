@@ -58,6 +58,8 @@ type Reply = {
   readonly usedModels?: readonly string[];
   /** 真なら、`system/init` を受ける前に終わる。 */
   readonly beforeInit?: true;
+  /** 終わった後に知らせる、モデルを呼んだ記録。省くと、知らせない。 */
+  readonly calls?: AgentOutcome["calls"];
   /** 真なら、1回の起動の中で、`system/init` を2回受ける。 */
   readonly initTwice?: true;
   /** 真なら、エージェントを動かす関数が、結果を返さずに例外を投げる。 */
@@ -88,6 +90,8 @@ function scenario(
     readonly summaries?: readonly (number | Error)[];
     /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
     readonly listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
+    /** 起動が知らせた、モデルを呼んだ記録を残す。省くと、捨てる。 */
+    readonly addCalls?: RunWorkItemDeps["apiCalls"]["addAll"];
   } = {},
 ) {
   let run: Run = fakeContext(NOW).run;
@@ -163,6 +167,7 @@ function scenario(
         rateLimit: null,
         readAudit: reply.audit,
         usedModels: reply.usedModels ?? null,
+        calls: reply.calls,
       };
     },
   };
@@ -211,7 +216,10 @@ function scenario(
         },
         status: { recordRateLimit: () => {} },
         runLaunches: launches ?? runLaunches,
-        apiCalls: { listByLaunch: options.listCalls ?? (() => []) },
+        apiCalls: {
+          addAll: options.addCalls ?? (() => {}),
+          listByLaunch: options.listCalls ?? (() => []),
+        },
         clock: { now: () => NOW },
         ids,
         agentTelemetry,
@@ -1424,6 +1432,65 @@ describe("the call totals of createAgentSessions", () => {
         },
       ],
     ]);
+  });
+
+  // codex は、モデルを呼んだ記録を、起動が終わった後に知らせる。
+  describe("for an agent that tells its calls at the end", () => {
+    const told = { ...MAIN, calls: [CALL] };
+
+    test("keeps the calls of the launch before it totals them", async () => {
+      const kept: AgentApiCall[] = [];
+      const world = scenario([told], {
+        addCalls: (runId, key, calls) => {
+          if (runId === "run-1" && key === "launch-key-1") kept.push(...calls);
+        },
+        listCalls: () => kept,
+      });
+
+      await world.open().session.work("implement", "build");
+
+      expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual([
+        [TOTAL],
+      ]);
+    });
+
+    test("goes on when they cannot be kept, and logs it", async () => {
+      const world = scenario([told], {
+        addCalls: () => {
+          throw new Error("a stored value");
+        },
+      });
+
+      const outcome = await world.open().session.work("implement", "build");
+
+      expect([outcome.kind, world.logged]).toEqual([
+        "completed",
+        [
+          {
+            message: "Failed to record the calls of a launch of run run-1:",
+            error: new NameOnly(new Error("a stored value")),
+          },
+        ],
+      ]);
+    });
+
+    test.each([
+      ["it has no connection", told, { telemetryFails: "open" }],
+      ["there is none", { ...MAIN, calls: [] }, {}],
+      ["it tells none", MAIN, {}],
+    ] as const)("keeps nothing when %s", async (_case, reply, options) => {
+      let kept = 0;
+      const world = scenario([reply], {
+        ...options,
+        addCalls: () => {
+          kept += 1;
+        },
+      });
+
+      await world.open().session.work("implement", "build");
+
+      expect(kept).toBe(0);
+    });
   });
 
   test("leaves a launch without a connection untotaled", async () => {
