@@ -45,6 +45,7 @@ const HELD: Run = {
   heldAt: AT,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -130,7 +131,7 @@ describe("createApprovePush", () => {
   test("records the approval and asks to resume, keeping the item paused", async () => {
     const { approve, changes } = setUp();
 
-    await approve("item-1", "run-1", { head: HEAD });
+    await approve("item-1", "run-1", { head: HEAD, entry: "screen" });
 
     expect(changes).toEqual([
       [
@@ -144,11 +145,20 @@ describe("createApprovePush", () => {
           run: {
             pushAllowedSha: HEAD,
             pushAllowedAt: NOW,
+            pushAllowedEntry: "screen",
             resumeRequestedAt: NOW,
           } satisfies RunChanges,
         },
       ],
     ]);
+  });
+
+  test("records the entry that sent the approval", async () => {
+    const { approve, changes } = setUp();
+
+    await approve("item-1", "run-1", { head: HEAD, entry: "mcp" });
+
+    expect(changes[0]?.[2].run?.pushAllowedEntry).toBe("mcp");
   });
 
   test("keeps an earlier resume request", async () => {
@@ -157,7 +167,7 @@ describe("createApprovePush", () => {
       run: { ...HELD, resumeRequestedAt: earlier },
     });
 
-    await approve("item-1", "run-1", { head: HEAD });
+    await approve("item-1", "run-1", { head: HEAD, entry: "screen" });
 
     expect(changes[0]?.[2].run?.resumeRequestedAt).toEqual(earlier);
   });
@@ -165,7 +175,7 @@ describe("createApprovePush", () => {
   test("asks to start after the approval", async () => {
     const { approve, started } = setUp();
 
-    await approve("item-1", "run-1", { head: HEAD });
+    await approve("item-1", "run-1", { head: HEAD, entry: "screen" });
 
     expect(started.count).toBe(1);
   });
@@ -173,7 +183,7 @@ describe("createApprovePush", () => {
   test("checks the worktree of the run", async () => {
     const { approve, worktrees } = setUp();
 
-    await approve("item-1", "run-1", { head: HEAD });
+    await approve("item-1", "run-1", { head: HEAD, entry: "screen" });
 
     expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
   });
@@ -183,7 +193,7 @@ describe("createApprovePush", () => {
       run: { ...HELD, id: "run-2", originRunId: "run-1" },
     });
 
-    await approve("item-1", "run-2", { head: HEAD });
+    await approve("item-1", "run-2", { head: HEAD, entry: "screen" });
 
     expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
   });
@@ -193,7 +203,10 @@ describe("createApprovePush", () => {
       run: { ...HELD, pushAllowedSha: HEAD, pushAllowedAt: NOW },
     });
 
-    const result = await approve("item-1", "run-1", { head: HEAD });
+    const result = await approve("item-1", "run-1", {
+      head: HEAD,
+      entry: "screen",
+    });
 
     expect({ result, changes }).toEqual({ result: { ok: true }, changes: [] });
   });
@@ -207,16 +220,20 @@ describe("createApprovePush", () => {
   ])("refuses the approval (%s)", async (_case, options, head) => {
     const { approve } = setUp(options);
 
-    expect(await approve("item-1", "run-1", { head })).toEqual({
-      ok: false,
-      reason: "conflict",
-    });
+    expect(await approve("item-1", "run-1", { head, entry: "screen" })).toEqual(
+      {
+        ok: false,
+        reason: "conflict",
+      },
+    );
   });
 
   test("returns not found for an unknown item", async () => {
     const { approve } = setUp({ status: null });
 
-    expect(await approve("item-1", "run-1", { head: HEAD })).toEqual({
+    expect(
+      await approve("item-1", "run-1", { head: HEAD, entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -234,7 +251,10 @@ describe("createApprovePush", () => {
     async (_case, options) => {
       const { approve, changes } = setUp(options);
 
-      const result = await approve("item-1", "run-1", { head: HEAD });
+      const result = await approve("item-1", "run-1", {
+        head: HEAD,
+        entry: "screen",
+      });
 
       expect({ result, changes }).toEqual({
         result: { ok: false, reason: "conflict" },
@@ -248,7 +268,10 @@ describe("createApprovePush", () => {
       runAfterCheck: { ...HELD, pushAllowedSha: HEAD, pushAllowedAt: NOW },
     });
 
-    const result = await approve("item-1", "run-1", { head: HEAD });
+    const result = await approve("item-1", "run-1", {
+      head: HEAD,
+      entry: "screen",
+    });
 
     expect({ result, changes }).toEqual({ result: { ok: true }, changes: [] });
   });
@@ -259,7 +282,7 @@ describe("createApprovePush", () => {
       runAfterCheck: { ...HELD, resumeRequestedAt: earlier },
     });
 
-    await approve("item-1", "run-1", { head: HEAD });
+    await approve("item-1", "run-1", { head: HEAD, entry: "screen" });
 
     expect(changes[0]?.[2].run?.resumeRequestedAt).toEqual(earlier);
   });

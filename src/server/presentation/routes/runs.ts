@@ -164,11 +164,11 @@ export function runRoutes(useCases: ApiUseCases) {
       jsonBody(pushApprovalBody),
       async (c) => {
         const { id, runId } = c.req.valid("param");
-        const result = await useCases.approvePush(
-          id,
-          runId,
-          c.req.valid("json"),
-        );
+        // この API を呼ぶのは画面である。
+        const result = await useCases.approvePush(id, runId, {
+          ...c.req.valid("json"),
+          entry: "screen",
+        });
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);

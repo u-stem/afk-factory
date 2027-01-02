@@ -76,6 +76,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   mcpResultAnswers: written("mcp", "「結果の確認と回答」"),
   mcpWorkRequests: written("mcp", "「作業の依頼」"),
   mcpGithubWrites: written("mcp", "「GitHub への書き込み」"),
+  mcpWorkflowApproval: written("mcp", "「ワークフローの変更の承認」"),
   issueOpenItemLimit: written("issues", "「Issue から追加できる数」"),
   pullRequestOpenItemLimit: written(
     "troubleshooting",

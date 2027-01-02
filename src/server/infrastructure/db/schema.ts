@@ -244,6 +244,8 @@ export const runs = sqliteTable(
     pushAllowedSha: text("push_allowed_sha"),
     // 人が承認した時刻。UTC のミリ秒。承認していなければ NULL。
     pushAllowedAt: integer("push_allowed_at", { mode: "timestamp_ms" }),
+    // 「承認して進める」を送った入口(`DecisionEntry`)。承認がないか、記録を始める前の承認は null。CHECK は付けない。
+    pushAllowedEntry: text("push_allowed_entry"),
     // PR をマージせずに閉じた理由。値は domain が決め(`CLOSE_REASONS`)、CHECK を付けない。まだ選んでいなければ NULL。
     // 実行ごとに持つ。やり直すと新しい実行ができ、前の実行の理由は残るため。
     closeReason: text("close_reason"),
@@ -1970,6 +1972,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   mcpGithubWrites: integer("mcp_github_writes", { mode: "boolean" })
     .notNull()
     .default(true),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mcpWorkflowApproval: integer("mcp_workflow_approval", { mode: "boolean" })
+    .notNull()
+    .default(false),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   autoUpdate: integer("auto_update", { mode: "boolean" })
     .notNull()

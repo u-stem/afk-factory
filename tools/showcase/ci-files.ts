@@ -176,6 +176,7 @@ export async function seedCiFiles(
       heldAt,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      pushAllowedEntry: null,
     },
   });
 }

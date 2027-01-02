@@ -1478,6 +1478,13 @@
       "when": 1798845500033,
       "tag": "0210_add_mcp_github_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "6",
+      "when": 1798852747518,
+      "tag": "0211_add_mcp_workflow_approval",
+      "breakpoints": true
     }
   ]
 }

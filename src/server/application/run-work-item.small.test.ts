@@ -188,6 +188,7 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -5528,6 +5529,7 @@ describe("createRunWorkItem", () => {
           heldAt: NOW,
           pushAllowedSha: null,
           pushAllowedAt: null,
+          pushAllowedEntry: null,
         },
       });
     });

@@ -143,7 +143,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `factory_stopped_resume` は、その一時停止を、ファクトリーが自分で再開したとき。人の `resume` と、見分けるための理由である。
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  * `ci_files_changed` は、push の直前に、CI のファイルの変更で一時停止にしたとき。
- * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
+ * `push_approved` は、画面の「承認して進める」か、MCP の `approve_workflow_changes` で、push を許したとき（状態は一時停止のまま変わらない）。
  * `requirements_written` と `design_written` は、要件か設計を書いた後に、人が確かめる門で、一時停止にしたとき。
  * `requirements_approved` は、画面の「この要件で進める」か、MCP の `approve_document` で、要件を承認したとき（状態は一時停止のまま変わらない）。
  * `requirements_redone` は、注文を添えて要件のやり直しを頼んだとき（`design_redone` と同じ）。

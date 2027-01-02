@@ -177,6 +177,7 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      pushAllowedEntry: null,
       closeReason: null,
       closeEntry: null,
       humanCommitCount: null,
@@ -538,6 +539,7 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      pushAllowedEntry: null,
       closeReason: null,
       closeEntry: null,
       humanCommitCount: null,
@@ -648,6 +650,21 @@ describe("createSqliteRunRepository", () => {
     db.run(sql`UPDATE runs SET close_entry = ${stored} WHERE id = 'run-1'`);
 
     expect(repository.findById("run-1")?.closeEntry ?? null).toBe(read);
+  });
+
+  test.each([
+    ["the entry that approved the push", "mcp", "mcp"],
+    ["an entry that this version does not know", "fax", null],
+  ])("reads back %s", (_case, stored, read) => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    db.run(
+      sql`UPDATE runs SET push_allowed_entry = ${stored} WHERE id = 'run-1'`,
+    );
+
+    expect(repository.findById("run-1")?.pushAllowedEntry ?? null).toBe(read);
   });
 
   test("reports that an update changed a run", () => {
