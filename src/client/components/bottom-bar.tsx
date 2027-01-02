@@ -14,6 +14,7 @@ import { useOnPhone } from "@/client/components/phone-mode";
 import { useBarShrink } from "@/client/hooks/use-bar-shrink";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
+import { afterPaint } from "@/client/lib/after-paint";
 import { isPlainClick } from "@/client/lib/click";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
 import { intentPreload } from "@/client/lib/intent-preload";
@@ -155,10 +156,6 @@ function shownScreen(path: string) {
   if (belongsToStats(path)) return "stats";
   return isMenuPath(path) ? "menu" : undefined;
 }
-
-// 今の変更が画面に描かれた後に呼ぶ。`requestAnimationFrame` は描く前に呼ばれるので、その次まで待つ。
-const afterPaint = (run: () => void) =>
-  requestAnimationFrame(() => setTimeout(run));
 
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。

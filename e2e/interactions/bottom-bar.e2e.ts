@@ -12,7 +12,12 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page } from "@playwright/test";
 
-import { barGround, misreportBar, watchGround } from "./bar-ground";
+import {
+  barGround,
+  misreportBar,
+  watchFirstMark,
+  watchGround,
+} from "./bar-ground";
 import { openScreen } from "./screen";
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -108,32 +113,14 @@ test("the mark is drawn before the next screen is built, and never turns back", 
 }) => {
   await openScreen(page, "/stats/overview", "統計");
   const menu = bar(page).getByRole("link", { name: "メニュー" });
-  // 画面を移り始める前に、印の移ったコマが描かれたかを覚える。移り先を組み立てる間は、コマが描かれないため。
-  await menu.evaluate((item) => {
-    const before = getComputedStyle(item).color;
-    let drawn = false;
-    const look = () => {
-      if (getComputedStyle(item).color === before) requestAnimationFrame(look);
-      // ここは描く前に呼ばれる。描かれた後に呼ばれるまで待つ。
-      else setTimeout(() => (drawn = true));
-    };
-    look();
-    const original = history.pushState.bind(history);
-    history.pushState = (...args) => {
-      document.documentElement.dataset.drawnFirst = String(drawn);
-      original(...args);
-    };
-  });
+  const markedFirst = await watchFirstMark(menu);
 
   const seen = await watchGround(page, async () => {
     await menu.click();
     await expect(menu).toHaveAttribute("aria-current", "page");
   });
 
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-drawn-first",
-    "true",
-  );
+  expect(await markedFirst()).toBe("true");
   const places = seen.map(({ x }) => x);
   expect(places).toEqual(places.toSorted((a, b) => a - b));
 });

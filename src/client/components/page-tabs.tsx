@@ -1,9 +1,16 @@
-import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
+import {
+  Link,
+  type LinkOptions,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useTabSwipe } from "@/client/components/tab-swipe";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
+import { afterPaint } from "@/client/lib/after-paint";
+import { isPlainClick } from "@/client/lib/click";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { SLIDE_EASE } from "@/client/lib/tab-swipe";
 import { cn } from "@/client/lib/utils";
@@ -51,7 +58,30 @@ export function PageTabs({
     readonly from: number;
     readonly to: number;
   }>();
-  const lit = aim?.from === current ? aim.to : current;
+  // 押したタブ。印を先に描いてから移る。移り先を組み立てる間は、画面が描き直されず、印も止まるため。
+  const [pressed, setPressed] = useState<number>();
+  // 移り先のタブ。読み終えるのを待つ間も、印はここに置く。
+  const going = useRouterState({
+    select: ({ location }) =>
+      tabs.findIndex(
+        ({ link }) => router.buildLocation(link).pathname === location.pathname,
+      ),
+  });
+  const marked = pressed ?? (going < 0 ? current : going);
+  const lit = aim?.from === current ? aim.to : marked;
+  const press = (index: number) => (event: MouseEvent<HTMLAnchorElement>) => {
+    const tab = tabs[index];
+    if (tab === undefined || !isPlainClick(event)) return;
+    event.preventDefault();
+    setPressed(index);
+    // 払って着く途中でも、押したほうを優先する。
+    setAim(undefined);
+    afterPaint(() => {
+      void router.navigate({ ...tab.link, replace: onPhone });
+      // 移り始めたら、移り先の位置に任せる。描くのを待つ間に押した、別のタブの印は消さない。
+      setPressed((now) => (now === index ? undefined : now));
+    });
+  };
   // 着いたら忘れる。残すと、元のタブへ戻ったときに、また先のタブの色が付く。
   useEffect(() => setAim(undefined), [current]);
   useTabSwipe({
@@ -87,21 +117,26 @@ export function PageTabs({
       const from = row?.children[current];
       const to = next === undefined ? undefined : row?.children[next];
       if (line === null) return;
+      // 下線の置き場。押したタブの読み込みを待つ間は、中身を見せているタブ(`from`)とは違う。
+      const home = line.closest("li");
       line.style.transition =
         slidesFor === undefined
           ? "none"
           : `left ${slidesFor}ms ${SLIDE_EASE}, right ${slidesFor}ms ${SLIDE_EASE}`;
-      if (!(from instanceof HTMLElement) || !(to instanceof HTMLElement)) {
+      if (
+        !(from instanceof HTMLElement) ||
+        !(to instanceof HTMLElement) ||
+        home === null
+      ) {
         line.style.left = "0px";
         line.style.right = "0px";
         return;
       }
-      const left = (to.offsetLeft - from.offsetLeft) * ratio;
-      const right =
-        (to.offsetLeft + to.offsetWidth - from.offsetLeft - from.offsetWidth) *
-        ratio;
-      line.style.left = `${left}px`;
-      line.style.right = `${-right}px`;
+      const rightOf = (tab: HTMLElement) => tab.offsetLeft + tab.offsetWidth;
+      const left = from.offsetLeft + (to.offsetLeft - from.offsetLeft) * ratio;
+      const right = rightOf(from) + (rightOf(to) - rightOf(from)) * ratio;
+      line.style.left = `${left - home.offsetLeft}px`;
+      line.style.right = `${rightOf(home) - right}px`;
     },
   });
   // 横へ流れているとき、選ばれているタブを見える所に置く。
@@ -151,6 +186,7 @@ export function PageTabs({
                   activeOptions={{ exact: true, includeSearch: false }}
                   // 選ばれているかは、位置ではなく、描いているタブ(`current`)で決め、自分で付ける。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
                   aria-current={selected ? "page" : undefined}
+                  onClick={press(index)}
                   data-arrival-focus={arrivalFrom}
                   className={cn(
                     "group relative inline-flex h-10 items-center text-label font-medium whitespace-nowrap outline-none transition-colors",
@@ -163,7 +199,7 @@ export function PageTabs({
                   <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset in-data-[swiped]:ring-0!">
                     {tab.label}
                   </span>
-                  {selected && (
+                  {index === marked && (
                     <span
                       ref={underline}
                       aria-hidden="true"
