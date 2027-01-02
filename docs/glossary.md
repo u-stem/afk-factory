@@ -312,6 +312,7 @@
   - タスクごとに「録画を残す」で選ぶ
 - 違い: 「検証」（設定の `checks`）は、通らなければ、エージェントに直させる
   - 操作の録画は、録れなくても、PR の作成を進める
+  - 設定したリポジトリでは、画面の撮影の画像と一緒に、PR のコメントに貼る
 - 定義: [pipeline.md](./factory/pipeline.md) の「操作の録画」
 - 使い方: [repositories.md](./reference/repositories.md) の「録画のコマンド」
 

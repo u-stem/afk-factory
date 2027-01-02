@@ -1745,6 +1745,7 @@ const runWorkItem = createRunWorkItem({
   runOutputs: createRunOutputs(errorLogOf("run").logError),
   mutationTests: createSqliteMutationTestRepository(db),
   recordingFiles,
+  recordingVideos: recordingFiles,
   runRecordings: runRecordingRepository,
   screenshotFiles,
   runScreenshots: runScreenshotsRepository,

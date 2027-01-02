@@ -28,7 +28,10 @@ import type {
   LeakScanResult,
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
-import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
   Run,
@@ -47,7 +50,10 @@ import {
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRecordings,
   createFakeRunRequirements,
+  createFakeRunScreenshots,
+  createFakeScreenshotFiles,
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -86,8 +92,10 @@ import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
+import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RunLimit } from "@/server/domain/run";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
@@ -503,6 +511,12 @@ type Options = {
    * コミットの並び(`commits`)とは別に決める。省くと、次に読むコミットの並びの最後。
    */
   branchHeads?: readonly (string | undefined)[];
+  /** PR に録画を貼った答え。省くと、貼れた。 */
+  captureAnswer?: { ok: boolean; detail: string };
+  /** 前の流れが残した、操作の録画の記録。 */
+  recordings?: readonly RunRecording[];
+  /** 前の流れが残した、画面の撮影の記録。 */
+  screenshots?: readonly RunScreenshots[];
   /**
    * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
    * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
@@ -626,6 +640,13 @@ function setUp(options: Options = {}) {
   // 中身の ID ごとの、今の答え。消した答えは null。
   const savedReplies = new Map<string, ChangeRequestReply | null>();
   let prChangesFailed = 0;
+  const captureComments: {
+    number: number;
+    body: string;
+    files: readonly string[];
+  }[] = [];
+  const runRecordings = createFakeRunRecordings(options.recordings);
+  const runScreenshots = createFakeRunScreenshots(options.screenshots);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
@@ -824,6 +845,14 @@ function setUp(options: Options = {}) {
   const deps = {
     ...base,
     claimChecks,
+    runRecordings,
+    runScreenshots,
+    // 撮影のコマンドは、いつも、1つの画面の広い幅の画像だけを書く。
+    screenshotFiles: createFakeScreenshotFiles({
+      names: ["Search"],
+      images: ["1-wide.png"],
+    }),
+    recordingFiles: { sizeOf: async () => 10 },
     prePrReviews:
       options.prePrReviews ??
       (options.priorFix === undefined
@@ -1028,6 +1057,19 @@ function setUp(options: Options = {}) {
     },
     pullRequests: {
       addLabel: async () => ({ ok: true, detail: "" }),
+      commentWithFiles: async ({
+        number,
+        body,
+        files,
+      }: Parameters<PullRequestHost["commentWithFiles"]>[0]) => {
+        publishOrder.push("comment");
+        captureComments.push({
+          number,
+          body,
+          files: files.map(({ name }) => name),
+        });
+        return options.captureAnswer ?? { ok: true, detail: "" };
+      },
       push: async ({
         fullName,
         branch,
@@ -1313,6 +1355,9 @@ function setUp(options: Options = {}) {
     rewritten,
     sectionScans,
     publishOrder,
+    captureComments,
+    runRecordings,
+    runScreenshots,
     bodyScans,
     copyReads,
     control,
@@ -6959,6 +7004,40 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
       },
     );
 
+    test("keeps the reply and pushes nothing when a person approves while it records", async () => {
+      const records: Options = {
+        ...JOINED,
+        run: { ...(JOINED.run ?? REVISION), recording: true },
+        config: {
+          ...CONFIG,
+          recording: { run: "bun record", comment: true },
+        },
+        addedChanges: [fileChange("src/search.tsx")],
+        replies: [[replyOf("answer")]],
+      };
+      const reads = setUp({ ...records, prStatus: OPEN_ON_TRUNK });
+      await reads.start();
+      // 録った後の読み直しだけが、承認を見る。
+      const world = setUp({
+        ...records,
+        prStatuses: [
+          ...reads.stateReads.slice(1).map(() => OPEN_ON_TRUNK),
+          { ...OPEN_ON_TRUNK, approved: true },
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.commands.includes("bun record"),
+        world.latest().result,
+        world.changes[0]?.[2].reason,
+        world.recordedReplies[0]?.replies[0]?.kind,
+        world.pushes,
+        world.captureComments,
+      ]).toEqual([true, "succeeded", "request_answered", "answer", [], []]);
+    });
+
     describe("for a request of review findings only", () => {
       const APPROVED_LATER: Options = {
         ...JOINED,
@@ -9801,5 +9880,252 @@ describe("the material that a revision run hands to the agent", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).not.toContain("守る条件");
+  });
+});
+
+describe("the recording of a revision run", () => {
+  const UI_CHANGE = [fileChange("src/search.tsx")];
+  const RECORDS = {
+    ...CONFIG,
+    recording: { run: "bun record", comment: true },
+  };
+  const RECORDING = {
+    run: { ...REVISION, recording: true },
+    config: RECORDS,
+    addedChanges: UI_CHANGE,
+  } satisfies Options;
+  const recordedAt = (headSha: string): RunRecording => ({
+    runId: REVISION.id,
+    headSha,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "recorded",
+    reason: null,
+  });
+
+  test("records the revised commit and posts it after the push, before the run ends", async () => {
+    const world = setUp(RECORDING);
+
+    await world.start();
+
+    expect([
+      world.runRecordings.rows(),
+      world.captureComments.map(({ number, files }) => [number, files]),
+      world.captureComments[0]?.body.includes(
+        `captures:${REVISION.id}:${NEW_COMMIT}`,
+      ),
+      world.publishOrder.slice(-3),
+      world.latest().result,
+    ]).toEqual([
+      [recordedAt(NEW_COMMIT)],
+      [[7, ["recording.webm"]]],
+      true,
+      ["rewrite", "comment", "finish"],
+      "succeeded",
+    ]);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the config does not post it",
+      { config: { ...CONFIG, recording: { run: "bun record" } } },
+    ],
+    [
+      "the run changed no UI code",
+      { addedChanges: [fileChange("src/search.ts")] },
+    ],
+    ["the recording is turned off", { run: REVISION }],
+  ])("neither records nor posts when %s", async (_case, options) => {
+    const world = setUp({ ...RECORDING, ...options });
+
+    await world.start();
+
+    expect([
+      world.commands.includes("bun record"),
+      world.captureComments,
+      world.latest().result,
+    ]).toEqual([false, [], "succeeded"]);
+  });
+
+  test("succeeds and tells why when it cannot post", async () => {
+    const world = setUp({
+      ...RECORDING,
+      captureAnswer: { ok: false, detail: "no access" },
+    });
+
+    await world.start();
+
+    expect(world.latest().result).toBe("succeeded");
+    expect(world.latest().failureDetail).toContain(
+      "could not post all of the recording and the screenshots to the pull request: no access",
+    );
+  });
+
+  test("does not push when the pull request was closed while it recorded", async () => {
+    const open: PullRequestStatus = {
+      state: "open",
+      mergeable: "mergeable",
+      baseRefName: "main",
+      headSha: null,
+      approved: false,
+      autoMerge: false,
+    };
+    const reads = setUp(RECORDING);
+    await reads.start();
+    // 録った後の読み直しだけが、閉じた PR を見る。
+    const world = setUp({
+      ...RECORDING,
+      prStatuses: [
+        ...reads.stateReads.slice(1).map(() => open),
+        { state: "closed" },
+      ],
+    });
+
+    await world.start();
+
+    expect([
+      world.commands.includes("bun record"),
+      world.pushes,
+      world.captureComments,
+      world.latest().failureKind,
+    ]).toEqual([true, [], [], "publish_failed"]);
+  });
+
+  test("tells the agent where the script is only when it posts", async () => {
+    const script = "/out/recording-script.ts";
+    const on = setUp(RECORDING);
+    const off = setUp({
+      ...RECORDING,
+      config: { ...CONFIG, recording: { run: "bun record" } },
+    });
+    await on.start();
+    await off.start();
+
+    expect([
+      on.requests[0]?.prompt.includes(script),
+      off.requests[0]?.prompt.includes(script),
+    ]).toEqual([true, false]);
+  });
+
+  test("drops the recording of an earlier commit when the run no longer changes UI code", async () => {
+    const world = setUp({
+      ...RECORDING,
+      run: { ...PUBLISHING, recording: true },
+      recordings: [recordedAt("e".repeat(40))],
+      addedChanges: [fileChange("src/search.ts")],
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().result,
+      world.runRecordings.rows(),
+      world.captureComments,
+    ]).toEqual(["succeeded", [], []]);
+  });
+
+  test("cleans up a recording that stopped on the way before it verifies", async () => {
+    const world = setUp({
+      ...RECORDING,
+      run: { ...PUBLISHING, recording: true },
+      recordings: [
+        {
+          runId: REVISION.id,
+          headSha: NEW_COMMIT,
+          createdAt: NOW,
+          state: "started",
+        },
+      ],
+      clean: false,
+    });
+
+    await world.start();
+
+    expect(world.restores[0]?.[2]).toBe(NEW_COMMIT);
+  });
+});
+
+describe("the screenshots of a revision run", () => {
+  const DESIGN: RunDesign = {
+    runId: "run-1",
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: [],
+    openQuestions: [],
+    digest: "d".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: NOW,
+    approvedAt: NOW,
+    approvedDigest: "d".repeat(64),
+    approvedEntry: null,
+    details: {
+      impact: "The list.",
+      sections: [{ kind: "screen", text: "A search box" }],
+    },
+    mockup: { outcome: "drawn", reason: null, assumptions: [] },
+  };
+  const CAPTURING = {
+    config: {
+      ...CONFIG,
+      recording: { run: "bun record", screenshots: true, comment: true },
+    },
+    designs: [DESIGN],
+    addedChanges: [fileChange("src/search.tsx")],
+  } satisfies Options;
+  const BASE = {
+    runId: REVISION.id,
+    mockupRunId: "run-1",
+    mockupApproved: true,
+    createdAt: NOW,
+  };
+  const capturedAt = (headSha: string): RunScreenshots => ({
+    ...BASE,
+    headSha,
+    state: "finished",
+    outcome: "partial",
+    reason: "missing_images",
+    screens: [{ name: "Search", wide: true, narrow: false }],
+  });
+
+  test("captures the revised commit and posts the images", async () => {
+    const world = setUp(CAPTURING);
+
+    await world.start();
+
+    expect([
+      world.runScreenshots.rows(),
+      world.captureComments.map(({ files }) => files),
+      world.latest().result,
+    ]).toEqual([[capturedAt(NEW_COMMIT)], [["1-wide.png"]], "succeeded"]);
+  });
+
+  test("cleans up a capture that stopped on the way before it verifies", async () => {
+    const world = setUp({
+      ...CAPTURING,
+      run: PUBLISHING,
+      screenshots: [{ ...BASE, headSha: NEW_COMMIT, state: "started" }],
+      clean: false,
+    });
+
+    await world.start();
+
+    expect(world.restores[0]?.[2]).toBe(NEW_COMMIT);
+  });
+
+  test("drops the images of an earlier commit even when it stops before it captures again", async () => {
+    const world = setUp({
+      ...CAPTURING,
+      run: PUBLISHING,
+      screenshots: [capturedAt("e".repeat(40))],
+      leakScan: { kind: "failed", detail: "betterleaks is missing" },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.runScreenshots.rows()]).toEqual([
+      "leak_scan_failed",
+      [],
+    ]);
   });
 });

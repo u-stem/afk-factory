@@ -215,7 +215,7 @@ const KNOWN_FLAW_RULES = [
 ].join("\n");
 
 // 実装と続きの実行に、録画を残すときだけ伝える、操作の台本の書き方。
-// 直しの実行には、伝えない。PR 前のレビューの指摘の直しで画面が変わっても、台本は書き直させない。
+// 直しの実行には、伝えない。PR 前のレビューの指摘の直しで画面が変わっても、台本は書き直させない。修正の実行には、`revisionScreenLines` が伝える。
 // 理由: 書かないと、録画のコマンドが流す台本がなく、録画が残らないため。台本の形は、リポジトリの録画の道具が決めるので、ここには書かない。
 // 消してよい条件: 台本がなくても、変えた動きを録画のコマンドが自分で選んで録れることを確かめたとき。
 function recordingRules(script: string | undefined): readonly string[] {
@@ -1129,6 +1129,7 @@ export function revisionPrompt(
     ...nameUsesRevisionLines(nameUses, fenced.nonce),
     ...revisionConstraintLines(material, fenced.nonce),
     ...earlierBodyLines(earlierBody, fenced.nonce),
+    ...revisionScreenLines(material.screenScript),
     fenced.text,
   ].join("\n\n");
 }
@@ -1145,7 +1146,43 @@ export type RevisionMaterial = {
   readonly ciLogs?: readonly FailedCheckLog[];
   /** ファクトリーが最後に書いた PR の本文。前の確認のうち、やり直すものを、コマンドを使える間に知らせる。本文を書き直させない PR(控えがない)では、省く。 */
   readonly earlierBody?: EarlierBody | undefined;
+  /** 直した後に流す、録画と撮影の台本。直した後に録りも撮りもしない実行は省く。 */
+  readonly screenScript?: RevisionScreenScript | undefined;
 };
+
+/** 修正の実行の頼みに書く、録画と撮影の台本。 */
+export type RevisionScreenScript = {
+  /** 台本の絶対パス。 */
+  readonly path: string;
+  /** 録画を残すか。 */
+  readonly records: boolean;
+  /** 撮る画面も、台本に書くか。 */
+  readonly screens: boolean;
+};
+
+// 直した後に、台本に写させるもの。
+// 画像だけを撮る実行に、動画は要らないと伝える理由: 書かないと、使わない動画の操作まで書いて確かめることがあるため。
+// 消してよい条件: この語を外した、画像だけを撮る修正の実行で、動画の操作を書かないことを確かめたとき。
+function revisedScenes({ records, screens }: RevisionScreenScript): string {
+  if (!records) return "直した画面(`screens`。動画は不要)";
+  return screens ? "直した動きと画面(`screens`)" : "直した動き";
+}
+
+// 修正の実行に、直した後の画面を録るか撮るときだけ伝える、台本の直し方。
+// 理由: 書かないと、PR を作ったときの台本のまま流し、直した所が写らないか、変わった画面で台本が失敗して、PR に貼る録画と画像が残らないため。
+// 消してよい条件: この指示を外した修正の実行で、直した後の画面に合わせて、台本を直すことを確かめたとき。
+function revisionScreenLines(
+  script: RevisionScreenScript | undefined,
+): readonly string[] {
+  if (script === undefined) return [];
+  return [
+    [
+      "push の直前に、ファクトリーが、リポジトリの録画のコマンドで台本を流し、直した後の画面を PR のコメントに貼ります。",
+      `- 画面のコードを変えたときだけ、台本 \`${script.path}\` を、このリポジトリの文書に沿って、${revisedScenes(script)}が写るように直してください。なければ書いてください。`,
+      "- 流し方があれば一度流し、写ることを確かめてください。台本の写しは、コミットしないでください。",
+    ].join("\n"),
+  ];
+}
 
 /** 修正の作業の前に渡す、ファクトリーが最後に書いた PR の本文。人が GitHub で書き換えていれば、今の本文とは違う。 */
 export type EarlierBody = {

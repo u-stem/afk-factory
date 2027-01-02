@@ -18,6 +18,10 @@ import {
 } from "@/server/application/run-work-item-answer";
 import { requestAutoReview } from "@/server/application/run-work-item-auto-review";
 import {
+  postCaptureComment,
+  prepareCaptureComment,
+} from "@/server/application/run-work-item-capture-comment";
+import {
   readChangeDiff,
   withDeletedLines,
 } from "@/server/application/run-work-item-change-summary";
@@ -172,6 +176,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * その確かめの後、push の前に、設定に `recording` があり、「録画を残す」が入なら、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
  * 録画の後に、設定に `recording.screenshots` があり、設計に見本があるなら、変えた画面を撮る(`captureScreens`)。撮れなくても、PR の作り方は変えない。
+ * 設定に `recording.comment` があるなら、残した録画と画像を、PR を作った後に、PR のコメントに貼る(`postCaptureComment`)。貼れなくても、実行は成功にし、`failureDetail` に残す。
  * 前の流れが別のコミットで撮った画像と記録は、この手順の始めと、レビューの指摘を直して先頭が替わった直後に消す(`dropOutdatedScreenshots`)。
  * 録画と撮影の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、コマンドが残したものは PR に入らない。
  * 作れたら、実行を成功にし、タスクを確認待ちにする。
@@ -286,6 +291,8 @@ export async function publish(
   const changedFiles = flagChanges.map((change) => change.path);
   await recordScreen(context, verified.head, changedFiles);
   await captureScreens(context, verified.head, changedFiles);
+  // 貼る画面の名前は、エージェントが書いた文なので、一時停止と中止を受ける間に走査する。
+  const captures = await prepareCaptureComment(context, verified.head);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、タスクを止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -354,6 +361,20 @@ export async function publish(
     summary,
   });
   if (autoReview.kind === "failed") notes.push(autoReview.note);
+  // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
+  // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
+  const copy =
+    target.kind === "new" && !created.reused
+      ? { prBody: target.text.body }
+      : {};
+  keepCopyBeforePost(context, copy, captures !== undefined);
+  // 録画と画像を貼れなくても、PR はあるので、実行は止めない。
+  notes.push(
+    ...(await postCaptureComment(context, captures, {
+      number: created.number,
+      sha: verified.head,
+    })),
+  );
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
     result: "succeeded",
@@ -366,14 +387,19 @@ export async function publish(
       ? { autoReviewReasons: autoReview.reasons }
       : {}),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
-    // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
-    // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
-    ...(target.kind === "new" && !created.reused
-      ? { prBody: target.text.body }
-      : {}),
+    ...copy,
   };
   // PR はできているので、タスクが先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(context, "pr_created", finishedAt, succeeded, notes);
+}
+
+// 本文の控えを、録画と画像を貼る前に書く。貼る間に止まると、再開した実行は、この PR を既にあったものとして扱い、控えを残せないため。
+function keepCopyBeforePost(
+  { deps, run }: RunContext,
+  copy: { readonly prBody?: string },
+  posts: boolean,
+): void {
+  if (posts && copy.prBody !== undefined) deps.runs.update(run.id, copy);
 }
 
 /**

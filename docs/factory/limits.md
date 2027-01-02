@@ -1833,6 +1833,16 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 値の SSOT は、`src/server/domain/screenshots.ts` の `SCREENSHOT_LIMITS` である
 - 上限は、設定にしない
 
+### PR のコメントに貼る時間の上限
+
+録画と画像を PR のコメントに貼る gh の呼び出し（[pipeline.md](./pipeline.md) の「PR のコメントに貼る」）は、5分で止める。
+
+- ほかの gh の呼び出しより長いのは、最大で約 100 MiB を送るためである
+- 止めたときは、貼れなかったものとし、貼り直さない
+- 値の SSOT は、次の定数である
+  - `src/server/infrastructure/gh/gh-pull-requests.ts` の `ATTACH_TIMEOUT_MS`
+- 上限は、設定にしない
+
 ### 点検の間隔と上限
 
 進み方は、[pipeline.md](./pipeline.md) の「点検」にある。

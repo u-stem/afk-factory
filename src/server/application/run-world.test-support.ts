@@ -242,6 +242,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     entryReplies: ENTRY_REPLIES_FORMAT,
     pullRequests: {
       addLabel: async () => ({ ok: true, detail: "" }),
+      commentWithFiles: async () => ({ ok: true, detail: "" }),
       push: async ({ fullName, branch, sha }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
         head.current = sha;

@@ -102,6 +102,21 @@ describe("parseRepoConfig", () => {
     },
   );
 
+  test.each([[true], [false]])(
+    "reads whether the recording is posted to the pull request: %p",
+    (comment) => {
+      const text = JSON.stringify({
+        checks: [{ name: "test", run: "bun test" }],
+        recording: { run: "bun run record", comment },
+      });
+
+      expect(parseRepoConfig(text)).toMatchObject({
+        kind: "present",
+        config: { recording: { run: "bun run record", comment } },
+      });
+    },
+  );
+
   test("adds no recording key when the file leaves it out", () => {
     const read = parseRepoConfig(
       JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
@@ -121,6 +136,12 @@ describe("parseRepoConfig", () => {
       "an object with a word as screenshots",
       { run: "bun run record", screenshots: "yes" },
       "recording.screenshots",
+      "invalid",
+    ],
+    [
+      "an object with a word as comment",
+      { run: "bun run record", comment: "yes" },
+      "recording.comment",
       "invalid",
     ],
     [

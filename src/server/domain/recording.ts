@@ -49,7 +49,7 @@ export function isRecordingReason(
  */
 export type RunRecording = {
   readonly runId: string;
-  /** 録ったか、録ろうとした、検証済みの先頭のコミット。PR を作った時点の PR の先頭である。 */
+  /** 録ったか、録ろうとした、検証済みの先頭のコミット。その実行が PR を作ったか、更新した時点の、PR の先頭である。 */
   readonly headSha: string;
   /** 始めた時刻。 */
   readonly createdAt: Date;

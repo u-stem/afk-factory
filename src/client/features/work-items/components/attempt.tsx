@@ -149,7 +149,7 @@ function AttemptInput({ run }: { run: Run }) {
   );
 }
 
-// 変えた画面の、操作の録画と画像。PR を作る直前に、録画、撮影の順に残すので、PR 前のレビューの下に、その順で置く。
+// 変えた画面の、操作の録画と画像。PR を作るか更新する直前に、録画、撮影の順に残すので、PR 前のレビューの下に、その順で置く。
 function AttemptCaptures({ itemId, run }: { itemId: string; run: Run }) {
   return (
     <AnimatePresence initial={false}>

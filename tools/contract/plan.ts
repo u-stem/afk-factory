@@ -1,6 +1,8 @@
 // 読み出しの並び。本物と偽物に、同じ並びを流す。
 // 読み出しを足したら、ここにも足す。足し忘れた問い合わせは、報告の「送らなかった問い合わせ」に出る。
 
+import { z } from "zod";
+
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubJobLog } from "@/server/application/ports/github-review-pull-requests";
 import { CI_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-ci-jobs";
@@ -10,6 +12,13 @@ import { HEAD_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-re
 import type { ReadAdapters } from "./adapters";
 import { JOB_LOG_SHAPE_PROBLEMS } from "./report";
 import type { ReadRunner } from "./run-reads";
+
+// `commentWithFiles` が読む欄。アダプターのスキーマ(`gh-pull-requests.ts` の `commentsSchema`)の写しである。
+const commentsSchema = z.object({
+  comments: z.array(
+    z.object({ body: z.string(), viewerDidAuthor: z.boolean() }),
+  ),
+});
 
 /** 読む対象。 */
 export type Picks = {
@@ -33,7 +42,7 @@ export type Picks = {
   /** チェックを読むコミット。 */
   readonly commits: readonly string[];
   /**
-   * 偽の gh が答えない読み出しを流さない。エージェントの読み出し(`gh-reader`)、`findOpen`、`pr view --json body` である。
+   * 偽の gh が答えない読み出しを流さない。エージェントの読み出し(`gh-reader`)、`findOpen`、`pr view --json body` と `--json comments` である。
    * `pr view` は、頼んだ項目に関わらず状態を答えるので、流すと形が違う。
    */
   readonly onlyServedByFake: boolean;
@@ -378,7 +387,7 @@ export async function runPlan(
     );
   }
 
-  // `rewriteBody` は本文を読んでから書くので、呼ばずに、読む呼び出しだけを流す。
+  // `rewriteBody` は本文を、`commentWithFiles` はコメントを読んでから書くので、呼ばずに、読む呼び出しだけを流す。
   if (!picks.onlyServedByFake) {
     await read(
       "pr view --json body (no schema: the read part of rewriteBody)",
@@ -393,6 +402,20 @@ export async function runPlan(
           "body",
         ]),
       exitedWell,
+    );
+    await read(
+      "pr view --json comments (the read part of commentWithFiles)",
+      () =>
+        gh.direct([
+          "pr",
+          "view",
+          String(pullRequest),
+          "-R",
+          repository,
+          "--json",
+          "comments",
+        ]),
+      commentsProblem,
     );
   }
   // アダプターは、自分が書いたコメントがあるときだけ本文を読むので、形を見るために直に流す。
@@ -421,4 +444,24 @@ function exitedWell(
   return result.exitCode === 0
     ? undefined
     : `gh exited with ${result.exitCode}`;
+}
+
+/**
+ * `gh pr view --json comments` の答えから、`commentWithFiles` が読めない理由を返す。
+ *
+ * @param result gh の答え。
+ * @returns 理由。読めたら undefined。コメントのない PR では、コメントの欄の形は確かめられない。
+ */
+export function commentsProblem(
+  result: Awaited<ReturnType<ReadAdapters["direct"]>>,
+): string | undefined {
+  const failed = exitedWell(result);
+  if (failed !== undefined || typeof result === "string") return failed;
+  try {
+    return commentsSchema.safeParse(JSON.parse(result.stdout)).success
+      ? undefined
+      : "the comments have another shape";
+  } catch {
+    return "the comments are not JSON";
+  }
 }
