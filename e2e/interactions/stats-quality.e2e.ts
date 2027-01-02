@@ -35,16 +35,46 @@ test("the table of the changes follows the split that is chosen", async ({
   await page.keyboard.up("ArrowRight");
 });
 
-test("the split stays when the period changes", async ({ page }) => {
+// 数字の答えを止めて、骨組みを必ず挟む。すぐに返ると、本文が残ったまま替わるので、選びが消えることに気づけない。
+test("the split and the large number stay when the period changes slowly", async ({
+  page,
+}) => {
   await openScreen(page, "/stats/quality", "統計");
-  const chosen = page.getByRole("radio", { name: "PR 前のレビュー" });
-  await chosen.click();
+  const split = page.getByRole("radio", { name: "PR 前のレビュー" });
+  const number = page.getByRole("radiogroup").first().getByRole("radio").last();
+  await split.click();
+  await number.click();
+  const answer = Promise.withResolvers<undefined>();
+  await page.route(
+    (url) => url.pathname.startsWith("/api/metrics"),
+    async (route) => {
+      await answer.promise;
+      await route.continue();
+    },
+  );
 
   await page.getByRole("combobox", { name: "期間" }).click();
   await page.getByRole("option", { name: "直近7日" }).click();
+  await expect(
+    page.getByRole("progressbar", { name: "読み込み中" }),
+  ).toBeVisible();
+  answer.resolve(undefined);
 
   await expect(page).toHaveURL(/\/stats\/quality\?period=7d$/);
-  await expect(chosen).toBeChecked();
+  await expect(split).toBeChecked();
+  await expect(number).toBeChecked();
+});
+
+test("the split goes back to the first one when the tab changes", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/quality", "統計");
+  await page.getByRole("radio", { name: "PR 前のレビュー" }).click();
+
+  await page.getByRole("link", { name: "概要", exact: true }).click();
+  await page.getByRole("link", { name: "品質", exact: true }).click();
+
+  await expect(page.getByRole("radio", { name: "変更の大きさ" })).toBeChecked();
 });
 
 test("the proposals open from what was missed, and going back returns to the link", async ({

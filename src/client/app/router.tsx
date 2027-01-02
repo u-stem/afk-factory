@@ -10,6 +10,7 @@ import {
   useMatch,
   useRouterState,
 } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { AppShell } from "@/client/app/app-shell";
 import {
@@ -95,6 +96,8 @@ import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import { StatsSkeleton } from "@/client/features/stats/components/stats-skeleton";
 import { StopReasonRows } from "@/client/features/stats/components/stop-reason-rows";
+import type { ChangeSplit } from "@/client/features/stats/lib/change-breakdown";
+import type { TrendMetricId } from "@/client/features/stats/lib/stats-chart";
 import {
   DEFAULT_STATS_PERIOD,
   readStatsSearch,
@@ -998,12 +1001,22 @@ function StatsTabBody({
   auditsFailure: LoadFailure | undefined;
 }) {
   const { factory } = rootRoute.useLoaderData<typeof router>();
+  // 利用者の選び。期間を替えても残り、タブを移ると、本文が外れるので、先頭に戻る。URL には書かない。
+  // 数字だけを描く部品に持たせると、読み込みが長引いて骨組みに替わったときに、消える。
+  const [metric, chooseMetric] = useState<TrendMetricId>();
+  const [split, chooseSplit] = useState<ChangeSplit>("size");
   if (stats === undefined) return <StatsLoading tab={tab} period={period} />;
   const { metrics } = stats;
+  const body = {
+    tab,
+    stats,
+    chosen: metric,
+    onChoose: chooseMetric,
+  };
   switch (tab) {
     case "overview":
       return (
-        <StatsBody tab={tab} stats={stats}>
+        <StatsBody {...body}>
           <OverviewSummaries metrics={metrics} links={statsLinks(period)} />
         </StatsBody>
       );
@@ -1019,12 +1032,14 @@ function StatsTabBody({
       return audits === undefined ? (
         <StatsLoading tab={tab} period={period} />
       ) : (
-        <StatsBody tab={tab} stats={stats}>
+        <StatsBody {...body}>
           <QualitySections
             metrics={metrics}
             audits={audits}
             // ファクトリーの状態を読めていないときは、切とは言わない。
             auditsEnabled={factory?.settings.mergedAudit !== false}
+            split={split}
+            onChooseSplit={chooseSplit}
             proposalsLink={
               // 提案は、期間で絞らないので、期間は引き継がない。
               <SectionLink
@@ -1038,7 +1053,7 @@ function StatsTabBody({
       );
     case "costs":
       return (
-        <StatsBody tab={tab} stats={stats}>
+        <StatsBody {...body}>
           <CostSections metrics={metrics} />
         </StatsBody>
       );
@@ -1046,7 +1061,7 @@ function StatsTabBody({
       return (
         <>
           <StatsSurgeNotice />
-          <StatsBody tab={tab} stats={stats}>
+          <StatsBody {...body}>
             <FailureSections
               metrics={metrics}
               now={new Date()}
