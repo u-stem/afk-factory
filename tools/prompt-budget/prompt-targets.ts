@@ -672,7 +672,8 @@ function* revisions(sample: Sample): Iterable<string> {
           current: sample.body,
           since: { head: word, paths: [word] },
         },
-        screenScript: { path: word, screens: true },
+        // 画像だけを撮るときの文が、最も長い。
+        screenScript: { path: word, records: false, screens: true },
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>

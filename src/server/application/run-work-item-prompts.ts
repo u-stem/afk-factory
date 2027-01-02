@@ -1154,9 +1154,19 @@ export type RevisionMaterial = {
 export type RevisionScreenScript = {
   /** 台本の絶対パス。 */
   readonly path: string;
+  /** 録画を残すか。 */
+  readonly records: boolean;
   /** 撮る画面も、台本に書くか。 */
   readonly screens: boolean;
 };
+
+// 直した後に、台本に写させるもの。
+// 画像だけを撮る実行に、動画は要らないと伝える理由: 書かないと、使わない動画の操作まで書いて確かめることがあるため。
+// 消してよい条件: この語を外した、画像だけを撮る修正の実行で、動画の操作を書かないことを確かめたとき。
+function revisedScenes({ records, screens }: RevisionScreenScript): string {
+  if (!records) return "直した画面(`screens`。動画は不要)";
+  return screens ? "直した動きと画面(`screens`)" : "直した動き";
+}
 
 // 修正の実行に、直した後の画面を録るか撮るときだけ伝える、台本の直し方。
 // 理由: 書かないと、PR を作ったときの台本のまま流し、直した所が写らないか、変わった画面で台本が失敗して、PR に貼る録画と画像が残らないため。
@@ -1168,7 +1178,7 @@ function revisionScreenLines(
   return [
     [
       "push の直前に、ファクトリーが、リポジトリの録画のコマンドで台本を流し、直した後の画面を PR のコメントに貼ります。",
-      `- 画面のコードを変えたときだけ、台本 \`${script.path}\` を、このリポジトリの文書に沿って、直した動き${script.screens ? "と画面(`screens`)" : ""}が写るように直してください。なければ書いてください。`,
+      `- 画面のコードを変えたときだけ、台本 \`${script.path}\` を、このリポジトリの文書に沿って、${revisedScenes(script)}が写るように直してください。なければ書いてください。`,
       "- 流し方があれば一度流し、写ることを確かめてください。台本の写しは、コミットしないでください。",
     ].join("\n"),
   ];

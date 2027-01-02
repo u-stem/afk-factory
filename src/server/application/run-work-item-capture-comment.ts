@@ -69,10 +69,15 @@ export function revisionScreenScriptFor(
 ): RevisionScreenScript | undefined {
   if (!commentsCaptures(context)) return undefined;
   const screens = screenshotScriptFor(context);
-  const path = screens ?? recordingScriptFor(context);
+  const records = recordingScriptFor(context);
+  const path = screens ?? records;
   return path === undefined
     ? undefined
-    : { path, screens: screens !== undefined };
+    : {
+        path,
+        records: records !== undefined,
+        screens: screens !== undefined,
+      };
 }
 
 /**
@@ -120,6 +125,7 @@ export async function prepareCaptureComment(
  * 録画と画像を、PR の会話のコメントに貼る。本文には載せず、リポジトリにも入れない。
  *
  * 画像を先に送る。録画が大きくて断られても、画像は残るため。
+ * 貼れなければ、理由をログにも書く。
  * PR を作るか更新し終える区間(`enterCritical` の後)で呼ぶ。gh の呼び出しには時間の上限があるので、止める合図を長くは待たせない。
  *
  * @param context PR を作ったか、更新した実行。
@@ -163,9 +169,12 @@ export async function postCaptureComment(
     marker: captureCommentMarker(run.id, target.sha),
     files,
   });
-  return posted.ok
-    ? []
-    : [
-        `could not post all of the recording and the screenshots to the pull request: ${posted.detail}`,
-      ];
+  if (posted.ok) return [];
+  // 成功した実行の `failureDetail` は、画面にも `afktory show` の表示にも出ない。貼れなかったわけを、ログで追えるようにする。
+  deps.log(
+    `Could not post all of the recording and the screenshots of run ${run.id}: ${posted.detail}`,
+  );
+  return [
+    `could not post all of the recording and the screenshots to the pull request: ${posted.detail}`,
+  ];
 }

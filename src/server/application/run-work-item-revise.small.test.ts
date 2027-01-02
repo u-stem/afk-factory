@@ -52,6 +52,8 @@ import {
   createFakeRunDesigns,
   createFakeRunRecordings,
   createFakeRunRequirements,
+  createFakeRunScreenshots,
+  createFakeScreenshotFiles,
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -93,6 +95,7 @@ import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RunLimit } from "@/server/domain/run";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
@@ -510,6 +513,8 @@ type Options = {
   captureAnswer?: { ok: boolean; detail: string };
   /** 前の流れが残した、操作の録画の記録。 */
   recordings?: readonly RunRecording[];
+  /** 前の流れが残した、画面の撮影の記録。 */
+  screenshots?: readonly RunScreenshots[];
   /**
    * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
    * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
@@ -639,6 +644,7 @@ function setUp(options: Options = {}) {
     files: readonly string[];
   }[] = [];
   const runRecordings = createFakeRunRecordings(options.recordings);
+  const runScreenshots = createFakeRunScreenshots(options.screenshots);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
@@ -838,6 +844,12 @@ function setUp(options: Options = {}) {
     ...base,
     claimChecks,
     runRecordings,
+    runScreenshots,
+    // 撮影のコマンドは、いつも、1つの画面の広い幅の画像だけを書く。
+    screenshotFiles: createFakeScreenshotFiles({
+      names: ["Search"],
+      images: ["1-wide.png"],
+    }),
     recordingFiles: { sizeOf: async () => 10 },
     prePrReviews:
       options.prePrReviews ??
@@ -1324,6 +1336,7 @@ function setUp(options: Options = {}) {
     publishOrder,
     captureComments,
     runRecordings,
+    runScreenshots,
     bodyScans,
     copyReads,
     control,
@@ -9987,5 +10000,90 @@ describe("the recording of a revision run", () => {
     await world.start();
 
     expect(world.restores[0]?.[2]).toBe(NEW_COMMIT);
+  });
+});
+
+describe("the screenshots of a revision run", () => {
+  const DESIGN: RunDesign = {
+    runId: "run-1",
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: [],
+    openQuestions: [],
+    digest: "d".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: NOW,
+    approvedAt: NOW,
+    approvedDigest: "d".repeat(64),
+    approvedEntry: null,
+    details: {
+      impact: "The list.",
+      sections: [{ kind: "screen", text: "A search box" }],
+    },
+    mockup: { outcome: "drawn", reason: null, assumptions: [] },
+  };
+  const CAPTURING = {
+    config: {
+      ...CONFIG,
+      recording: { run: "bun record", screenshots: true, comment: true },
+    },
+    designs: [DESIGN],
+    addedChanges: [fileChange("src/search.tsx")],
+  } satisfies Options;
+  const BASE = {
+    runId: REVISION.id,
+    mockupRunId: "run-1",
+    mockupApproved: true,
+    createdAt: NOW,
+  };
+  const capturedAt = (headSha: string): RunScreenshots => ({
+    ...BASE,
+    headSha,
+    state: "finished",
+    outcome: "partial",
+    reason: "missing_images",
+    screens: [{ name: "Search", wide: true, narrow: false }],
+  });
+
+  test("captures the revised commit and posts the images", async () => {
+    const world = setUp(CAPTURING);
+
+    await world.start();
+
+    expect([
+      world.runScreenshots.rows(),
+      world.captureComments.map(({ files }) => files),
+      world.latest().result,
+    ]).toEqual([[capturedAt(NEW_COMMIT)], [["1-wide.png"]], "succeeded"]);
+  });
+
+  test("cleans up a capture that stopped on the way before it verifies", async () => {
+    const world = setUp({
+      ...CAPTURING,
+      run: PUBLISHING,
+      screenshots: [{ ...BASE, headSha: NEW_COMMIT, state: "started" }],
+      clean: false,
+    });
+
+    await world.start();
+
+    expect(world.restores[0]?.[2]).toBe(NEW_COMMIT);
+  });
+
+  test("drops the images of an earlier commit even when it stops before it captures again", async () => {
+    const world = setUp({
+      ...CAPTURING,
+      run: PUBLISHING,
+      screenshots: [capturedAt("e".repeat(40))],
+      leakScan: { kind: "failed", detail: "betterleaks is missing" },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.runScreenshots.rows()]).toEqual([
+      "leak_scan_failed",
+      [],
+    ]);
   });
 });

@@ -72,6 +72,7 @@ type Options = {
 function setUp(options: Options = {}) {
   const posted: Posted[] = [];
   const scanned: string[] = [];
+  const logged: string[] = [];
   const base = fakeContext(NOW);
   const control = createRunControl();
   const context = fakeContext(NOW, {
@@ -92,6 +93,9 @@ function setUp(options: Options = {}) {
             workflowChanges: "hold",
           },
     deps: {
+      log: (message) => {
+        logged.push(message);
+      },
       runScreenshots: createFakeRunScreenshots(
         options.shots === undefined ? [] : [options.shots],
       ),
@@ -124,6 +128,7 @@ function setUp(options: Options = {}) {
   });
   return {
     control,
+    logged,
     posted,
     scanned,
     prepare: () => prepareCaptureComment(context, HEAD),
@@ -216,7 +221,7 @@ describe("postCaptureComment", () => {
   test("posts the images and then the video to the pull request", async () => {
     const world = setUp({ shots: SHOTS, video: VIDEO });
 
-    expect(await world.post()).toEqual([]);
+    expect([await world.post(), world.logged]).toEqual([[], []]);
 
     const [input] = world.posted;
     const files = await Promise.all(
@@ -255,7 +260,7 @@ describe("postCaptureComment", () => {
     expect([await world.post(), world.posted]).toEqual([[], []]);
   });
 
-  test("tells why it could not post", async () => {
+  test("tells and logs why it could not post", async () => {
     const world = setUp({
       shots: SHOTS,
       answer: { ok: false, detail: "gh pr comment failed: no access" },
@@ -263,6 +268,9 @@ describe("postCaptureComment", () => {
 
     expect(await world.post()).toEqual([
       "could not post all of the recording and the screenshots to the pull request: gh pr comment failed: no access",
+    ]);
+    expect(world.logged).toEqual([
+      "Could not post all of the recording and the screenshots of run run-1: gh pr comment failed: no access",
     ]);
   });
 });
@@ -313,9 +321,9 @@ describe("revisionScreenScriptFor", () => {
   test.each([
     [false, true, true, undefined],
     [true, false, false, undefined],
-    [true, false, true, { path: SCRIPT, screens: false }],
-    [true, true, false, { path: SCRIPT, screens: true }],
-    [true, true, true, { path: SCRIPT, screens: true }],
+    [true, false, true, { path: SCRIPT, records: true, screens: false }],
+    [true, true, false, { path: SCRIPT, records: false, screens: true }],
+    [true, true, true, { path: SCRIPT, records: true, screens: true }],
   ])(
     "with comment %p, screenshots %p, and recording %p gives %p",
     (comment, screenshots, recording, expected) => {

@@ -623,16 +623,20 @@ describe("revisionPrompt", () => {
     const path = "/data/runs/run-1/outputs/recording-script.ts";
 
     test.each([
-      [true, "直した動きと画面(`screens`)が写るように"],
-      [false, "直した動きが写るように"],
-    ])("is to follow the change (screens: %p)", (screens, text) => {
-      const prompt = promptOf({ path, screens });
+      [true, true, "、直した動きと画面(`screens`)が写るように"],
+      [true, false, "、直した動きが写るように"],
+      [false, true, "、直した画面(`screens`。動画は不要)が写るように"],
+    ])(
+      "is to follow the change (records: %p, screens: %p)",
+      (records, screens, text) => {
+        const prompt = promptOf({ path, records, screens });
 
-      expect([prompt.includes(path), prompt.includes(text)]).toEqual([
-        true,
-        true,
-      ]);
-    });
+        expect([prompt.includes(path), prompt.includes(text)]).toEqual([
+          true,
+          true,
+        ]);
+      },
+    );
 
     test("is not mentioned when nothing is posted", () => {
       expect(promptOf()).not.toContain("台本");
