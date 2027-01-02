@@ -1,5 +1,6 @@
-import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { AgentEffort } from "@/server/domain/agent-model";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import type { LaunchModel } from "@/server/domain/launch-model";
 
 /**
  * エージェントの起動の目的。モデルと effort を、目的ごとに選ぶ単位である。
@@ -13,20 +14,17 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
  * - `review`: レビュー。PR 前のレビューの役割を持つセッションと、レビューのタスクの実行のすべての起動
  * - `text`: PR の本文と回答。PR の題と本文、初期設定の PR の文、修正依頼への答え、指摘への返信
  * - `readiness`: 進め方の判断。実行の外で、着手の前のパターンの判断、CI の失敗の原因の判断、入力待ちの要点、タスクの説明の要点に、1回ずつ起動する。CLI と MCP から頼む、登録の前の確かめも、この目的で起動する
- * - `assistant`: アシスタント。実行の外で、質問のたびに1回起動する。上書きを持たない
+ *
+ * アシスタントは、含まない。いつも基本のモデルと effort で、別の口(`AssistantAgent`)から起動するためである。
  */
-export type LaunchPurpose =
-  "build" | "plan" | "review" | "text" | "readiness" | "assistant";
+export type LaunchPurpose = "build" | "plan" | "review" | "text" | "readiness";
 
-/** 実行の中の起動の目的。`readiness` と `assistant` は、実行の外で起動するので含まない。 */
-export type RunLaunchPurpose = Exclude<
-  LaunchPurpose,
-  "readiness" | "assistant"
->;
+/** 実行の中の起動の目的。`readiness` は、実行の外で起動するので含まない。 */
+export type RunLaunchPurpose = Exclude<LaunchPurpose, "readiness">;
 
 /** 起動に渡す、モデルと effort の選び方。null は、渡さないこと。 */
 export type LaunchChoice = {
-  readonly model: AgentModelAlias | null;
+  readonly model: LaunchModel | null;
   readonly effort: AgentEffort | null;
 };
 
@@ -46,7 +44,7 @@ export type LaunchChoiceSettings = Pick<
  * 起動の目的に使う、モデルと effort を決める。
  *
  * モデルは、目的の上書きがあればそれを、なければ基本(`agentModel`)を使う。
- * `build` と `assistant` は上書きを持たず、いつも基本である。
+ * `build` は上書きを持たず、いつも基本である。
  * effort は、`review` だけが上書き(`reviewEffort`)を持つ。ほかの目的は、いつも `agentEffort` である。
  * effort の上書きは、基本が空でも使う。レビューの起動は、ほかの目的の起動とセッションを分けるので、続けた起動の間で値が変わらないためである。
  * 選んだ値が空なら、渡さない。
@@ -69,10 +67,9 @@ export function launchChoiceOf(
 function modelOf(
   settings: LaunchChoiceSettings,
   purpose: LaunchPurpose,
-): AgentModelAlias | null {
+): LaunchModel | null {
   switch (purpose) {
     case "build":
-    case "assistant":
       return settings.agentModel;
     case "plan":
       return settings.planModel ?? settings.agentModel;

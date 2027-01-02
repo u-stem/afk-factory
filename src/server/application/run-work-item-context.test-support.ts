@@ -1093,6 +1093,7 @@ export function fakeContext(
         record: unused,
         findByRunId: unused,
         findRereview: unused,
+        changeMode: unused,
         recordPrevious: unused,
         settle: unused,
         beginReads: unused,

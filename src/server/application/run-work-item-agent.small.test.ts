@@ -1675,6 +1675,63 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     expect(Bun.inspect(world.logged)).not.toContain("token-1");
   });
 
+  describe("the model of a session that goes on after a stop", () => {
+    const CLAUDE = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      agentModel: "opus",
+    } as const;
+    const CODEX = { ...CLAUDE, reviewModel: "gpt-6-luna" } as const;
+
+    test.each([
+      ["codex", CODEX, CLAUDE, "gpt-6-luna"],
+      ["claude", CLAUDE, CODEX, "opus"],
+    ] as const)(
+      "stays with %s after the settings changed",
+      async (_, before, after, model) => {
+        const world = scenario([REVIEW, REVIEW]);
+        await world
+          .open(before)
+          .secondarySession("pre_review")
+          .read("read", "review");
+
+        const session = world.open(after).secondarySession("pre_review");
+        await session.read("go on", "review");
+
+        expect(world.requests.map((request) => request.model)).toEqual([
+          model,
+          model,
+        ]);
+      },
+    );
+
+    test("follows the settings again in a new session", async () => {
+      const world = scenario([REVIEW, REVIEW]);
+      await world
+        .open(CLAUDE)
+        .secondarySession("pre_review")
+        .read("read", "review");
+
+      await world
+        .open(CODEX)
+        .secondarySession("pre_review", { fresh: true })
+        .read("read again", "review");
+
+      expect(world.requests[1]?.model).toBe("gpt-6-luna");
+    });
+
+    test("reads the cache of the model that the session began with", async () => {
+      const world = scenario([REVIEW]);
+      await world
+        .open(CODEX)
+        .secondarySession("pre_review")
+        .read("read", "review");
+
+      expect(
+        world.open(CLAUDE).secondarySession("pre_review").keepsCache("review"),
+      ).toBe(true);
+    });
+  });
+
   describe("the record of the model", () => {
     const HAIKU = { ...DEFAULT_FACTORY_SETTINGS, agentModel: "haiku" } as const;
 

@@ -878,9 +878,11 @@ export function changesBaseOf(
 
 /** レビューの実行の、準備で決まった値。レビューのタスクの実行だけが持つ。 */
 export type ReviewContext = {
-  /** 方式。準備のときに、PR を読み直して決めた。再開のときは、記録から読む。 */
+  /** この実行の方式。PR が許す方式と、モデルから決める。 */
   readonly mode: ReviewMode;
-  /** 読むだけにした理由。読むだけでなければ null。再開した実行は、記録に持たないので null で、報告には理由を書かない。 */
+  /** PR が許す方式。前のレビューの結果を渡すかと、ほかの人が書いた会話を読ませるかは、これで決める。 */
+  readonly allowedMode: ReviewMode;
+  /** 読むだけにした理由。読むだけでなければ null。PR のための理由は、記録に持たないので、再開した実行では null で、報告には書かない。 */
   readonly readOnlyReason: ReadOnlyReason | null;
   /** レビューする PR の先頭のコミット。作業のフォルダに取り出してある。 */
   readonly headSha: string;

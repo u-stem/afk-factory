@@ -1068,6 +1068,8 @@ const READ_ONLY_TEXTS: Readonly<Record<ReadOnlyReason, string>> = {
   label_read_late: `ラベルを付けてから読むまでに${REVIEW_CONSENT_WINDOW_MS / 60_000}分を過ぎ、どのコミットへの依頼か分からなかったためです。${RELABEL_TEXT}`,
   head_moved: `ラベルを付けた後に、PR の先頭が動いたためです。${RELABEL_TEXT}`,
   others_reply: `ほかの人の返信を受けて始めたレビューのためです。${RELABEL_TEXT}`,
+  model_only_reads:
+    "レビューに選んだ GPT のモデルでは、まだコードを動かせないためです。",
 };
 
 function readOnlyText(reason: ReadOnlyReason | null): string {

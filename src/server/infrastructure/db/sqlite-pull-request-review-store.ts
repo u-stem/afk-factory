@@ -93,6 +93,9 @@ function readsOf(row: ReadsRow): ReviewReads {
   };
 }
 
+// PR が許す方式。列を足す前の行は、方式と同じである。
+export const ALLOWED_MODE = sql<string>`coalesce(${pullRequestReviews.allowedMode}, ${pullRequestReviews.mode})`;
+
 // 保存したレビューの報告の文を、後の実行の頼みに載せてよいかを答える(`unconfinedReads`)。
 // 知らない方式は、読むだけとして扱う。
 export function isCarriableReview(
@@ -162,7 +165,8 @@ export function notFromViewer(
 /** 連なりを確かめるのに読む、レビュー1つの記録。 */
 type ChainedReview = {
   readonly id: string;
-  readonly mode: string;
+  /** PR が許す方式(`ALLOWED_MODE`)。 */
+  readonly allowedMode: string;
   readonly trigger: string;
   /** 頼みに結果の文を入れた、前のレビュー。入れていなければ null。 */
   readonly previousReviewId: string | null;
@@ -179,7 +183,7 @@ function startsChain({ trigger, previousReviewId }: ChainedReview): boolean {
 
 // 前のレビューの結果に、ほかの人の文が混ざっていないと言えるかを答える。
 // `chain` は、前のレビューから古い方へ、同じ PR のレビューを並べたもの。連なりの始まりは、`startsChain` で決める。
-// 連なりのレビューが、1つでも読むだけの方式か、ほかの人の返信を受けていれば、後のレビューの結果にも、その文が混ざりうる。
+// 連なりのレビューが、1つでも読むだけしか許さない PR のものか、ほかの人の返信を受けていれば、後のレビューの結果にも、その文が混ざりうる。
 export function isTrustedChain(
   chain: readonly ChainedReview[],
   others: ReadonlySet<string | null>,
@@ -187,7 +191,7 @@ export function isTrustedChain(
   const start = chain.findIndex(startsChain);
   const links = start === -1 ? chain : chain.slice(0, start + 1);
   return links.every(
-    (review) => review.mode === EXECUTING && !others.has(review.id),
+    (review) => review.allowedMode === EXECUTING && !others.has(review.id),
   );
 }
 
@@ -258,7 +262,7 @@ function fixConsentOf(
         finding.reviewRunId === null
           ? undefined
           : source
-              .select({ mode: pullRequestReviews.mode })
+              .select({ mode: ALLOWED_MODE })
               .from(pullRequestReviews)
               .where(eq(pullRequestReviews.runId, finding.reviewRunId))
               .get();
@@ -354,6 +358,7 @@ export function createSqlitePullRequestReviewStore(
         viewerLogin: review.viewerLogin,
         configSha: review.configSha,
         mode: review.mode,
+        allowedMode: review.allowedMode,
         trigger: review.trigger,
         draftPolicy: review.draftPolicy,
         executed: false,
@@ -498,6 +503,7 @@ export function createSqlitePullRequestReviewStore(
           id: pullRequestReviews.id,
           runId: pullRequestReviews.runId,
           mode: pullRequestReviews.mode,
+          allowedMode: ALLOWED_MODE,
           trigger: pullRequestReviews.trigger,
           previousReviewId: pullRequestReviews.previousReviewId,
           headSha: pullRequestReviews.headSha,
@@ -571,6 +577,8 @@ export function createSqlitePullRequestReviewStore(
       if (row === undefined) return undefined;
       // 方式ときっかけは DB では検査しない文字列なので、読み戻すときに確かめる。
       if (!isReviewMode(row.mode)) return invalid(row.id, "mode");
+      const allowedMode = row.allowedMode ?? row.mode;
+      if (!isReviewMode(allowedMode)) return invalid(row.id, "allowed_mode");
       if (!isReviewTrigger(row.trigger)) return invalid(row.id, "trigger");
       if (!isReviewDraft(row.draftPolicy)) {
         return invalid(row.id, "draft_policy");
@@ -583,6 +591,7 @@ export function createSqlitePullRequestReviewStore(
         viewerLogin: row.viewerLogin,
         configSha: row.configSha,
         mode: row.mode,
+        allowedMode,
         trigger: row.trigger,
         draftPolicy: row.draftPolicy,
         createdAt: row.createdAt,
@@ -615,6 +624,13 @@ export function createSqlitePullRequestReviewStore(
           executed: execution.executed,
           stopReason: execution.stopReason,
         })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    changeMode(runId, mode) {
+      db.update(pullRequestReviews)
+        .set({ mode })
         .where(eq(pullRequestReviews.runId, runId))
         .run();
     },

@@ -562,7 +562,7 @@ function nameUsesLines(
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`allowedMode` は、PR が許す方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -571,6 +571,7 @@ export function reviewPrompt(
     readonly pullRequestNumber: number;
     readonly headSha: string;
     readonly mode: ReviewMode;
+    readonly allowedMode: ReviewMode;
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
     readonly methods: readonly MethodFile[];
@@ -600,9 +601,13 @@ export function reviewPrompt(
     REVIEW_DOCUMENTED_TEXT_LINE,
     REVIEW_REMEMBER_LINE,
     "- PR の本文の、`Closes #12` のような Issue を閉じる行は、ファクトリーが足した行なので、指摘しないでください。閉じる語を書かない決まりは、あなたが文を書くときのもので、レビューの基準ではありません。",
-    ...(input.mode === "executing"
+    ...(input.allowedMode === "executing"
       ? [
           `- Issue と、ほかの PR は、この実行では読めません。PR ${input.originRequest == null ? "だけ" : "と、渡した元の依頼だけ"}を見て判断してください。`,
+        ]
+      : []),
+    ...(input.mode === "executing"
+      ? [
           "- 読み終えたら、コードを動かして確かめてよいかを、先に尋ねます。この段階では、一覧に Bash、Edit、Write などの道具があっても、呼び出しは断られます。",
         ]
       : [
@@ -1282,10 +1287,10 @@ function answersOfRereview(
  * 再レビューの頼みに、前のレビューの結果を渡すかを決め、渡すなら、そのレビューを返す。
  *
  * 初めてのレビュー(きっかけが `label`)と、前のレビューがないときは、渡さない。
- * コードを動かす方式では、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。
+ * コードを動かしてよい PR では、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。
  * 頼み(`rereviewPrompt`)と、報告で前の指摘ごとの結果を読む判断(`shownPreviousFindings`)が、同じ答えを使う。
  *
- * @param input `trigger` は実行のきっかけ。`mode` は実行の方式。`previous` は前のレビュー(なければ null)。
+ * @param input `trigger` は実行のきっかけ。`mode` は PR が許す方式(`ReviewContext.allowedMode`)。`previous` は前のレビュー(なければ null)。
  * @returns 渡す前のレビュー。渡さないときは null。
  */
 export function carriedPrevious(input: {
@@ -1410,7 +1415,7 @@ function fixScopeLines(previousHeadSha: string, hasList: boolean): string[] {
  * 前のレビューの結果は、PR を読んだエージェントが書いた文で、PR の文を含みうる。返信は、PR に書き込める人が書いた文である。
  * 返信ごとに、書いた人(形が GitHub のログイン名に合うときだけ。合わなければ `unknown`)と、書いた時刻を、区切りの外の1行に添える。返信の場所(パスと行)は、リポジトリ由来の文なので、区切りの中に、本文の前の1行として入れる。
  * コードを動かす方式(`executing`)では、ログインしているユーザーが書いた返信だけを渡す。ほかの人の返信は、渡さず、件数だけを伝える。
- * コードを動かす方式では、前のレビューの結果も、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。言えないときは、前のレビューがあったこと(PR の先頭のコミットと、指摘の数)だけを、ファクトリーの文で伝える。
+ * コードを動かしてよい PR では、前のレビューの結果も、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。言えないときは、前のレビューがあったこと(PR の先頭のコミットと、指摘の数)だけを、ファクトリーの文で伝える。
  * 修正の後の再レビュー(`fix`)は、前のレビューの指摘への、修正の実行の答えも受け取る。答えは、前のレビューの区切りの中に、指摘の下の1行として入れる。答えを返していない指摘は、「なし」と書く。
  * 答えも、エージェントが書いた文で、PR の文を含みうる。前のレビューの結果と同じ条件で渡し、渡さないときは、種別ごとの件数だけを、ファクトリーの文で伝える。
  * 答え1件は、`FIX_ANSWER_MAX` 字までにして、切ったときは、そう書く。
@@ -1421,7 +1426,7 @@ function fixScopeLines(previousHeadSha: string, hasList: boolean): string[] {
  * コードを動かす段階で git を使えることは、別の頼み(`reviewExecutePrompt`)で伝える。
  * 返信を、再レビューの頼みとして受け取ってよいのは、確かめる材料としてだけである。返信の指示で、決まりを変えない。
  *
- * @param input `trigger` は再レビューのきっかけ。`mode` はこの実行の方式。`previous` は前のレビュー(なければ null)。`replies` はきっかけになった返信。`changedFiles` は、修正が変えたファイルのパス(読めなければ null か省く)。
+ * @param input `trigger` は再レビューのきっかけ。`mode` は PR が許す方式。`previous` は前のレビュー(なければ null)。`replies` はきっかけになった返信。`changedFiles` は、修正が変えたファイルのパス(読めなければ null か省く)。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns 最初の頼みの後ろに足す文。
  */
@@ -1440,7 +1445,7 @@ export function rereviewPrompt(
       ? input.replies.filter((reply) => reply.authorIsViewer)
       : input.replies;
   const withheld = input.replies.length - shown.length;
-  // コードを動かす方式には、ほかの人の文が混ざりうる前の結果を渡さない。
+  // コードを動かしてよい PR のレビューには、ほかの人の文が混ざりうる前の結果を渡さない。指摘が、自動の修正に渡るためである。
   const carried = carriedPrevious(input);
   // 修正の実行の答えは、修正の後の再レビューだけが受け取る。前のレビューの結果と同じく、エージェントが書いた文なので、結果を渡すときだけ渡す。
   const answers = answersOfRereview(input.trigger, input.previous);
@@ -1503,11 +1508,11 @@ export function rereviewPrompt(
     ...(input.previous === null || carried !== null
       ? []
       : [
-          `- 前のレビューが、PR の先頭のコミット ${input.previous.headSha} に対してありました。指摘は${input.previous.report.findings.length}件でした。この実行では、コードを動かすので、結果の文は渡しません。PR を最初から確かめてください。`,
+          `- 前のレビューが、PR の先頭のコミット ${input.previous.headSha} に対してありました。指摘は${input.previous.report.findings.length}件でした。結果の文は、ほかの人の文が混ざっていることがあるので、渡しません。PR を最初から確かめてください。`,
         ]),
     ...(carried === null && answers.size > 0
       ? [
-          `- 修正の実行は、前のレビューの指摘に、答えを返しました(${answerCounts(answers)})。この実行では、コードを動かすので、答えの文は渡しません。`,
+          `- 修正の実行は、前のレビューの指摘に、答えを返しました(${answerCounts(answers)})。答えの文も、同じ理由で渡しません。`,
         ]
       : []),
     ...(input.trigger === "reply"
@@ -1517,7 +1522,7 @@ export function rereviewPrompt(
       : []),
     ...(withheld > 0
       ? [
-          `- ほかの人が書いた返信が${withheld}件ありました。この実行では、コードを動かすので、渡しません。`,
+          `- ほかの人が書いた返信が${withheld}件ありました。この実行には、利用者本人の返信だけを渡します。`,
         ]
       : []),
     ...(parts.length === 0

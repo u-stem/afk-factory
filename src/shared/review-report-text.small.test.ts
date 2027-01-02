@@ -40,7 +40,7 @@ describe("reviewModeText", () => {
   test("says that a read-only review did not run the code", () => {
     expect(
       reviewModeText({ mode: "read_only", executed: false, ranPrCode: null }),
-    ).toBe("コードは動かしていません。この PR は読むだけにしています。");
+    ).toBe("コードは動かしていません。読むだけのレビューです。");
   });
 
   test("does not carry the reason, which the agent may have written", () => {

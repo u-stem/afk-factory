@@ -1,8 +1,10 @@
+import { isCodexModel } from "@/server/domain/codex-model";
 import {
   type ConsentedPush,
   isLinkedByPushes,
 } from "@/server/domain/consented-push-chain";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { LaunchModel } from "@/server/domain/launch-model";
 import {
   capCount,
   clip,
@@ -80,6 +82,7 @@ export function isReviewMode(value: string): value is ReviewMode {
  * - `label_read_late`: ラベルから読むまでが `REVIEW_CONSENT_WINDOW_MS` を超え、同意した先頭が分からない
  * - `head_moved`: 同意した先頭から、同意を延ばせない push で、先頭が動いた
  * - `others_reply`: ほかの人の返信を受けて始めた
+ * - `model_only_reads`: レビューに選んだモデルが、codex のものである。codex には、まだ読ませることしかできない
  */
 export const READ_ONLY_REASONS = [
   "other_author",
@@ -87,6 +90,7 @@ export const READ_ONLY_REASONS = [
   "label_read_late",
   "head_moved",
   "others_reply",
+  "model_only_reads",
 ] as const;
 
 /** レビューを、読むだけにした理由。 */
@@ -231,6 +235,24 @@ export function rereviewReadOnlyReason(
   return trigger === "reply" && replies.some((reply) => !reply.authorIsViewer)
     ? "others_reply"
     : null;
+}
+
+/**
+ * PR の理由に、モデルの理由を合わせて、読むだけにする理由を決める。
+ *
+ * ラベルを付け直せばコードを動かせる、と人に伝える理由は、モデルの理由に替える。モデルを替えない限り、動かせないためである。
+ * モデルを替えても動かせない理由(フォークと、ほかの人の PR)は、そのまま残す。
+ *
+ * @param model レビューの起動に渡すモデル。渡さないなら null。
+ * @param reason PR のために、読むだけにする理由。なければ null。
+ */
+export function readOnlyReasonWith(
+  model: LaunchModel | null,
+  reason: ReadOnlyReason | null,
+): ReadOnlyReason | null {
+  return !isCodexModel(model) || reason === "fork" || reason === "other_author"
+    ? reason
+    : "model_only_reads";
 }
 
 /**
@@ -566,7 +588,7 @@ export type ReviewReport = {
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
-  /** 読むだけにした理由。読むだけでないレビューと、理由を残す前の報告と、一時停止から再開したレビューは、持たない。 */
+  /** 読むだけにした理由。読むだけでないレビューと、理由を残す前の報告は、持たない。一時停止から再開したレビューは、PR のための理由を持たない。 */
   readonly readOnlyReason?: ReadOnlyReason | undefined;
   /** コードを動かして確かめ始めたか。`mode` が `executing` でも、始めずに終えることがある。何かを動かしたかは、`ranPrCode` が言う。 */
   readonly executed: boolean;

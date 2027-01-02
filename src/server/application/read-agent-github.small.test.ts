@@ -306,6 +306,7 @@ function setUp(
               viewerLogin: "alice",
               configSha: "c".repeat(40),
               mode: "read_only",
+              allowedMode: "read_only",
               trigger: "label",
               draftPolicy: "others",
               previous: null,

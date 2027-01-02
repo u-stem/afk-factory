@@ -73,11 +73,11 @@ export type PreviousReview = {
   /**
    * 結果の文に、ほかの人が書いた文が混ざっていないと言えるか。
    *
-   * 同じ PR の、ラベルで始めたレビューから、この前のレビューまでの、すべてのレビューが、コードを動かす方式で、ほかの人の返信を受けていなければ真である。
-   * 読むだけの方式の実行は、PR のすべての文を読むので、結果にほかの人の文が混ざりうる。ほかの人の返信を受けた実行も、同じである。
+   * 同じ PR の、ラベルで始めたレビューから、この前のレビューまでの、すべてのレビューで、PR がコードを動かすことを許していて、ほかの人の返信を受けていなければ真である。
+   * PR が読むだけしか許さない実行は、PR のすべての文を読むので、結果にほかの人の文が混ざりうる。ほかの人の返信を受けた実行も、同じである。
    * 元の依頼(`OriginRequest`)は数えない。Issue から足したタスクの説明は、ほかの人が書いた文のことがあり、真でも、結果に混ざりうる。
    * 同じ説明を、実装の実行が、すでにコードを動かす道具と一緒に受け取っているためである。
-   * 偽の結果は、コードを動かす方式の再レビューに、文として渡さない。
+   * 偽の結果は、PR がコードを動かすことを許す再レビューに、文として渡さない。
    */
   readonly trusted: boolean;
   /**
@@ -129,7 +129,10 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly viewerLogin: string;
   /** 指示と拡張を読んだ、既定のブランチの先頭のコミット。 */
   readonly configSha: string;
+  /** この実行の方式。 */
   readonly mode: ReviewMode;
+  /** PR が許す方式。読むだけなら、結果にほかの人の文が混ざりうる。読むことしかできないモデルで読んだだけなら、方式と違う。 */
+  readonly allowedMode: ReviewMode;
   readonly trigger: ReviewTrigger;
   /** 準備のときに読んだ、レビューの投稿方法の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
   readonly draftPolicy: ReviewDraft;
@@ -167,6 +170,16 @@ export interface PullRequestReviewStore {
       keyof ReviewExecution | "reads" | "previous" | "changes" | "diffRead"
     >,
   ): void;
+
+  /**
+   * 実行の方式を、書き換える。
+   *
+   * 読み始める前に止まった実行を再開したときに、レビューのモデルが変わっていれば、方式も変わるために使う。
+   *
+   * @param runId 実行の ID。
+   * @param mode 新しい方式。
+   */
+  changeMode(runId: string, mode: ReviewMode): void;
 
   /**
    * 準備のときに決めた、PR の変更の範囲を、実行の記録に書く。

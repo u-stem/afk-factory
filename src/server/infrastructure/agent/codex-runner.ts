@@ -36,6 +36,7 @@ import {
   codexFailure,
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
+import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { privateTemp } from "@/server/infrastructure/private-temp";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
@@ -229,7 +230,7 @@ function prepare(options: RunnerOptions, request: CodexRequest): Prepared {
     const schemaFile =
       request.jsonSchema === null ? null : join(temp, "schema.json");
     if (schemaFile !== null && request.jsonSchema !== null) {
-      writeFileSync(schemaFile, request.jsonSchema);
+      writeFileSync(schemaFile, strictJsonSchema(request.jsonSchema));
     }
     return { command, profile, env, schemaFile, clean };
   } catch (error) {

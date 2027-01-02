@@ -49,6 +49,7 @@ import {
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { sessionChoiceOf } from "@/server/application/session-choice";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
 import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import {
@@ -56,6 +57,7 @@ import {
   fixConsentedHead,
   fixDiffBase,
 } from "@/server/domain/finding-fix-rereview";
+import { launchChoiceOf } from "@/server/domain/launch-purpose";
 import {
   parseJsonAnswer,
   proseOrNothing,
@@ -64,6 +66,7 @@ import {
 import {
   type ReadOnlyReason,
   readOnlyReasonOf,
+  readOnlyReasonWith,
   rereviewReadOnlyReason,
   type ReviewChanges,
   reviewModeOf,
@@ -132,7 +135,7 @@ const SANDBOX_FAILED_REASON =
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
- *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットに、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットでも、そこから衝突の解消だけで進んだ先でもなければ、読むだけになる
+ *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットに、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューで PR が許す方式が `executing` で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットでも、そこから衝突の解消だけで進んだ先でもなければ、読むだけになる
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
  *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
  *    失敗したチェックがあれば、GitHub Actions のジョブのログも読む(`collectFailedJobLogs`)。読めないログがあっても、準備は失敗にしない
@@ -190,12 +193,17 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.trigger,
   );
   // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
-  const readOnlyReason = rereviewReadOnlyReason(
+  const pullRequestReason = rereviewReadOnlyReason(
     pinned.readOnlyReason,
     rereview.trigger,
     rereview.replies,
   );
+  const readOnlyReason = readOnlyReasonWith(
+    launchChoiceOf(flow.settings, "review").model,
+    pullRequestReason,
+  );
   const mode = reviewModeOf(readOnlyReason);
+  const allowedMode = reviewModeOf(pullRequestReason);
   if (
     !(await deps.git.createWorktree(
       run.repository,
@@ -255,6 +263,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     viewerLogin: pinned.viewerLogin,
     configSha,
     mode,
+    allowedMode,
     trigger: rereview.trigger,
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
@@ -280,6 +289,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     resolution: null,
     review: {
       mode,
+      allowedMode,
       readOnlyReason,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
@@ -470,7 +480,7 @@ async function pinPullRequest(
  * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
  *
  * CI の結果を入れる頼みを作り直すときだけ、GitHub から、先頭のコミットのチェックを1回読み直し、失敗があればログも読む。読めないときと、停止中に先頭が動いたときは、渡せないものとして頼み、実行は失敗にしない。
- * ほかでは、ネットワークに出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
+ * ほかでは、ネットワークに出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと、PR が許す方式で続ける。
  *
  * @param flow 実行の流れ。
  * @returns レビューの値と、範囲の起点(PR の先頭のコミット)。
@@ -495,10 +505,24 @@ export async function reopenReview(flow: RunFlow): Promise<{
     configSha: record.configSha,
     online: false,
   });
+  // 読み始める前に止まっている間に、設定のモデルが変わっていれば、方式も合わせる。読み始めていれば、始めたモデルで続けるので、変わらない。
+  const { allowedMode } = record;
+  const { model } = sessionChoiceOf(
+    deps.runLaunches,
+    flow.settings,
+    { runId: run.id, sessionId: run.sessionId },
+    "review",
+  );
+  // PR が許さない理由は、記録に残していない。
+  const readOnlyReason =
+    allowedMode === "executing" ? readOnlyReasonWith(model, null) : null;
+  const mode = readOnlyReason === null ? allowedMode : "read_only";
+  if (mode !== record.mode) deps.reviews.changeMode(run.id, mode);
   return {
     review: {
-      mode: record.mode,
-      readOnlyReason: null,
+      mode,
+      allowedMode,
+      readOnlyReason,
       headSha: record.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,
@@ -508,7 +532,7 @@ export async function reopenReview(flow: RunFlow): Promise<{
       changedFiles: null,
       aspects: reviewAspectsOf(record.changes, facts),
       // 準備のときに読んだ CI の結果は、記録に持たない。使う頼みを作り直すときだけ、読み直す。
-      ci: rebuildsCiPrompt(run, record)
+      ci: rebuildsCiPrompt(run, { mode, executed: record.executed })
         ? await readReviewCi(flow, location, record.headSha)
         : { kind: "unavailable" },
       facts,
@@ -546,7 +570,7 @@ export function reviewTargetOf(
  * 動かしてよいかの判断(`triagePrompt`)は、道具を使わせずに答えさせる。判断は、エージェントの判断であり、境界ではない。
  * 判断が「動かさない」か、読めないか、`services` か `setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
  * VM を使えなくなったときも、動かし始めた後でも、そこでやめて報告まで進む。
- * 方式が `read_only` なら、動かさず、`setup` も流さない。
+ * 方式が `read_only` なら、動かさず、`setup` も流さない。動かす段階で止まっていても、読む所からやり直す。
  * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
  *
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、読み直さず、報告だけを頼み直す。
@@ -583,7 +607,12 @@ export async function reviewPullRequest(
     workTexts = [proseWithoutJson(result.text ?? ""), ...workTexts];
     return result.execution;
   };
-  if (phase === "preparing" || phase === "implementing") {
+  // 動かす段階で止まった実行が、読むだけになるのは、セッションがないときだけである。続ける会話がないので、読む所から始める。
+  if (
+    phase === "preparing" ||
+    phase === "implementing" ||
+    (phase === "verifying" && target.mode === "read_only")
+  ) {
     setPhase(context, "implementing");
     sentFirstPrompt =
       phase === "preparing" || context.usage.sessionId() === null;

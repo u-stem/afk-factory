@@ -67,6 +67,7 @@ function seedThird(
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: "read_only",
+    allowedMode: "read_only",
     trigger: "reply",
     draftPolicy: "others",
     createdAt: AT,

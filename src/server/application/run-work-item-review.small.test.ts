@@ -82,6 +82,7 @@ import type { OriginRequest } from "@/server/domain/origin-request";
 import type {
   ReviewChanges,
   ReviewFinding,
+  ReviewMode,
   ReviewReportDraft,
 } from "@/server/domain/pull-request-review";
 import type { PreviousLaunch } from "@/server/domain/run-launch";
@@ -552,6 +553,7 @@ function setUp(options: Options = {}) {
   >[] = [];
   // 準備が書いた、変更の範囲。書いた順。
   const changesRecorded: (ReviewChanges | null)[] = [];
+  const modesChanged: ReviewMode[] = [];
   // 頼みが書いた、見せた前のレビューの値。書いた順。
   const handed: (HandedPrevious | null)[] = [];
   let stored: PullRequestReviewRecord | undefined = options.record;
@@ -1126,6 +1128,9 @@ function setUp(options: Options = {}) {
           diffRead: [],
         };
       },
+      changeMode: (_runId, mode) => {
+        modesChanged.push(mode);
+      },
       recordChanges: (_runId, changes) => {
         events.push("recordChanges");
         changesRecorded.push(changes);
@@ -1174,6 +1179,7 @@ function setUp(options: Options = {}) {
     written,
     recorded,
     changesRecorded,
+    modesChanged,
     handed,
     reads,
     logged,
@@ -1212,6 +1218,11 @@ const SANDBOX_LOST: AgentOutcome = {
 };
 const REPORT_ANSWER = completed(ANSWER);
 
+// 読ませることしかできないモデルを、レビューに選んだ設定。
+const READS_ONLY: Options = {
+  settings: { agentModel: "opus", reviewModel: "gpt-6-luna" },
+};
+
 // 読むだけの起動に渡す道具。
 const READ_TOOLS = ["Read", "Grep", "Glob"] as const;
 
@@ -1240,6 +1251,7 @@ describe("the preparation of a review", () => {
         viewerLogin: "me",
         configSha: SHA,
         mode: "executing",
+        allowedMode: "executing",
         trigger: "label",
         draftPolicy: "others",
         createdAt: NOW,
@@ -1259,6 +1271,26 @@ describe("the preparation of a review", () => {
 
   test("limits what the agent reads from GitHub to the pull request and the user's own words when the code may run", async () => {
     const world = setUp();
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([
+      {
+        id: "run-1",
+        repository: "acme/blog",
+        scope: {
+          pullRequestNumber: 31,
+          pullRequestId: "PR_1",
+          headSha: HEAD,
+          viewerLogin: "me",
+        },
+      },
+    ]);
+  });
+
+  // 読むだけでも、指摘は、自動の修正に渡りうる。ほかの人の文を、読ませない。
+  test("limits what the agent reads from GitHub when only the model keeps the code from running", async () => {
+    const world = setUp({ ...READS_ONLY, outcomes: [READ, REPORT_ANSWER] });
 
     await world.start();
 
@@ -1374,6 +1406,41 @@ describe("the preparation of a review", () => {
       await world.start();
 
       expect(world.recorded[0]?.mode).toBe(mode);
+    },
+  );
+
+  test.each([
+    [
+      "the viewer wrote it in the same repository",
+      OWN,
+      "executing",
+      "model_only_reads",
+    ],
+    [
+      "it comes from a fork",
+      { ...OWN, isCrossRepository: true },
+      "read_only",
+      "fork",
+    ],
+  ] as const)(
+    "reads only with a model that can only read, and records what the pull request allows: %s",
+    async (_case, snapshot, allowedMode, reason) => {
+      const world = setUp({
+        ...READS_ONLY,
+        snapshots: [{ ok: true, value: snapshot }],
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      const report = world.latest().reviewReport;
+      expect({
+        recorded: [world.recorded[0]?.mode, world.recorded[0]?.allowedMode],
+        reported: [report?.mode, report?.readOnlyReason],
+      }).toEqual({
+        recorded: ["read_only", allowedMode],
+        reported: ["read_only", reason],
+      });
     },
   );
 
@@ -4116,6 +4183,7 @@ describe("a review that resumes", () => {
     viewerLogin: "me",
     configSha: SHA,
     mode: "executing",
+    allowedMode: overrides.mode ?? "executing",
     trigger: "label",
     draftPolicy: "others",
     previous: null,
@@ -4125,6 +4193,106 @@ describe("a review that resumes", () => {
     createdAt: NOW,
     ...NOT_EXECUTED,
     ...overrides,
+  });
+
+  describe("when the settings chose a model that can only read", () => {
+    test("runs no code when the model was chosen before the reading began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", null),
+        record: record(),
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests.map((request) => request.readOnly),
+        world.latest().reviewReport?.mode,
+        world.modesChanged,
+      ]).toEqual([[true, true], "read_only", ["read_only"]]);
+    });
+
+    test("runs no code when the run stopped at the code without a session", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("verifying", null),
+        record: record(),
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests.map((request) => request.readOnly),
+        world.commands,
+      ]).toEqual([[true, true], []]);
+    });
+
+    test("does not read the checks again for a reading that codex began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", "session-1"),
+        record: record(),
+        previousLaunch: { toolSet: "read", requestedModel: "gpt-6-luna" },
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(
+        world.events.filter((event) => event.startsWith("readHeadChecks")),
+      ).toEqual([]);
+    });
+
+    test("runs the code again when the model was changed back before the reading began", async () => {
+      const world = setUp({
+        run: pausedAt("implementing", null),
+        record: record({ mode: "read_only", allowedMode: "executing" }),
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([world.latest().reviewReport?.mode, world.modesChanged]).toEqual([
+        "executing",
+        ["executing"],
+      ]);
+    });
+
+    test("does not write the mode again for a review that goes on as it began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", "session-1"),
+        record: record({ mode: "read_only", allowedMode: "executing" }),
+        previousLaunch: { toolSet: "read", requestedModel: "gpt-6-luna" },
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().reviewReport?.readOnlyReason,
+        world.modesChanged,
+      ]).toEqual(["model_only_reads", []]);
+    });
+
+    test("still runs the code of a review that another model began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", "session-1"),
+        record: record(),
+        previousLaunch: { toolSet: "read", requestedModel: "opus" },
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        mode: "executing",
+        executed: true,
+      });
+    });
   });
 
   describe("of a repository that needs Docker", () => {
@@ -5037,6 +5205,7 @@ describe("reviewTargetOf", () => {
   test("returns the values that the preparation decided", () => {
     const review = {
       mode: "read_only",
+      allowedMode: "read_only",
       headSha: HEAD,
       pullRequestNumber: 31,
       pullRequestId: "PR_1",
@@ -5177,6 +5346,26 @@ describe("the preparation of a re-review", () => {
     expect(
       world.recorded.map((review) => [review.trigger, review.mode]),
     ).toEqual([["relabel", "executing"]]);
+  });
+
+  // 渡すと、このレビューの結果にも、ほかの人の文が混ざりうることになり、指摘が自動の修正に渡らなくなる。
+  test("does not hand on an untrusted review when only the model limits this one to reading", async () => {
+    const world = setUp({
+      ...READS_ONLY,
+      outcomes: [READ, REPORT_ANSWER],
+      rereview: {
+        trigger: "relabel",
+        replies: [],
+        previous: { ...PREVIOUS, trusted: false },
+      },
+    });
+
+    await world.start();
+
+    expect([
+      world.handed,
+      world.requests[0]?.prompt.includes(PREVIOUS.report.summary),
+    ]).toEqual([[null], false]);
   });
 
   test("asks for the first review with no previous review for a review by the label", async () => {
@@ -5458,6 +5647,7 @@ describe("the preparation of a re-review", () => {
         viewerLogin: "me",
         configSha: SHA,
         mode: "read_only",
+        allowedMode: "read_only",
         trigger: "relabel",
         draftPolicy: "others",
         previous,

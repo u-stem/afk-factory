@@ -246,6 +246,7 @@ export type LaunchModels = Pick<
  *
  * @param launch 起動の記録のうち、頼んだモデルと、動いたモデル。
  * @returns モデルの完全な名前。呼んだモデルが分からない(null か空の)起動は、`model` で決め、別名を頼んだときは、系統に合うときだけ返す。頼んだ別名が今の一覧にないときは、系統が分からないので、何も返さない。
+ *   codex のモデルも返さない。一覧に足すのはコードの変更なので、そのときに人が指示を見直せるためである。
  */
 export function instructedModelsOf(launch: LaunchModels): readonly string[] {
   const { requestedModel, model, usedModels } = launch;

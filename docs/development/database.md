@@ -2268,6 +2268,7 @@
 | `viewer_login`         | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                  |
 | `config_sha`           | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                       |
 | `mode`                 | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                 |
+| `allowed_mode`         | text    | PR が許す方式。値は `mode` と同じ。NULL なら、列を足す前の行                                  |
 | `trigger`              | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                |
 | `executed`             | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                    |
 | `stop_reason`          | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                   |
@@ -2295,6 +2296,9 @@
   - 一時停止から再開しても、同じ決まりで読ませるため
 - `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
   - CHECK 制約は付けない（「列と制約の決まり」）
+- `allowed_mode` が `mode` と違うのは、読むことしかできないモデルで読んだときだけである
+  - 決まりは、[pipeline.md](../factory/pipeline.md) の「レビューの実行」にある
+  - NULL の行は、`mode` と同じとみなして読む
 - `trigger` は、準備が、受け取り待ちの再レビュー（`github_pull_requests.rereview_trigger`）から決める
   - `label`: 最初のレビュー
     - 「やり直す」も、これである

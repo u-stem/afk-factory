@@ -55,6 +55,7 @@ import {
 } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { detachCiFix } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import {
+  ALLOWED_MODE,
   isTrustedChain,
   notFromViewer,
 } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
@@ -83,7 +84,7 @@ function placementIn(
 type PullRequestReview = {
   readonly id: string;
   readonly runId: string;
-  readonly mode: string;
+  readonly allowedMode: string;
   readonly trigger: ReviewTrigger;
   readonly previousReviewId: string | null;
   readonly handedOff: boolean;
@@ -97,7 +98,7 @@ function reviewsOf(
     .select({
       id: pullRequestReviews.id,
       runId: pullRequestReviews.runId,
-      mode: pullRequestReviews.mode,
+      allowedMode: ALLOWED_MODE,
       trigger: pullRequestReviews.trigger,
       previousReviewId: pullRequestReviews.previousReviewId,
       outcome: reviewHandoffs.outcome,
@@ -120,7 +121,7 @@ function reviewsOf(
       return {
         id: row.id,
         runId: row.runId,
-        mode: row.mode,
+        allowedMode: row.allowedMode,
         trigger: row.trigger,
         previousReviewId: row.previousReviewId,
         handedOff: row.outcome === HANDED_OFF,
@@ -232,6 +233,8 @@ export function createSqliteReviewHandoffStore(
               chain,
               notFromViewer(db, row.pullRequestId),
             ),
+            allowedMode:
+              chain[0]?.allowedMode === "executing" ? "executing" : "read_only",
             post: row.postState,
             postRequested: row.postRequestedAt !== null,
             finishedAt: new Date(row.finishedAt),
