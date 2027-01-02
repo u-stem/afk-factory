@@ -4,6 +4,7 @@ import {
   closesIssue,
   type ListedOmission,
   listsAgentOmission,
+  omissionSources,
   type OmissionsReading,
   omissionsSection,
   type PrOmission,
@@ -85,6 +86,20 @@ describe("omissionsSection", () => {
     expect(
       omissionsSection([{ part: " ", reason: "", decidedBy: "agent" }]),
     ).toContain("- 部分の説明なし\n  - 理由: 理由なし\n");
+  });
+});
+
+describe("omissionSources", () => {
+  test("gives the parts and the reasons before the marks are arranged", () => {
+    expect(
+      omissionSources([
+        { part: 'a="b c"', reason: "f(x\ny)", decidedBy: "agent" },
+      ]),
+    ).toEqual(['a="b c"', "f(x y)"]);
+  });
+
+  test("gives nothing when the parts were not read", () => {
+    expect(omissionSources(undefined)).toEqual([]);
   });
 });
 

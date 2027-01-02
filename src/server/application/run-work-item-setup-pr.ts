@@ -12,7 +12,11 @@ import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
-import { setupPrBody, type SetupPrFacts } from "@/server/domain/setup-pr";
+import {
+  setupNoteSources,
+  setupPrBody,
+  type SetupPrFacts,
+} from "@/server/domain/setup-pr";
 import { setsUpDocker } from "@/server/domain/work-item";
 
 /**
@@ -71,6 +75,7 @@ export async function writeSetupPrText(
     title: text.title,
     body: setupPrBody(parsed, text.body, ci, facts, limited),
     claimText: text.body,
+    proseSources: setupNoteSources(parsed),
     ...(asked.kind === "limited"
       ? {
           limit: asked.limit,

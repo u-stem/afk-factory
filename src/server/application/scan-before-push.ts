@@ -3,6 +3,7 @@ import type { RunStop } from "@/server/application/run-control";
 import {
   leakFoundDetail,
   mergeCommitLeakDetail,
+  prSourceLeakDetail,
   prTextLeakDetail,
 } from "@/server/domain/leak-findings";
 import { mergeIdentityLines } from "@/server/domain/merge-commit";
@@ -94,6 +95,39 @@ export async function scanPullRequestText(
         kind: "found",
         detail: prTextLeakDetail(result.findings),
       };
+    case "failed":
+      return { kind: "unscanned", detail: result.detail };
+  }
+}
+
+/**
+ * ファクトリーが節に入れるエージェントの文を、記号を整える前の文のまま、秘密の値の走査にかける。
+ *
+ * 整えた後の本文では、値の前や途中にバックスラッシュとコードの範囲の印が入り、ルールに当たらないことがあるため。
+ * 止める合図の扱いと、返す形は `scanCommits` と同じ。
+ *
+ * @param leaks 秘密の値の走査。
+ * @param stop 走査の間も受ける、止める合図。
+ * @param sources 記号を整える前の文(`flatText`)。空なら、走査せずに `clean` を返す。
+ * @returns 走査の結果。
+ */
+export async function scanProseSources(
+  leaks: Pick<LeakScanner, "scanText">,
+  stop: RunStop,
+  sources: readonly string[],
+): Promise<LeakVerdict> {
+  if (sources.length === 0) return { kind: "clean" };
+  const result = await leaks.scanText({
+    title: "",
+    body: sources.join("\n\n"),
+    signal: stop.signal,
+  });
+  stop.check();
+  switch (result.kind) {
+    case "clean":
+      return { kind: "clean" };
+    case "found":
+      return { kind: "found", detail: prSourceLeakDetail(result.findings) };
     case "failed":
       return { kind: "unscanned", detail: result.detail };
   }

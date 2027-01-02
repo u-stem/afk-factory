@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { limitBody, PR_BODY_LIMIT } from "@/server/domain/pr-body";
 import {
   SETUP_PR_LIMITS,
+  setupNoteSources,
   setupPrBody,
   setupPrNotice,
   setupPrSections,
@@ -244,6 +245,21 @@ describe("setupPrSections", () => {
       "#### CI",
       "CI の節",
     ]);
+  });
+});
+
+describe("setupNoteSources", () => {
+  test("gives the points and the reasons before the marks are arranged", () => {
+    expect(
+      setupNoteSources({
+        reviewPoints: ['a="b c"'],
+        excluded: [{ run: "bun e2e", reason: "f(x y)" }],
+      }),
+    ).toEqual(['a="b c"', "f(x y)"]);
+  });
+
+  test("gives nothing when the agent did not answer in the form", () => {
+    expect(setupNoteSources(undefined)).toEqual([]);
   });
 });
 
