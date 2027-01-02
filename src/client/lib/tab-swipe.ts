@@ -81,19 +81,20 @@ export function slideDuration(distance: number, velocity: number): number {
 /**
  * 隣のタブの本文を、今見えている所に上端をそろえて出すための位置。
  *
- * タブの並びが見えていれば、そのすぐ下に出す。流して隠れていれば、留まっている上の帯のすぐ下に出す。
+ * タブの並びが見えていれば、そのすぐ下に出す。流して隠れていれば、留まっている上の帯のすぐ下に出す。帯が留まらず、一緒に流れて隠れていれば、窓の上端に出す。
  * 着いた後に、ページを `scroll` まで流せば、見えている本文は動かない。
  *
  * @param place `pinned` は上の帯の下端、`top` は今の本文の上端(どちらも窓の上端からの長さ)。`scrolled` はページを流した長さ。
- * @returns `hidden` は、今の本文の上端から、隣の本文の上端までの長さ。`scroll` は、着いた後にページを流す長さ。
+ * @returns `top` は、隣の本文の上端(窓の上端からの長さ)。`hidden` は、今の本文の上端から、そこまでの長さ。`scroll` は、着いた後にページを流す長さ。
  */
 export function landingOf(place: {
   readonly pinned: number;
   readonly top: number;
   readonly scrolled: number;
-}): { readonly hidden: number; readonly scroll: number } {
-  const hidden = Math.max(0, place.pinned - place.top);
-  return { hidden, scroll: place.scrolled - hidden };
+}): { readonly top: number; readonly hidden: number; readonly scroll: number } {
+  const top = Math.max(0, place.pinned, place.top);
+  const hidden = top - place.top;
+  return { top, hidden, scroll: place.scrolled - hidden };
 }
 
 /**

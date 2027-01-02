@@ -84,17 +84,20 @@ describe("landingOf", () => {
   test.each([
     [
       "keeps the page while the tabs are in sight",
-      335,
-      20,
-      { hidden: 0, scroll: 20 },
+      { pinned: 56, top: 335, scrolled: 20 },
+      { top: 335, hidden: 0, scroll: 20 },
     ],
     [
       "starts the next tab under the bar when the tabs are above it",
-      -900,
-      1291,
-      { hidden: 956, scroll: 335 },
+      { pinned: 56, top: -900, scrolled: 1291 },
+      { top: 56, hidden: 956, scroll: 335 },
     ],
-  ])("%s", (_name, top, scrolled, expected) => {
-    expect(landingOf({ pinned: 56, top, scrolled })).toEqual(expected);
+    [
+      "starts the next tab at the top of the window when the bar is gone too",
+      { pinned: -800, top: -600, scrolled: 900 },
+      { top: 0, hidden: 600, scroll: 300 },
+    ],
+  ])("%s", (_name, place, expected) => {
+    expect(landingOf(place)).toEqual(expected);
   });
 });

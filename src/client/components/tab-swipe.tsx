@@ -31,6 +31,8 @@ const BUILD_AFTER_MS = 250;
 const PLACE_AFTER_MS = 500;
 // 移らずに戻る滑りの長さ(ミリ秒)。
 const RETURN_MS = 220;
+// ページの位置を変えてから、本文を入れ替えるまでの待ち(ミリ秒)。
+const SCROLL_SETTLES_MS = 100;
 
 // 隣の本文の上端の位置を渡す変数。
 const NEIGHBOUR_TOP = "--neighbour-top";
@@ -201,19 +203,16 @@ function pinnedBottom(area: HTMLElement): number {
   return area.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
 }
 
-// 短い本文でも、先頭が上の帯のすぐ下に来る所までページを流せるよう、帯の高さを足す。
+// 着いた本文が短くても、本文の上端が `top` に来る位置からページが戻されないよう、帯の高さを足す。
 // まず長めに取り、帯の下に続く余白を測ってから、その分を引く。初めから測ると、窓の余りまで余白に数えるため。
-function reachTop(track: HTMLElement, pinned: number): void {
-  const full = window.innerHeight - pinned;
+function holdPlace(track: HTMLElement, top: number): void {
+  const full = window.innerHeight - top;
   track.style.minHeight = `${full}px`;
   const below =
     document.documentElement.scrollHeight -
     (track.getBoundingClientRect().bottom + window.scrollY);
   track.style.minHeight = `${Math.ceil(full - below)}px`;
 }
-
-// 着く所。`pinned` は、払い始めの、上の帯の下端。着いてから測ると、短くなったページが上へ戻されていて、ずれることがある。
-type Landing = ReturnType<typeof landingOf> & { readonly pinned: number };
 
 /** 払っている間の、タブの並びへの知らせ。 */
 export type SwipeProgress = {
@@ -233,12 +232,14 @@ export type SwipeProgress = {
  *
  * @param options `current` は選ばれているタブの位置、`count` はタブの数。
  *   `go` は、タブへ移る関数で、移り終えたら解決する Promise を返す。ページの位置は、ここが決めるので、動かしてはいけない。
+ *   `whereTo` は、今いるか、移り始めている行き先を返す。指を離してから滑り終わるまでに変わっていれば、人がほかの操作をしたので、`go` を呼ばない。
  *   `onProgress` は、指が動くたびと、離したときに呼ぶ関数。離して戻るときは、`next` が undefined である。
  */
 export function useTabSwipe(options: {
   readonly current: number;
   readonly count: number;
   readonly go: (index: number) => Promise<void>;
+  readonly whereTo: () => string;
   readonly onProgress: (progress: SwipeProgress) => void;
 }) {
   const swipe = use(SwipeContext);
@@ -247,28 +248,32 @@ export function useTabSwipe(options: {
   useLayoutEffect(() => {
     latest.current = { ...options, reduced };
   });
-  // 払って移っている間の、着いた後の位置。本文が替わったときに使う。
-  const landing = useRef<Landing | null>(null);
+  // 払って移っている間の、着いた本文の上端。本文が替わったときに使う。
+  const landing = useRef<{ readonly top: number; readonly keeps: boolean }>(
+    null,
+  );
+  // 払いの途中の覚えを、初めに戻す。
+  const forget = useRef<() => void>(null);
   const { current } = options;
 
-  // 隣だった本文がふつうの並びに入るのと同じ描画で、帯のずれを外し、見えている本文が動かない所までページを流す。
-  // 後から流すと、iPhone ではスクロールの位置が行き来し、画面がちらつく。
+  // 隣だった本文がふつうの並びに入るのと同じ描画で、帯のずれを外す。
+  // タブを押すなど、払い以外で替わったときも通る。途中の払いは、そこでやめる。
   useLayoutEffect(() => {
     const track = swipe?.track.current;
     if (swipe === null || !track) return;
     const at = landing.current;
     landing.current = null;
+    forget.current?.();
     for (const slide of track.getAnimations()) slide.cancel();
     track.style.removeProperty("transform");
     track.style.removeProperty(NEIGHBOUR_TOP);
     track.style.removeProperty("min-height");
     delete track.dataset["keepsScroll"];
     swipe.build(undefined);
-    if (at === null || at.hidden === 0) return;
-    reachTop(track, at.pinned);
+    if (at === null) return;
+    holdPlace(track, at.top);
     // 着いたタブへフォーカスを移すときに、隠れているタブの並びまで、引き戻させない(use-focus-on-navigation.ts)。
-    track.dataset["keepsScroll"] = "true";
-    window.scrollTo({ top: at.scroll, behavior: "instant" });
+    if (at.keeps) track.dataset["keepsScroll"] = "true";
   }, [current, swipe]);
 
   useEffect(() => {
@@ -287,9 +292,24 @@ export function useTabSwipe(options: {
     let trail: { x: number; t: number }[] = [];
     let offset = 0;
     let facing: number | undefined;
-    let place: Landing = { pinned: 0, hidden: 0, scroll: 0 };
+    // 隣の本文を出す所。
+    let spot = { top: 0, hidden: 0, scroll: 0 };
+    const listening = new AbortController();
+    const { signal } = listening;
 
+    forget.current = () => {
+      start = undefined;
+      sideways = false;
+      sliding = false;
+      offset = 0;
+      facing = undefined;
+    };
+    // 滑っている間に、タブが替わったか、画面を離れたか。
+    const interrupted = (from: number) =>
+      signal.aborted || latest.current.current !== from;
     const reveal = (index: number, revealed: boolean) => {
+      // もう選ばれているタブは、隣ではない。
+      if (index === latest.current.current) return true;
       const panel = swipe.panels.get(index);
       if (panel === undefined) return false;
       panel.style.visibility = revealed ? "visible" : "hidden";
@@ -301,13 +321,12 @@ export function useTabSwipe(options: {
       if (facing !== undefined) reveal(facing, false);
       facing = next;
       if (next === undefined) return;
-      const pinned = pinnedBottom(area);
-      const { top } = track.getBoundingClientRect();
-      place = {
-        pinned,
-        ...landingOf({ pinned, top, scrolled: window.scrollY }),
-      };
-      track.style.setProperty(NEIGHBOUR_TOP, `${place.hidden}px`);
+      spot = landingOf({
+        pinned: pinnedBottom(area),
+        top: track.getBoundingClientRect().top,
+        scrolled: window.scrollY,
+      });
+      track.style.setProperty(NEIGHBOUR_TOP, `${spot.hidden}px`);
       if (!reveal(next, true)) swipe.build(next);
     };
     // 帯を滑らせる。動きはブラウザの合成に任せ、画面の組み立てで止まらないようにする。終わりの位置に留める。
@@ -327,34 +346,56 @@ export function useTabSwipe(options: {
       return slide;
     };
     const settle = async () => {
+      const from = latest.current.current;
       latest.current.onProgress({
         next: undefined,
         ratio: 0,
         slidesFor: RETURN_MS,
       });
       const slide = await slideTo(0, RETURN_MS);
+      if (interrupted(from)) return;
       slide.cancel();
       track.style.removeProperty("transform");
       face(undefined);
       swipe.build(undefined);
       sliding = false;
     };
+    // 流して隠れた先頭から見せるために、ページを流す。隣の本文も同じだけ上げるので、見えている中身は動かない。
+    // 本文を入れ替えるのは、位置が落ち着いてからにする。ページの長さと位置を同時に変えると、iPhone の Safari が、古い位置を1コマか2コマ描くため。
+    const moveUp = async () => {
+      // 本文が替わって短くなる一瞬に、ページを上へ戻させない。
+      track.style.minHeight = `${window.innerHeight - spot.top}px`;
+      if (spot.hidden === 0) return;
+      track.style.setProperty(NEIGHBOUR_TOP, "0px");
+      window.scrollTo({ top: spot.scroll, behavior: "instant" });
+      await new Promise((resolve) => setTimeout(resolve, SCROLL_SETTLES_MS));
+    };
+    const moveBack = () => {
+      track.style.removeProperty("min-height");
+      if (spot.hidden === 0) return;
+      track.style.setProperty(NEIGHBOUR_TOP, `${spot.hidden}px`);
+      window.scrollTo({ top: spot.scroll + spot.hidden, behavior: "instant" });
+    };
     const arrive = async (next: number, velocity: number, side: number) => {
       const to = side * (track.clientWidth + TAB_GAP);
       const ms = slideDuration(Math.abs(to - offset), velocity);
-      latest.current.onProgress({ next, ratio: 1, slidesFor: ms });
+      const { current: from, whereTo, onProgress } = latest.current;
+      const place = whereTo();
+      onProgress({ next, ratio: 1, slidesFor: ms });
       await slideTo(to, ms);
-      landing.current = place;
-      await latest.current.go(next).catch(() => undefined);
-      // 着けなかったとき(読めなかったとき)は、元の本文を戻す。
-      if (landing.current !== null) {
+      if (interrupted(from)) return;
+      if (whereTo() === place) {
+        await moveUp();
+        if (interrupted(from)) return;
+        landing.current = { top: spot.top, keeps: spot.hidden > 0 };
+        await latest.current.go(next).catch(() => undefined);
+        // 着いていれば、本文が替わった描画が、片づけを終えている。
+        if (landing.current === null || signal.aborted) return;
         landing.current = null;
-        await settle();
-        return;
+        moveBack();
       }
-      offset = 0;
-      facing = undefined;
-      sliding = false;
+      // 着けなかったとき(読めなかったとき、ほかの所へ移り始めたとき)は、元の本文を戻す。
+      await settle();
     };
     const down = (event: PointerEvent) => {
       if (event.pointerType !== "touch") return;
@@ -426,8 +467,6 @@ export function useTabSwipe(options: {
       face(next);
       void arrive(next, velocity, Math.sign(dx));
     };
-    const listening = new AbortController();
-    const { signal } = listening;
     area.addEventListener("pointerdown", down, { signal });
     area.addEventListener("pointermove", move, { signal });
     area.addEventListener("pointerup", up, { signal });

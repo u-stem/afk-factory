@@ -151,10 +151,7 @@ import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { apiChanges } from "@/client/lib/api-fetch";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
-import {
-  createKeptScreens,
-  READ_AHEAD_MAX_AGE_MS,
-} from "@/client/lib/kept-screens";
+import { createKeptScreens } from "@/client/lib/kept-screens";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
@@ -236,10 +233,11 @@ function aheadOf(routeId: string): ScreenLoad {
 }
 
 // デバイスでは、「タスク」と「統計」を、前に読めた内容ですぐ開き、裏で読み直す(docs/ui/principles.md の「前に読めた内容で開く画面」)。
+const refreshSoon = () => void router.invalidate().catch(() => undefined);
 const keptScreens = createKeptScreens({
   enabled: isPhoneEntry(window.location.hostname),
   changes: apiChanges,
-  refresh: () => void router.invalidate().catch(() => undefined),
+  refresh: refreshSoon,
   now: Date.now,
 });
 
@@ -642,12 +640,13 @@ const workItemRoute = createRoute({
   component: WorkItemRoute,
 });
 
-const AHEAD = { now: Date.now, maxAgeMs: READ_AHEAD_MAX_AGE_MS };
-
 // 実行がまだない、作業ログのタブに出すもの。
 const NO_LOG: WorkLogData = { runId: null, log: null };
 // 隣の「状況」を開いている間に、先に読んだ作業ログ。鍵は、実行の ID である。
-const logsAhead = createLoadedAhead<WorkLogData>(AHEAD);
+const logsAhead = createLoadedAhead<WorkLogData>({
+  changes: apiChanges,
+  refresh: refreshSoon,
+});
 
 function WorkItemRoute() {
   const { item, runs, ciFiles } = workItemRoute.useLoaderData<typeof router>();
@@ -890,13 +889,16 @@ function StatsRoute() {
   const audits = useMatch({
     from: statsQualityRoute.id,
     shouldThrow: false,
-    select: ({ loaderData }) => loaderData,
+    // 読めなかったときは、`Outlet` にエラーの画面が出るので、本文は出さない。
+    select: ({ loaderData, status }) =>
+      status === "error" ? undefined : loaderData,
   });
   const nextAudits = useLoadedAhead(
     usePhoneWidth() && (tab === "overview" || tab === "costs")
       ? period
       : undefined,
-    (wanted) => auditsAhead.read(wanted, () => readAudits(period)),
+    // 開くときと同じ loader で読む。デバイスでは、そこが覚えて、開くときに同じ数を先に返す(`keptScreens`)。
+    () => loadAuditsOf({ ...aheadOf(statsQualityRoute.id), deps: { period } }),
   );
   if (failed) return <Outlet />;
   return (
@@ -949,8 +951,8 @@ const statsIndexRoute = createRoute({
 
 type AuditCounts = Awaited<ReturnType<typeof fetchAuditCounts>>;
 
-// 統計のタブの本文。数字を読めるまでは、何も描かない。代わりの骨組みは、`Outlet` に出る(`StatsLoading`)。
-// `shown` が偽なら、隣のタブとして用意しているだけである。
+// 統計のタブの本文。見せているタブは、数字を読めるまで何も描かない。代わりの骨組みは、`Outlet` に出る(`StatsLoading`)。
+// 隣のタブ(`shown` が偽)では、読めるまで骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
 function StatsTabBody({
   tab,
   period,
@@ -965,7 +967,9 @@ function StatsTabBody({
   shown: boolean;
 }) {
   const { factory } = rootRoute.useLoaderData<typeof router>();
-  if (stats === undefined) return null;
+  if (stats === undefined || (tab === "quality" && audits === undefined)) {
+    return shown ? null : <StatsSkeleton tab={tab} period={period} />;
+  }
   const { metrics } = stats;
   switch (tab) {
     case "overview":
@@ -975,11 +979,7 @@ function StatsTabBody({
         </StatsBody>
       );
     case "quality":
-      // 隣で待っている間は、骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
-      if (audits === undefined) {
-        return shown ? null : <StatsSkeleton tab={tab} period={period} />;
-      }
-      return (
+      return audits === undefined ? null : (
         <StatsBody tab={tab} stats={stats}>
           <QualitySections
             metrics={metrics}
@@ -1032,12 +1032,14 @@ const statsOverviewRoute = createRoute({
 // 読むのは、「品質」のタブを開いている間と、スマホの幅で隣のタブに着いたときだけで、1回の問い合わせである。
 // デバイスでは、前に読めた数で先に開き、裏で読み直す(`keptScreens`)。
 // 範囲は、統計の数字と同じ両端の日付で決める。
-const readAudits = (period: StatsPeriod) =>
-  fetchAuditCounts(statsRange(period, Date.now()));
-const loadAudits = reloadSafe(readAudits, (period) => period);
-
-// 隣のタブを開いている間に、先に読んだ監査の数。鍵は、期間である。
-const auditsAhead = createLoadedAhead<AuditCounts>(AHEAD);
+const loadAudits = reloadSafe(
+  (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
+  (period) => period,
+);
+const loadAuditsOf = keptScreens.keep(
+  (context: PeriodLoad) => loadAudits(context.deps.period, context),
+  { keyOf: periodOf },
+);
 
 const statsQualityRoute = createRoute({
   getParentRoute: () => statsDataRoute,
@@ -1045,15 +1047,7 @@ const statsQualityRoute = createRoute({
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: keptScreens.keep(
-    async (context: PeriodLoad) => {
-      const { period } = context.deps;
-      const ahead =
-        context.cause === "enter" ? auditsAhead.take(period) : undefined;
-      return ahead ?? loadAudits(period, context);
-    },
-    { keyOf: periodOf },
-  ),
+  loader: loadAuditsOf,
   component: drawnByFrame,
   pendingComponent: StatsLoading,
   ...SKELETON_TIMING,

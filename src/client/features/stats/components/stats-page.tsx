@@ -11,9 +11,6 @@ import {
 } from "@/client/features/stats/lib/stats-tabs";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 
-// タブの下線から最初の節までを、ほかのタブの画面と同じ広さにする。中身がない側は、広さを取らせない。
-const BODY_CLASS = "pt-9 empty:hidden";
-
 /**
  * 統計の画面の枠。見出し、期間の選択欄、タブと、その本文を持つ。
  *
@@ -22,7 +19,7 @@ const BODY_CLASS = "pt-9 empty:hidden";
  * `period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)、
  * `onChangePeriod` は期間を選んだときに呼ぶ関数である。
  * `body` は、タブの本文を描く。スマホの幅では、隣のタブの分も、見せる前に描く(`TabBodies`)。
- * `children` は、本文の代わりに出すもの(数字を待つ間の骨組みなど)で、ふだんは空である。
+ * `children` は、見せているタブの本文の代わりに出すもの(数字を待つ間の骨組みなど)で、ふだんは空である。
  */
 export function StatsPage({
   period,
@@ -64,14 +61,16 @@ export function StatsPage({
             const item = STATS_TABS[index];
             return (
               item !== undefined && (
-                <div className={BODY_CLASS}>{body(item.tab, shown)}</div>
+                // タブの下線から最初の節までを、ほかのタブの画面と同じ広さにする。
+                <div className="pt-9">
+                  {shown && children}
+                  {body(item.tab, shown)}
+                </div>
               )
             );
           },
         },
       }}
-    >
-      <div className={BODY_CLASS}>{children}</div>
-    </Page>
+    />
   );
 }

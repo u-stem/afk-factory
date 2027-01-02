@@ -52,9 +52,12 @@ export function PageTabs({
     readonly to: number;
   }>();
   const lit = aim?.from === current ? aim.to : current;
+  // 着いたら忘れる。残すと、元のタブへ戻ったときに、また先のタブの色が付く。
+  useEffect(() => setAim(undefined), [current]);
   useTabSwipe({
     current,
     count: tabs.length,
+    whereTo: () => router.latestLocation.href,
     go: async (index) => {
       const tab = tabs[index];
       if (tab === undefined) return;

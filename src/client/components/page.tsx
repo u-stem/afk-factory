@@ -63,7 +63,7 @@ export function HeaderBack({
  * 読み上げの順は、帯、見出し、本文になる。
  *
  * `tabs` を渡すと、見出しの下にタブの並び(`PageTabs`)を、その下にタブの本文を置く。`aside` があるときは、本文の列の上に置く。
- * そのとき `children` は、タブの並びと本文の間に置く。読み込み中の骨組みなど、どのタブにも共通のものに使う。
+ * そのとき `children` は使わない。本文は、タブごとに `tabs` が持つ。
  *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
@@ -179,7 +179,6 @@ export function Page({
               <div className={aside === undefined ? "mt-6" : undefined}>
                 {tabs.list}
               </div>
-              {children}
               <TabBodies panels={tabs.panels} />
             </TabSwipe>
           )}
