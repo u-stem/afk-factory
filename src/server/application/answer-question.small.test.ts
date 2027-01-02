@@ -16,6 +16,7 @@ import type {
 } from "@/server/application/ports/assistant-agent";
 import type { LoginStatus } from "@/server/application/ports/factory-status";
 import type { AssistantEvent } from "@/server/domain/assistant";
+import type { CodexLoginState } from "@/server/domain/codex-login-state";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { LaunchModel } from "@/server/domain/launch-model";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -90,6 +91,8 @@ type Setup = {
   readonly outcome?: AssistantOutcome | Promise<AssistantOutcome>;
   /** 基本のモデル。省くと `opus`。 */
   readonly agentModel?: LaunchModel;
+  /** codex のログイン。省くと、済んでいる。 */
+  readonly codexLogin?: CodexLoginState;
   readonly agentThrows?: true;
   readonly openThrows?: true;
   readonly removeThrows?: true;
@@ -121,6 +124,7 @@ function setup(options: Setup = {}) {
           : { info: options.lastRateLimit, recordedAt: NOW },
       recordRateLimit: (info) => recorded.push(info),
     },
+    codexLogin: { check: async () => options.codexLogin ?? "logged_in" },
     runs: { listPaused: () => [] },
     workItems: { findById: (id) => (id === ITEM_ID ? ITEM : undefined) },
     settings: {
@@ -247,6 +251,11 @@ describe("a question that is refused", () => {
       "the login has expired",
       { login: { loggedIn: true, expiresAt: NOW } },
       { reason: "not_logged_in" },
+    ],
+    [
+      "codex is not logged in, and the base model is one of codex",
+      { agentModel: "gpt-6.2-sol", codexLogin: "logged_out" },
+      { reason: "codex_not_logged_in" },
     ],
     [
       "the usage limit is reached",
@@ -381,12 +390,17 @@ describe("what the agent is asked", () => {
     });
   });
 
-  // codex では、まだ動かせない。
-  test("leaves the model to claude when the base model is one of codex", async () => {
+  test("uses the base model also when it is one of codex", async () => {
     const { answered, requests } = setup({ agentModel: "gpt-6.2-sol" });
     await answered();
 
-    expect(requests[0]?.model).toBeNull();
+    expect(requests[0]?.model).toBe("gpt-6.2-sol");
+  });
+
+  test("does not ask for the login of codex with a model of claude", async () => {
+    const { answered } = setup({ codexLogin: "logged_out" });
+
+    expect((await answered()).ok).toBe(true);
   });
 
   test("holds the guide in the part that does not change", async () => {

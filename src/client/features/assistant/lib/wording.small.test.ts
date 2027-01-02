@@ -61,14 +61,14 @@ describe("outcomeNote", () => {
     expect(note?.text).toContain("15:00 を過ぎると");
   });
 
-  test("leads to the agent settings when not logged in", () => {
-    const note = outcomeNote(
-      { kind: "refused", refusal: { reason: "not_logged_in" } },
-      NOW,
-    );
+  test.each(["not_logged_in", "codex_not_logged_in"] as const)(
+    "leads to the agent settings when refused with %s",
+    (reason) => {
+      const note = outcomeNote({ kind: "refused", refusal: { reason } }, NOW);
 
-    expect(note?.link).toBe("work_settings");
-  });
+      expect(note?.link).toBe("work_settings");
+    },
+  );
 });
 
 describe("activityText", () => {

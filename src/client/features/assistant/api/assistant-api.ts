@@ -9,7 +9,12 @@ const questions = createApiClient<AppType>().api.assistant.questions;
 
 const refusalSchema = z.union([
   z.object({
-    reason: z.enum(["not_logged_in", "held", "assistant_busy"]),
+    reason: z.enum([
+      "not_logged_in",
+      "codex_not_logged_in",
+      "held",
+      "assistant_busy",
+    ]),
   }),
   z.object({ reason: z.literal("usage_limited"), untilMs: z.number() }),
 ]);

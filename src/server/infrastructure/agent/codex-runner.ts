@@ -45,6 +45,7 @@ import {
 } from "@/server/infrastructure/agent/codex-config";
 import {
   codexFailure,
+  type CodexItem,
   parseCodexLine,
 } from "@/server/infrastructure/agent/codex-events";
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
@@ -79,7 +80,11 @@ type RunnerOptions = {
 };
 
 /** Codex のモデルで動かす起動。 */
-export type CodexRequest = AgentRequest & { readonly model: CodexModel };
+export type CodexRequest = AgentRequest & {
+  readonly model: CodexModel;
+  /** 出力の項目が、始まったときと終わったときに呼ぶ。終わりを待たずに、途中の文を見せる起動(アシスタント)だけが渡す。 */
+  readonly onItem?: (phase: "started" | "completed", item: CodexItem) => void;
+};
 
 /** Codex を動かすもの。 */
 export type CodexRunner = {
@@ -465,6 +470,15 @@ function createReader(
       rateLimit: null,
     }),
   });
+  const complete = (item: CodexItem) => {
+    open.delete(item.id);
+    request.onItem?.("completed", item);
+    if (item.type === "agent_message") answer = item.text;
+    if (item.type === "command_execution") counts.reads += 1;
+    if (item.type === "command_execution" || item.type === "mcp_tool_call") {
+      counts.matched += 1;
+    }
+  };
   return {
     sessionId: () => sessionId,
     onLine(line: string) {
@@ -480,20 +494,11 @@ function createReader(
           return undefined;
         case "item.started":
           open.add(event.item.id);
+          request.onItem?.("started", event.item);
           return undefined;
-        case "item.completed": {
-          const { item } = event;
-          open.delete(item.id);
-          if (item.type === "agent_message") answer = item.text;
-          if (item.type === "command_execution") counts.reads += 1;
-          if (
-            item.type === "command_execution" ||
-            item.type === "mcp_tool_call"
-          ) {
-            counts.matched += 1;
-          }
+        case "item.completed":
+          complete(event.item);
           return undefined;
-        }
         case "turn.failed":
           return ended(event.error.message, codexFailure(event.error.message));
         case "turn.completed": {

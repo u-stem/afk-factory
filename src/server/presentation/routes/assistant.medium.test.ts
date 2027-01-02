@@ -107,6 +107,7 @@ function serve(command: string) {
       lastRateLimit: () => null,
       recordRateLimit: () => {},
     },
+    codexLogin: { check: async () => "logged_in" },
     runs: { listPaused: () => [] },
     workItems: { findById: () => undefined },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },

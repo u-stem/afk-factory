@@ -282,12 +282,14 @@ import {
   agentEnv,
   sandboxedAgentEnv,
 } from "@/server/infrastructure/agent/agent-env";
+import { createAssistantByModel } from "@/server/infrastructure/agent/assistant-by-model";
 import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
+import { createCodexAssistant } from "@/server/infrastructure/agent/codex-assistant";
 import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
 import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
@@ -1552,6 +1554,18 @@ const shellCommands = createShellCommandRunner({
     }),
   },
 });
+const codexRunner = createCodexRunner({
+  command: "codex",
+  ...agentDirs,
+  loginDir: dirs.codexLogin,
+  privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
+  confinement,
+  port: () => server.port ?? PRODUCTION_PORT,
+  registry,
+  clock: systemClock,
+  usage: codexUsage,
+  log: logLine,
+});
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
 const agentRunner = createRunnerByModel({
   claude: createClaudeRunner({
@@ -1563,18 +1577,7 @@ const agentRunner = createRunnerByModel({
     clock: systemClock,
     log: logLine,
   }),
-  codex: createCodexRunner({
-    command: "codex",
-    ...agentDirs,
-    loginDir: dirs.codexLogin,
-    privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
-    confinement,
-    port: () => server.port ?? PRODUCTION_PORT,
-    registry,
-    clock: systemClock,
-    usage: codexUsage,
-    log: logLine,
-  }),
+  codex: codexRunner,
 });
 // 起動の前に、同じ claude の版を読む。
 const agentVersion = createClaudeVersion({
@@ -2840,22 +2843,27 @@ const assistantWorkItems = {
   getWorkItem,
   listRuns: (id: string) => runRepository.listByWorkItem(id),
 };
+const assistantMcpUrl = () =>
+  `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${ASSISTANT_MCP_PATH}`;
 // アシスタント。画面の質問に、今の状況と使い方のページから答える。質問ごとにエージェントを1回起こし、サーバーで1つずつ答える。
 const answerQuestion = createAnswerQuestion({
   status: factoryStatus,
+  codexLogin,
   runs: runRepository,
   workItems: repository,
   settings: settingsRepository,
   clock: systemClock,
   hold: factoryHold,
   inFlight: inFlightWork,
-  agent: createAssistantRunner({
-    command: "claude",
-    ...agentDirs,
-    clock: systemClock,
-    registry,
-    mcpUrl: () =>
-      `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${ASSISTANT_MCP_PATH}`,
+  agent: createAssistantByModel({
+    claude: createAssistantRunner({
+      command: "claude",
+      ...agentDirs,
+      clock: systemClock,
+      registry,
+      mcpUrl: assistantMcpUrl,
+    }),
+    codex: createCodexAssistant(codexRunner, assistantMcpUrl),
   }),
   scratch: createScratchSpaces({
     dir: dirs.scratch,

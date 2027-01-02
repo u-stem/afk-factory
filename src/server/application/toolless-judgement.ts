@@ -269,17 +269,12 @@ export async function judgementRefusal(
     launchChoiceOf(deps.settings.get(), purpose).model,
   );
   const unavailable = await agentUnavailable(deps, usesCodex);
-  if (unavailable !== undefined) {
-    const { reason } = unavailable;
-    return { kind: reason, trace: untracedOutcome(reason) };
-  }
-  if (usesCodex && (await deps.codexLogin.check()) !== "logged_in") {
-    return {
-      kind: "not_logged_in",
-      trace: untracedOutcome("codex_not_logged_in"),
-    };
-  }
-  return undefined;
+  if (unavailable === undefined) return undefined;
+  const { reason } = unavailable;
+  return {
+    kind: reason === "codex_not_logged_in" ? "not_logged_in" : reason,
+    trace: untracedOutcome(reason),
+  };
 }
 
 async function judge<Answer>(

@@ -1,4 +1,5 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import { isCodexModel } from "@/client/features/factory/lib/launch-choice";
 import { formatReleaseTime } from "@/shared/date-format";
 import {
   isCodexWindow,
@@ -14,9 +15,9 @@ function toPercent(utilization: number): number {
 }
 
 /**
- * claude の利用の枠のどれかが、新しく着手しない使用率に届いているかを決める。
+ * アシスタントが使う利用の枠のどれかが、新しく着手しない使用率に届いているかを決める。
  *
- * アシスタントが、作業と分け合う枠の残りを知らせるために使う。アシスタントは claude で動くので、codex の枠は見ない。
+ * アシスタントが、作業と分け合う枠の残りを知らせるために使う。アシスタントは基本のモデルで動くので、見るのは、その CLI の枠だけである。
  * サーバーの `blockingUsageWindow` と同じ決め方である(食い違いは `usage-server-parity.small.test.ts` が見つける)。
  * サーバーが答える `usageBlockingWindow` は、自動進行がそのために待っている間だけ持つので、ここで決める。
  *
@@ -29,8 +30,9 @@ export function isOverUsageThreshold(
 ): boolean {
   if (factory === null) return false;
   const { usage, settings } = factory;
+  const usesCodex = isCodexModel(settings.agentModel);
   return (usage?.windows ?? []).some((window) => {
-    if (isCodexWindow(window.key)) return false;
+    if (isCodexWindow(window.key) !== usesCodex) return false;
     if (new Date(window.resetsAt).getTime() <= now.getTime()) return false;
     const percent = isFiveHourWindow(window.key)
       ? settings.usageThresholdPercent

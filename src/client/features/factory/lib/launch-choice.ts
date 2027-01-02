@@ -78,7 +78,12 @@ export const MODEL_CHOICES: readonly Choice<LaunchModel>[] = MODEL_ORDER.map(
 const CODEX_MODEL_CHOICES: readonly Choice<LaunchModel>[] =
   CODEX_MODEL_ORDER.map((value) => ({ value, label: MODEL_LABELS[value] }));
 
-function isCodexModel(model: LaunchModel | null): boolean {
+/**
+ * モデルが、codex のものかを答える。違えば、claude で動かす。
+ *
+ * @param model モデル。指定しないなら null。
+ */
+export function isCodexModel(model: LaunchModel | null): boolean {
   return CODEX_MODEL_CHOICES.some(({ value }) => value === model);
 }
 
