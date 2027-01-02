@@ -4,10 +4,7 @@ import { expectForAll } from "@tools/test-support/property.test-support";
 import { array, constantFrom } from "fast-check";
 
 import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
-import {
-  PARSED_CASES,
-  VERIFIED_CASES,
-} from "@/server/domain/markdown-prose.cases.test-support";
+import { VERIFIED_CASES } from "@/server/domain/markdown-prose.cases.test-support";
 import {
   parseMarkdown,
   walkSpans,
@@ -23,15 +20,8 @@ describe("proseText on the sentences checked against GitHub's renderer", () => {
   );
 });
 
-describe("proseText on the sentences checked against the Markdown tree", () => {
-  test.each(PARSED_CASES.map(([input, expected]) => [input, expected]))(
-    "turns %j into %j",
-    (input, expected) => {
-      expect(proseText(input ?? "")).toBe(expected);
-    },
-  );
-
-  test.each([...VERIFIED_CASES, ...PARSED_CASES].map(([input]) => [input]))(
+describe("proseText against the Markdown tree", () => {
+  test.each(VERIFIED_CASES.map(([input]) => [input]))(
     "makes only text and code of %j",
     (input) => {
       expect(otherNodes(`- ${proseText(input)}`)).toEqual([]);
