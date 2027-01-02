@@ -2003,6 +2003,7 @@ const startNextWorkItem = createStartNextWorkItem({
     ...agentDirs,
     loginDir: dirs.codexLogin,
     registry,
+    log: logLine,
   }),
   splits: workItemSplitRepository,
   update: updateRun,

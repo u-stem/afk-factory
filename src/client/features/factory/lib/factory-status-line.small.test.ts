@@ -510,6 +510,7 @@ describe("factoryStatusLine", () => {
     });
 
     test.each([
+      "codex_not_logged_in",
       "gh_not_logged_in",
       "leak_scanner_missing",
       "gh_missing",
