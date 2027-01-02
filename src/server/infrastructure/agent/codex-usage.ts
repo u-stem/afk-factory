@@ -54,7 +54,7 @@ function keyOf(minutes: number): string {
   return `codex_${minutes}_minutes`;
 }
 
-// セッションの記録の1行から、モデルを1回呼んだときの知らせを読む。ほかの行と、読めない行なら undefined。
+// セッションの記録の1行から、`token_count` の知らせを読む。モデルを呼んだものとは限らない(`callsIn` が選ぶ)。ほかの行と、読めない行なら undefined。
 function parseTokenCount(line: string): TokenCount | undefined {
   let json: unknown;
   try {

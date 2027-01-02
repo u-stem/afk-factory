@@ -281,6 +281,22 @@ describe("the calls of readCodexUsage", () => {
     });
   });
 
+  // 会話を要約すると、codex は、合計を変えずに、もう一度知らせる。
+  test("leave out the notice of a summary", async () => {
+    write(SESSION, [
+      told("2027-01-02T04:48:10.000Z", 1),
+      told("2027-01-02T04:48:11.000Z", 1, null, {
+        input_tokens: 0,
+        cached_input_tokens: 0,
+        cache_write_input_tokens: 0,
+        output_tokens: 0,
+      }),
+      told("2027-01-02T04:48:12.000Z", 2),
+    ]);
+
+    expect((await read()).calls).toHaveLength(2);
+  });
+
   test("leave out a line that only tells the windows", async () => {
     write(SESSION, [
       line(window(1, 300)),
