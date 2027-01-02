@@ -9,8 +9,11 @@ import type { MethodFile } from "@/server/domain/stage-methods";
 export const REVIEW_METHODS: readonly MethodFile[] = [
   {
     name: "afk-review-acceptance.md",
-    content:
+    content: [
       "頼まれたことと、渡した条件を、空、境界、失敗、途中でやめた場合まで満たすかを見ます。",
+      "",
+      "- 外部のサービスへ送る処理では、自分の上限(大きさ、件数、回数など)を、相手の上限と照らしてください。相手の上限は、プランや権限で変わる場合も見ます。自分の上限のほうが大きければ、相手に断られたときに、利用者が原因に気づけるかを見ます。相手の上限を確かめられなければ、確かめられなかったこととして書いてください。",
+    ].join("\n"),
   },
   {
     name: "afk-review-design.md",

@@ -62,6 +62,25 @@ const CREATE_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
  */
 const ATTACH_TIMEOUT_MS = 5 * 60_000;
 
+/**
+ * リポジトリの所有者が無料プランのときに、GitHub が受け取る動画の大きさ(バイト)。有料プランなら 100 MB である。
+ *
+ * 公式の文書(Attaching files)の 10 MB を、小さいほうの読み方(1 MB を100万バイトとする)で数える。
+ * 所有者のプランは確かめないので、送る前には断らず、失敗した後の手がかりにだけ使う。
+ */
+const FREE_PLAN_VIDEO_BYTES = 10_000_000;
+
+// GitHub が動画として受け取るファイルの拡張子。
+const VIDEO_NAME = /\.(mp4|mov|webm)$/i;
+
+// 動画の大きさが、添えられなかった理由かもしれないことを伝える文。無料プランの上限を超えた動画でなければ空。
+// 有料プランでも、投稿する人によっては同じ大きさで断られるので、プランだけを理由にしない。
+function videoSizeHint(name: string, bytes: number): string {
+  return VIDEO_NAME.test(name) && bytes > FREE_PLAN_VIDEO_BYTES
+    ? ` (${name} is ${bytes} bytes; if nothing above explains the failure, the size may: GitHub can reject a video over 10 MB, depending on the plan of the repository owner and your access)`
+    : "";
+}
+
 // `gh pr create` が標準出力に出す、プルリクエストの URL の行。
 // 標準エラーには、別の URL を含む長い案内の文(`gh event listen` など)が出るので、そちらは読まない。
 const PULL_REQUEST_URL =
@@ -643,13 +662,15 @@ export function createGhPullRequests(options: {
       try {
         work = mkdtempSync(join(privateTemp(), "afk-comment-"));
         const attached: string[] = [];
+        let sizeHint = "";
         for (const { name, open } of files) {
           const data = await open();
           if (data === undefined) {
             return { ok: false, detail: `could not read ${name}` };
           }
           const path = join(work, name);
-          await Bun.write(path, new Response(data));
+          const bytes = await Bun.write(path, new Response(data));
+          sizeHint += videoSizeHint(name, bytes);
           attached.push("--attach", path);
         }
         const bodyFile = join(work, "body.md");
@@ -669,9 +690,13 @@ export function createGhPullRequests(options: {
           { ...ghOptions(), timeoutMs: attachTimeoutMs },
         );
         // gh は、途中のファイルで失敗すると、それまでのファイルでコメントを書き、0 以外で終わる。
-        return written?.exitCode === 0
-          ? { ok: true, detail: "" }
-          : { ok: false, detail: failureDetail("gh pr comment", written) };
+        if (written?.exitCode === 0) return { ok: true, detail: "" };
+        // gh が終わらなかったとき(時間切れなど)は、GitHub が断ったのではないので、大きさの手がかりを足さない。
+        // 通信やログインの失敗は、添付のときの gh の文を確かめていないので見分けず、手がかりの文で、ほかの原因もありうると伝える。
+        return {
+          ok: false,
+          detail: `${failureDetail("gh pr comment", written)}${written === undefined ? "" : sizeHint}`,
+        };
       } catch (error) {
         return {
           ok: false,

@@ -2120,6 +2120,78 @@ describe("commentWithFiles", () => {
     });
   });
 
+  // 本番の録画と同じに、非同期の `pull` で分けて渡す。
+  const streamOfBytes = (size: number) => {
+    let left = size;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await Bun.sleep(0);
+        const length = Math.min(left, 1024 * 1024);
+        if (length > 0) controller.enqueue(new Uint8Array(length));
+        left -= length;
+        if (left === 0) controller.close();
+      },
+    });
+  };
+  const LARGE_VIDEO = {
+    name: "recording.webm",
+    open: async () => streamOfBytes(10_000_001),
+  };
+
+  test("adds the size of a video over the limit of the free plan when gh fails", async () => {
+    const gh = fakeGh(`${VIEWED([])}\necho 'rejected' >&2; exit 1`);
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({
+      ok: false,
+      detail:
+        "gh pr comment failed: rejected (recording.webm is 10000001 bytes; if nothing above explains the failure, the size may: GitHub can reject a video over 10 MB, depending on the plan of the repository owner and your access)",
+    });
+  });
+
+  test.each([
+    ["a video at the limit", "recording.webm", 10_000_000],
+    ["a large image", "1-wide.png", 10_000_001],
+  ])("does not blame the size of %s", async (_case, name, size) => {
+    const gh = fakeGh(`${VIEWED([])}\necho 'rejected' >&2; exit 1`);
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [{ name, open: async () => streamOfBytes(size) }],
+      }),
+    ).toEqual({ ok: false, detail: "gh pr comment failed: rejected" });
+  });
+
+  test("posts a large video when GitHub accepts it", async () => {
+    const gh = fakeGh(VIEWED([]));
+
+    expect(
+      await host({ command: gh }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({ ok: true, detail: "" });
+  });
+
+  test("does not blame the size when gh did not finish", async () => {
+    const gh = fakeGh(`${VIEWED([])}\nsleep 30`);
+
+    expect(
+      await host({ command: gh, attachTimeoutMs: 300 }).commentWithFiles({
+        ...INPUT,
+        files: [LARGE_VIDEO],
+      }),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr comment could not run or did not finish",
+    });
+  });
+
   test("gives up the upload at its own limit", async () => {
     const gh = fakeGh(`${VIEWED([])}\nsleep 30`);
 

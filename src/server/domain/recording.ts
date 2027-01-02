@@ -4,7 +4,7 @@ import { isOneOf } from "@/server/domain/is-one-of";
  * 録画の上限。設定にはしない。
  *
  * - `capMs`: コマンドを1回流す時間
- * - `maxBytes`: 録画のファイルの大きさ
+ * - `maxBytes`: 録画のファイルの大きさ。GitHub が受け取る動画の上限は、所有者のプランで変わり、これより小さいことがある
  */
 export const RECORDING_LIMITS = {
   capMs: 3 * 60_000,
