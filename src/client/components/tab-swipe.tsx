@@ -14,6 +14,7 @@ import {
 
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { afterPaint } from "@/client/lib/after-paint";
 import { noteOwnScroll } from "@/client/lib/own-scroll";
 import {
   bodyOffset,
@@ -34,6 +35,10 @@ const PLACE_AFTER_MS = 500;
 const RETURN_MS = 220;
 // ページの位置を変えてから、本文を入れ替えるまでの待ち(ミリ秒)。
 const SCROLL_SETTLES_MS = 100;
+// ページの位置を変えるときに、見えているものを窓に固定しておく長さ(ミリ秒)。本文が替わって、描き終わるまで続ける。
+const HOLD_MS = 400;
+// 隠れていたタブの並びを現す長さ(ミリ秒)。
+const ROW_FADE_MS = 200;
 
 // 隣の本文の上端の位置を渡す変数。
 const NEIGHBOUR_TOP = "--neighbour-top";
@@ -231,8 +236,68 @@ function pinnedBottom(area: HTMLElement): number {
   return area.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
 }
 
+type Box = Pick<DOMRect, "top" | "left" | "width">;
+
+function fixToWindow(element: HTMLElement, { top, left, width }: Box): void {
+  Object.assign(element.style, {
+    position: "fixed",
+    top: `${top}px`,
+    left: `${left}px`,
+    width: `${width}px`,
+  });
+}
+
+// 留まっている上の帯を、窓に固定する。戻り値を呼ぶと、元の留まり方に戻す。
+// 帯が並びから抜けた分の高さは、本文の領域の余白で埋める。埋めないと、ページの位置がずれる。
+function fixHeader(area: HTMLElement): () => void {
+  const header = area.querySelector("header");
+  if (header === null || getComputedStyle(header).position !== "sticky") {
+    return () => undefined;
+  }
+  const at = header.getBoundingClientRect();
+  const padding = Number.parseFloat(getComputedStyle(area).paddingTop);
+  area.style.paddingTop = `${padding + at.height}px`;
+  fixToWindow(header, at);
+  return () => {
+    for (const name of ["position", "top", "left", "width"]) {
+      header.style.removeProperty(name);
+    }
+    area.style.removeProperty("padding-top");
+  };
+}
+
+// 隣の本文の写しを、今見えている所に重ねて、窓に固定する。戻り値を呼ぶと、外す。
+// 写しは見た目だけで、操作も読み上げも届かない。選択の部品が持つ本物の入力欄(`radio`)は外す。同じ名前の欄が2つになると、元の選択が外れるため。
+// 枠(`iframe`)か録画が見えているときは、重ねない。写しの中では読み直しになり、かえって白く光るため。
+// 幅で見た目を変える入れ物(`@container`)の中には置かない。Safari では、その入れ物が、窓の代わりに固定の基準になるため。代わりに、写しを同じ幅の入れ物で包む。
+function coverWith(panel: HTMLElement, area: HTMLElement): () => void {
+  const at = panel.getBoundingClientRect();
+  const copy = panel.cloneNode(true);
+  const reloads = [...panel.querySelectorAll("iframe, video")].some(
+    (media) => media.getBoundingClientRect().top < window.innerHeight,
+  );
+  if (reloads || !(copy instanceof HTMLElement)) return () => undefined;
+  delete copy.dataset["tabBody"];
+  copy.removeAttribute("style");
+  copy.className = "flow-root";
+  for (const radio of copy.querySelectorAll('input[type="radio"]')) {
+    radio.remove();
+  }
+  const cover = document.createElement("div");
+  cover.inert = true;
+  cover.dataset["tabCover"] = "";
+  cover.className =
+    "@container pointer-events-none z-10 overflow-clip bg-background";
+  fixToWindow(cover, at);
+  cover.style.height = `${window.innerHeight - at.top}px`;
+  cover.append(copy);
+  area.append(cover);
+  return () => cover.remove();
+}
+
 // 着いた本文が短くても、本文の上端が `top` に来る位置からページが戻されないよう、帯の高さを足す。
 // まず長めに取り、帯の下に続く余白を測ってから、その分を引く。初めから測ると、窓の余りまで余白に数えるため。
+// 前の高さは、外さずに置き替える。外してから窓の高さを読むと、携帯の Chrome は、その場で短くなったページを計算し、位置を一番上へ戻す。
 function holdPlace(track: HTMLElement, top: number): void {
   const full = window.innerHeight - top;
   track.style.minHeight = `${full}px`;
@@ -258,12 +323,13 @@ export type SwipeProgress = {
  * タブの並びが、`TabSwipe` の中で呼ぶ。外で呼ぶと、何もしない。
  * 指を離すと、隣が残りを滑って着き、着いてから `go` で移る。滑っている間に、画面の組み立てで動きを止めないため。
  *
- * @param options `current` は選ばれているタブの位置、`count` はタブの数。
+ * @param options `row` はタブの並び、`current` は選ばれているタブの位置、`count` はタブの数。
  *   `go` は、タブへ移る関数で、移り終えたら解決する Promise を返す。ページの位置は、ここが決めるので、動かしてはいけない。
  *   `lastMove` は、最後に始まった画面の移動を見分ける値を返す。指を離してから着くまでに変わっていれば、人がほかの操作をしたので、そちらに任せる。
  *   `onProgress` は、指が動くたびと、離したときに呼ぶ関数。離して戻るときは、`next` が undefined である。
  */
 export function useTabSwipe(options: {
+  readonly row: RefObject<HTMLElement | null>;
   readonly current: number;
   readonly count: number;
   readonly go: (index: number) => Promise<void>;
@@ -277,11 +343,13 @@ export function useTabSwipe(options: {
     latest.current = { ...options, reduced };
   });
   // 払って移っている間の、着いた本文の上端。本文が替わったときに使う。
-  const landing = useRef<{ readonly top: number; readonly keeps: boolean }>(
-    null,
-  );
+  const landing = useRef<{
+    readonly to: number;
+    readonly top: number;
+    readonly keeps: boolean;
+  }>(null);
   // 払いの途中の覚えを、初めに戻す。
-  const forget = useRef<() => void>(null);
+  const forget = useRef<(arrives: boolean) => void>(null);
   const { current } = options;
 
   // 隣だった本文がふつうの並びに入るのと同じ描画で、帯のずれを外す。
@@ -289,16 +357,19 @@ export function useTabSwipe(options: {
   useLayoutEffect(() => {
     const track = swipe?.track.current;
     if (swipe === null || !track) return;
-    const at = landing.current;
+    // 着くのを待つ間に、ほかのタブを押していれば、そのタブはふつうに開く。
+    const at = landing.current?.to === current ? landing.current : null;
     landing.current = null;
-    forget.current?.();
+    forget.current?.(at !== null);
     for (const slide of track.getAnimations()) slide.cancel();
     track.style.removeProperty("transform");
     track.style.removeProperty(NEIGHBOUR_TOP);
-    track.style.removeProperty("min-height");
     delete track.dataset["keepsScroll"];
     swipe.build(undefined);
-    if (at === null) return;
+    if (at === null) {
+      track.style.removeProperty("min-height");
+      return;
+    }
     holdPlace(track, at.top);
     // 着いたタブへフォーカスを移すときに、隠れているタブの並びまで、引き戻させない(use-focus-on-navigation.ts)。
     if (at.keeps) track.dataset["keepsScroll"] = "true";
@@ -322,10 +393,35 @@ export function useTabSwipe(options: {
     let facing: number | undefined;
     // 隣の本文を出す所。
     let spot = { top: 0, hidden: 0, scroll: 0 };
+    // 離した後に、また指が触れたか。
+    let touched = false;
+    // 窓に固定しているものを、元に戻す。
+    let release: (() => void) | undefined;
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     const listening = new AbortController();
     const { signal } = listening;
 
-    forget.current = () => {
+    const letGo = () => {
+      clearTimeout(releaseTimer);
+      release?.();
+      release = undefined;
+    };
+    // 見えているものを、そのまま窓に固定する。ページの位置を大きく変えても、動いたり消えたりして見えないようにするため。
+    // iPhone の Safari は、今見えている所の近くしか描いていない。遠くへ移ると、描き終わるまでの数コマ、本文と上の帯が消えるため。
+    const hold = (next: number) => {
+      letGo();
+      const freeHeader = fixHeader(area);
+      const panel = swipe.panels.get(next);
+      const uncover = panel === undefined ? undefined : coverWith(panel, area);
+      release = () => {
+        freeHeader();
+        uncover?.();
+      };
+      releaseTimer = setTimeout(letGo, HOLD_MS);
+    };
+    forget.current = (arrives) => {
+      // 払って着いたときは、描き終わるまで固定しておく。
+      if (!arrives) letGo();
       start = undefined;
       sideways = false;
       sliding = false;
@@ -390,19 +486,46 @@ export function useTabSwipe(options: {
       swipe.build(undefined);
       sliding = false;
     };
+    // 滑っている間にページが流されたら、その分をずらす。隣の本文も、ページと一緒に動いているため。
+    const followScroll = () => {
+      const drift = window.scrollY - (spot.scroll + spot.hidden);
+      spot = {
+        ...spot,
+        top: spot.top - drift,
+        scroll: spot.scroll + drift,
+      };
+    };
     // 流して隠れた先頭から見せるために、ページを流す。隣の本文も同じだけ上げるので、見えている中身は動かない。
     // 本文を入れ替えるのは、位置が落ち着いてからにする。ページの長さと位置を同時に変えると、iPhone の Safari が、古い位置を1コマか2コマ描くため。
-    const moveUp = async () => {
+    const moveUp = async (next: number, stopped: () => boolean) => {
+      followScroll();
       // 本文が替わって短くなる一瞬に、ページを上へ戻させない。
       track.style.minHeight = `${window.innerHeight - spot.top}px`;
       if (spot.hidden === 0) return;
+      // 滑っている間に、もう次の指が流し始めていれば、固定しない。固定すると、指に付いてこない。
+      if (!touched) hold(next);
+      // 重ねた写しが描かれてから動かす。
+      await new Promise<void>((resolve) => afterPaint(resolve));
+      if (stopped()) {
+        letGo();
+        return;
+      }
+      followScroll();
+      // 隠れていたタブの並びが、上の帯の裏に薄く出る。急に出さず、静かに現す。
+      latest.current.row.current?.animate(
+        { opacity: [0, 1] },
+        { duration: ROW_FADE_MS },
+      );
       track.style.setProperty(NEIGHBOUR_TOP, "0px");
       window.scrollTo({ top: spot.scroll, behavior: "instant" });
+      // 人が流したのではないので、下の帯の大きさを変えさせない(`use-bar-shrink.ts`)。
+      noteOwnScroll(window.scrollY);
       await new Promise((resolve) => setTimeout(resolve, SCROLL_SETTLES_MS));
     };
     const moveBack = () => {
       track.style.removeProperty("min-height");
       if (spot.hidden === 0) return;
+      letGo();
       track.style.setProperty(NEIGHBOUR_TOP, `${spot.hidden}px`);
       window.scrollTo({ top: spot.scroll + spot.hidden, behavior: "instant" });
       noteOwnScroll(window.scrollY);
@@ -413,12 +536,18 @@ export function useTabSwipe(options: {
       const { current: from, lastMove, onProgress } = latest.current;
       let move = lastMove();
       const moved = () => lastMove() !== move;
+      const stopped = () => interrupted(from) || moved();
+      touched = false;
       onProgress({ next, ratio: 1, slidesFor: ms });
       await slideTo(to, ms);
-      if (!interrupted(from) && !moved()) await moveUp();
+      if (!stopped()) await moveUp(next, stopped);
       if (interrupted(from)) return;
       if (!moved()) {
-        landing.current = { top: spot.top, keeps: spot.hidden > 0 };
+        landing.current = {
+          to: next,
+          top: spot.top,
+          keeps: spot.hidden > 0,
+        };
         const going = latest.current.go(next);
         move = lastMove();
         await going.catch(() => undefined);
@@ -432,6 +561,9 @@ export function useTabSwipe(options: {
       await settle();
     };
     const down = (event: PointerEvent) => {
+      // 固定したままだと、流し始めた指に付いてこない。
+      letGo();
+      touched = true;
       if (event.pointerType !== "touch") return;
       // 2本目の指(拡大)が触れたら、やめる。
       if (!event.isPrimary) {
@@ -507,6 +639,7 @@ export function useTabSwipe(options: {
     area.addEventListener("pointercancel", up, { signal });
     return () => {
       listening.abort();
+      letGo();
       area.style.removeProperty("touch-action");
     };
   }, [swipe]);

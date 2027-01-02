@@ -12,6 +12,7 @@ import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { afterPaint } from "@/client/lib/after-paint";
 import { isPlainClick } from "@/client/lib/click";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { expectSwipeTo } from "@/client/lib/swipe-arrival";
 import { SLIDE_EASE } from "@/client/lib/tab-swipe";
 import { cn } from "@/client/lib/utils";
 
@@ -49,6 +50,7 @@ export function PageTabs({
   const router = useRouter();
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
   const layoutGroupId = useId();
+  const nav = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const underline = useRef<HTMLSpanElement>(null);
   // スマホの幅では、タブを移っても履歴を足さない。端からのスワイプ1回で、ページを開く前の画面へ戻れるようにするため。
@@ -85,6 +87,7 @@ export function PageTabs({
   // 着いたら忘れる。残すと、元のタブへ戻ったときに、また先のタブの色が付く。
   useEffect(() => setAim(undefined), [current]);
   useTabSwipe({
+    row: nav,
     current,
     count: tabs.length,
     // 同じタブを押し直しても変わるよう、行き先ではなく、履歴の鍵で見分ける。
@@ -100,12 +103,11 @@ export function PageTabs({
         () => list.current?.removeAttribute("data-swiped"),
         { once: true },
       );
+      const arrived = expectSwipeTo(router.buildLocation(tab.link).pathname);
       // ページの位置は、本文の着き方に合わせて、`useTabSwipe` が決める。
-      await router.navigate({
-        ...tab.link,
-        replace: onPhone,
-        resetScroll: false,
-      });
+      await router
+        .navigate({ ...tab.link, replace: onPhone, resetScroll: false })
+        .finally(arrived);
     },
     // 払っている間、下線も、向かっているタブへ、指と同じ割合だけ寄せる。離した後は、本文と同じ長さで滑らせる。
     onProgress: ({ next, ratio, slidesFor }) => {
@@ -156,6 +158,7 @@ export function PageTabs({
   return (
     <LayoutGroup id={layoutGroupId}>
       <nav
+        ref={nav}
         aria-label={label}
         // スマホの幅では、画面の右端まで伸ばす。続きのタブが端で切れて見え、流せることが分かる。本文の余白と同じだけ、はみ出す。並びは、左の端にも伸ばす。
         className="border-b border-border max-md:-mr-5"

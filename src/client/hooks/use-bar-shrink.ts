@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import {
@@ -8,11 +14,12 @@ import {
   wideAt,
 } from "@/client/lib/bar-shrink";
 import { restsWhereItWasPut } from "@/client/lib/own-scroll";
+import { arrivesBySwipe } from "@/client/lib/swipe-arrival";
 
 /**
  * スマホの下の帯を、本文を下へ流すと縮め、上へ少し戻すと元に戻す。広い幅では、何も見ない。
  *
- * 画面かタブを移ったら、元の大きさから始める。
+ * 画面かタブを移ったら、元の大きさから始める。タブを払って着いたときだけは、見えているものを動かさないので、大きさも保つ。
  * 移った直後のスクロールは、前に見ていた位置へ戻す動きなので、大きさを変えない。作業ログが、増えた行に付いていく動きも同じである。
  * キーボードで帯の中を選んでいる間は、縮めない。今いる所が見えなくなるため。
  *
@@ -38,6 +45,10 @@ export function useBarShrink(path: string): {
     },
     [path],
   );
+
+  useLayoutEffect(() => {
+    apply(onPhone && arrivesBySwipe(path) ? state.current : wideAt(0));
+  }, [onPhone, path, apply]);
 
   useEffect(() => {
     if (!onPhone) return;
@@ -68,7 +79,6 @@ export function useBarShrink(path: string): {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
-      apply(wideAt(0));
     };
   }, [onPhone, apply]);
 

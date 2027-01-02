@@ -18,9 +18,9 @@ import {
   watchFirstMark,
   watchGround,
 } from "./bar-ground";
-import { openScreen } from "./screen";
+import { openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use(PHONE);
 
 const bar = (page: Page) => page.getByRole("navigation", { name: "メイン" });
 const scrollTop = (page: Page) => page.evaluate(() => window.scrollY);

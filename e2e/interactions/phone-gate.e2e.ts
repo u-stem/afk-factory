@@ -13,9 +13,9 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ACTION_ARRIVAL_GUARD_MS } from "@/client/features/work-items/lib/item-actions";
 
-import { flow, openScreen } from "./screen";
+import { flow, openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use(PHONE);
 
 const DESIGN_GATE = "/items/:design-gate/runs";
 const APPROVAL_API = /\/design-approval$/;
