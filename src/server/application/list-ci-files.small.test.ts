@@ -94,7 +94,7 @@ function setUp(
     readonly sizesMissing?: boolean;
   } = {},
 ) {
-  const blobReads: [string, number][] = [];
+  const blobReads: [string, number, unknown][] = [];
   const sizeReads: (readonly string[])[] = [];
   const run = "run" in options ? options.run : HELD;
   const list = createListCiFiles({
@@ -110,8 +110,8 @@ function setUp(
       { targetShas: () => [] },
     ),
     git: {
-      readBlob: async (_fullName, oid, maxBytes) => {
-        blobReads.push([oid, maxBytes]);
+      readBlob: async (_fullName, oid, maxBytes, how) => {
+        blobReads.push([oid, maxBytes, how]);
         return options.blobs?.[oid] ?? { kind: "text", text: "on: push\n" };
       },
       blobSizes: async (_fullName, oids) => {
@@ -330,6 +330,19 @@ describe("createListCiFiles", () => {
       });
     },
   );
+
+  test("asks for the byte order mark of a link target", async () => {
+    const { list, blobReads } = setUp({
+      entries: [entry("src/link", { oldMode: "120000", newMode: "120000" })],
+    });
+
+    await list("item-1", "run-1");
+
+    expect(blobReads.map(([, , how]) => how)).toEqual([
+      { keepBom: true },
+      { keepBom: true },
+    ]);
+  });
 
   test("gives no target for the side of a link that was a file", async () => {
     const { list } = setUp({
