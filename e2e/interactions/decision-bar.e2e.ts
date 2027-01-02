@@ -1,7 +1,8 @@
 /**
  * 人が決める節(要件と設計の確認、ワークフローの変更)のボタンが、節を読んでいる間、窓の下端に留まることを確かめる。
  *
- * 留まる帯に隠れて困るもの(キーボードで選んだ要素)と、帯に重なって困るもの(右下のアシスタントのボタン、スマホの下の帯)も確かめる。
+ * 留まる帯に隠れて困るもの(キーボードで選んだ要素)と、帯に重なって困るもの(右下のアシスタントのボタン)も確かめる。
+ * 留めないスマホの幅で決める操作は、`phone-gate.e2e.ts` が確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
  * 決まりの SSOT は docs/ui/detail.md の「決める操作の帯」にある。
  */
@@ -163,27 +164,13 @@ test("no action of the bar runs under the assistant's button", async ({
   expect(Math.max(...rights)).toBeLessThanOrEqual(assistant?.x ?? 0);
 });
 
-// 320px は、対応するいちばん狭い幅。
-for (const width of [320, 390]) {
-  test(`the bar stays above the bar of the phone at ${width}px`, async ({
+for (const template of [DESIGN_GATE, "/items/:ci-files/runs"]) {
+  test(`the actions of ${template} only end their section on a phone`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await openSection(page, DESIGN_GATE);
-    const actions = bar(page).getByRole("button");
-    await expect(actions).toHaveCount(3);
-    await expect(actions.last()).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openSection(page, template);
 
-    const phoneBar = page
-      .getByRole("navigation", { name: "メイン" })
-      .getByRole("list");
-    // 狭いと題が何行にもなり、開いたときは節の始まりが低い。節を読んでいる所まで流す。
-    await page.evaluate(() =>
-      window.scrollTo({ top: 300, behavior: "instant" }),
-    );
-    // 画面は、下から滑って現れる。止まるまで待つ。
-    const gap = async () =>
-      (await edgesOf(phoneBar)).top - (await edgesOf(bar(page))).bottom;
-    await expect.poll(gap).toBeCloseTo(0, 0);
+    await expect(bar(page)).toHaveCSS("position", "relative");
   });
 }

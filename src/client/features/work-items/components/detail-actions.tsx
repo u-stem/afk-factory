@@ -24,6 +24,7 @@ import {
   type ItemAction,
 } from "@/client/features/work-items/lib/item-actions";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { FLOATING_BUTTON } from "@/client/lib/floating-surface";
 import { firstHoldingCandidate } from "@/client/lib/focus-holder";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
@@ -106,8 +107,7 @@ function ActionButton({
       size="sm"
       className={cn(
         "relative text-note",
-        floating &&
-          "h-[2.875rem] gap-2 rounded-full px-[1.125rem] text-read font-semibold shadow-lg has-[>svg]:px-[1.125rem]",
+        floating && FLOATING_BUTTON,
         MOTION_BUTTON_TRANSITION,
         !isPresent && "pointer-events-none",
       )}
@@ -256,7 +256,11 @@ export function ActionButtons({
   const layout = actionLayoutOf(actions);
   const focusIfLost = () => focusActionsIfLost(groupRef.current);
   return (
-    <div ref={groupRef} className="grid justify-items-end">
+    <div
+      ref={groupRef}
+      // 浮かせた並びでは、操作がない間、隣との間も取らない。取ると、隣のボタンが画面の端からずれるため。
+      className={cn("grid justify-items-end", floating && "empty:hidden")}
+    >
       <AnimatePresence initial={false} onExitComplete={focusIfLost}>
         {actions.length > 0 && (
           <ActionGroup

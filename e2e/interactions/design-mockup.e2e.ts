@@ -9,6 +9,9 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page, Route } from "@playwright/test";
 import { DESIGN_REDONE_TITLE } from "@tools/showcase/gate-document-fixtures";
 
+import { ACTION_ARRIVAL_GUARD_MS } from "@/client/features/work-items/lib/item-actions";
+
+import { settledTop } from "./bottom-sheet";
 import { openScreen } from "./screen";
 
 const MOCKUP_API = /\/api\/work-items\/[^/]+\/runs\/[^/]+\/mockup$/;
@@ -478,6 +481,36 @@ test("the design cannot be approved until its mockup is shown, and a press befor
   expect(sent).toHaveLength(0);
 
   await approve.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
+});
+
+test("the sheet of a phone holds the approval too, and tells why", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mockups = await holdMockups(page);
+  const sent = await countApprovals(page);
+  await openMockup(page);
+  const mockup = await mockups.next();
+  await page.getByRole("button", { name: "承認・やり直し" }).click();
+  const sheet = page.getByRole("dialog", { name: "設計の確認" });
+  const approve = sheet.getByRole("button", { name: "この設計で進める" });
+  const top = async () => (await approve.boundingBox())?.y;
+  await settledTop(sheet);
+  await page.waitForTimeout(ACTION_ARRIVAL_GUARD_MS);
+
+  await press(approve);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(sent).toHaveLength(0);
+  await expect(sheet.getByRole("status")).toHaveText(LOADING_REASON);
+  await expect(approve).toHaveAccessibleDescription(LOADING_REASON);
+  const before = await top();
+
+  await mockup.answer("<h1>Shown</h1>");
+  await expect(approve).not.toHaveAttribute("aria-disabled");
+  // 理由の文が消えても、押す所は動かさない。
+  expect(await top()).toBe(before);
+  await approve.click();
   await expect.poll(() => sent.length).toBe(1);
 });
 

@@ -1,4 +1,4 @@
-import { InfoIcon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import type { RefObject } from "react";
 
@@ -11,7 +11,6 @@ import {
 } from "@/client/features/work-items/components/detail-actions";
 import type { AuditCommand } from "@/client/features/work-items/hooks/use-audit-command";
 import type { ActionControl } from "@/client/features/work-items/hooks/use-item-action";
-import { FACTS_LABEL } from "@/client/features/work-items/lib/detail-facts";
 import {
   ITEM_ACTION_LABELS,
   type ItemAction,
@@ -30,8 +29,6 @@ const EDIT_LABEL = "編集";
 export function DetailToolbar({
   bar,
   overflow,
-  deciding,
-  onShowFacts,
   controls,
   starts,
   groupRef,
@@ -44,10 +41,6 @@ export function DetailToolbar({
   bar: readonly ItemAction[];
   /** 帯に収まらず、「…」のメニューへ移した状態の操作。 */
   overflow: readonly ItemAction[];
-  /** 決める操作の帯が出ているか。出ている間は、下に浮かせる「i」を隠すので、スマホの幅では、メニューに同じ操作を置く。 */
-  deciding: boolean;
-  /** 属性の一覧を、下から出る面に開く。 */
-  onShowFacts: () => void;
   controls: Readonly<Record<ItemAction, ActionControl>>;
   /** 操作ごとの、始める関数。 */
   starts: Readonly<Record<ItemAction, ActionControl["start"]>>;
@@ -91,17 +84,6 @@ export function DetailToolbar({
         roundOnPhone
         pending={overflow.some((action) => controls[action].pending)}
         actions={[
-          ...(onPhone && deciding
-            ? [
-                {
-                  id: "facts",
-                  label: FACTS_LABEL,
-                  icon: InfoIcon,
-                  afterClose: true,
-                  onSelect: onShowFacts,
-                },
-              ]
-            : []),
           ...(editable && onPhone
             ? [
                 {
