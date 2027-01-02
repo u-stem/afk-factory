@@ -9,12 +9,14 @@ import { createRunControl, RunStopped } from "@/server/application/run-control";
 import {
   scanCommits,
   scanMergeCommit,
+  scanProseSources,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
   mergeCommitLeakDetail,
+  prSourceLeakDetail,
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
@@ -125,6 +127,36 @@ describe("scanCommits", () => {
     expect(await thrown(scanCommits(leaks, stop, COMMITS))).toBeInstanceOf(
       RunStopped,
     );
+  });
+});
+
+describe("scanProseSources", () => {
+  test("scans the sources in one text, a blank line apart", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanProseSources(leaks, stop, ["a", "b"]);
+
+    expect(textInputs).toEqual([
+      { title: "", body: "a\n\nb", signal: stop.signal },
+    ]);
+  });
+
+  test("scans nothing when there are no sources", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanProseSources(leaks, stop, []);
+
+    expect(textInputs).toEqual([]);
+  });
+
+  test("returns the findings without the line, which is not a line of the body", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "found", findings: [TEXT_FINDING] };
+
+    expect(await scanProseSources(leaks, stop, ["a"])).toEqual({
+      kind: "found",
+      detail: prSourceLeakDetail([TEXT_FINDING]),
+    });
   });
 });
 

@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { expectForAll } from "@tools/test-support/property.test-support";
 import { array, constantFrom } from "fast-check";
 
-import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
+import {
+  flatText,
+  proseText,
+  unescapeProse,
+} from "@/server/domain/markdown-prose";
 import { VERIFIED_CASES } from "@/server/domain/markdown-prose.cases.test-support";
 import {
   parseMarkdown,
@@ -155,6 +159,12 @@ describe("proseText on brackets and quotes", () => {
         );
       },
     );
+  });
+});
+
+describe("flatText", () => {
+  test("keeps the marks, and drops the line breaks and the invisible characters", () => {
+    expect(flatText(' key="a\u200bb\n c" ')).toBe('key="ab c"');
   });
 });
 

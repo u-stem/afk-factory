@@ -60,6 +60,7 @@ import {
   type LeakVerdict,
   scanCommits,
   scanMergeCommit,
+  scanProseSources,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import { scanContents } from "@/server/application/scan-contents";
@@ -109,6 +110,7 @@ import {
 import {
   closesIssue,
   listsAgentOmission,
+  omissionSources,
   omissionsSection,
   type PrOmission,
   saysOmissionsUnread,
@@ -855,6 +857,7 @@ async function readPrTextVerdict(
 // 書かせた文を走査にかけ、PR に使う文を返す。見つかったとき、走査できなかったときは、失敗にする。
 // 例外は、代わりの文(`limit` がある)の本文が見つかったとき。作業の最後の文だけが原因かもしれず、検証を通った作業を失わないよう、その文を省いた本文に替えて、もう一度走査する。
 // 省いた本文も見つかれば、失敗にする。見つかった中身は、どこにも書かない。
+// 節に入れたエージェントの文は、記号を整える前の文も走査する(`scanProseSources`)。代わりの文には、この文はない。
 async function scanWrittenText(
   context: RunContext,
   written: WrittenPrText,
@@ -870,6 +873,13 @@ async function scanWrittenText(
     return without;
   }
   failOnLeak(verdict);
+  failOnLeak(
+    await scanProseSources(
+      context.deps.leaks,
+      context.stop,
+      written.proseSources ?? [],
+    ),
+  );
   return written;
 }
 
@@ -948,6 +958,7 @@ export async function writePrText(
     title: parsed.title,
     body: withOmissions(parsed.body, parsed.omitted),
     claimText: parsed.body,
+    proseSources: omissionSources(parsed.omitted),
     keepsIssueOpen: !closesIssue(parsed.omitted),
   };
 }

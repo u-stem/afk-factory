@@ -3572,6 +3572,44 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("scans the left out parts before the marks are arranged, after the body", async () => {
+      const world = setUp({
+        prText: {
+          ...PR_OUTPUT,
+          omitted: [
+            { part: "the key", reason: 'key="a b"', decidedBy: "agent" },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.textScans.at(-1)).toMatchObject({
+        title: "",
+        body: 'the key\n\nkey="a b"',
+      });
+    });
+
+    test("does not push when only the left out parts before the marks are arranged have secrets", async () => {
+      const world = setUp({
+        prText: {
+          ...PR_OUTPUT,
+          omitted: [
+            { part: "the key", reason: 'key="a b"', decidedBy: "agent" },
+          ],
+        },
+        textScan: ({ body }) =>
+          body.includes('key="a b"') ? TEXT_FOUND : { kind: "clean" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "leak_found",
+        [],
+      ]);
+    });
+
     test("scans the fallback text when the agent gives no structured output", async () => {
       const world = setUp({
         outcomes: [completed(), completed({ structuredOutput: undefined })],

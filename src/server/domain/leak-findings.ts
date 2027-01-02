@@ -182,6 +182,30 @@ export function prTextLeakDetail(
 }
 
 /**
+ * ファクトリーが節に入れるエージェントの文の、記号を整える前の文に見つかったものから、実行の失敗の詳細を作る。
+ *
+ * 行は書かない。走査した文の行は、PR の本文の行ではないため。
+ *
+ * @param findings 見つかったもの。1件以上。
+ * @returns ルールごとに1行の文。
+ */
+export function prSourceLeakDetail(
+  findings: readonly PrTextLeakFinding[],
+): string {
+  const entries = new Set(
+    findings.map(
+      (finding) =>
+        `- ${finding.rule} in an answer of the agent that the factory puts in a section of the body`,
+    ),
+  );
+  return [
+    "secrets were found in the pull request text; nothing was pushed",
+    ...capped([...entries]),
+    `${PR_TEXT_NOTE}; ${PR_TEXT_RETRY}`,
+  ].join("\n");
+}
+
+/**
  * push するきれいなマージのコミットのオブジェクトに見つかったものから、実行の失敗の詳細を作る。
  *
  * コミットのオブジェクトは、作者の名前とメールアドレスを含む。値は利用者の git の設定から読むが、エージェントも書ける。

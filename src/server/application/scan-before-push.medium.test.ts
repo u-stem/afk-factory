@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { createRunControl } from "@/server/application/run-control";
-import { scanMergeCommit } from "@/server/application/scan-before-push";
+import {
+  scanMergeCommit,
+  scanProseSources,
+} from "@/server/application/scan-before-push";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import { omissionSources } from "@/server/domain/pr-omissions";
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { realBetterleaks } from "@/server/infrastructure/betterleaks/betterleaks-scanner.test-support";
 
@@ -33,7 +37,7 @@ function commitObject(name: string, email: string): string {
   ].join("\n");
 }
 
-async function scan(name: string, email: string) {
+function realScan() {
   const leaks = createBetterleaksScanner({
     command: realBetterleaks(),
     reposDir: "/nonexistent",
@@ -41,9 +45,41 @@ async function scan(name: string, email: string) {
     timeoutMs: 30_000,
     checkTimeoutMs: 30_000,
   });
-  const stop = createRunControl().begin("p1");
+  return { leaks, stop: createRunControl().begin("p1") };
+}
+
+async function scan(name: string, email: string) {
+  const { leaks, stop } = realScan();
   return scanMergeCommit(leaks, stop, commitObject(name, email));
 }
+
+// 鍵の値らしい、ばらばらの文字。上の `TOKEN` と同じ理由で、実行時に組み立てる。
+function value(length: number): string {
+  return Array.from(
+    { length },
+    (_, i) => CHARS[(i * 17 + ((i * i) % 23) + 5) % CHARS.length],
+  ).join("");
+}
+
+// 記号を整えた後の本文では、記号の間にバックスラッシュとコードの範囲の印が入り、見つからない形。
+describe("scanProseSources with betterleaks", () => {
+  test.each([
+    ["a quoted value and a word", `api_key="${value(40)} production"`],
+    ["a quoted value and a note", `client_secret='${value(40)} (検証用)'`],
+    [
+      "a value with a closing parenthesis",
+      `password=${value(12)})${value(12)}`,
+    ],
+    ["a quoted key", `"api_key": "${value(40)}"`],
+  ])("finds %s in a reason", async (_case, reason) => {
+    const { leaks, stop } = realScan();
+    const sources = omissionSources([
+      { part: "x", reason, decidedBy: "agent" },
+    ]);
+
+    expect((await scanProseSources(leaks, stop, sources)).kind).toBe("found");
+  });
+});
 
 describe("scanMergeCommit with betterleaks", () => {
   test("reports a clean merge commit as clean", async () => {

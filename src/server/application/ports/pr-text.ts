@@ -35,6 +35,12 @@ export type WrittenPrText = PrText & {
    */
   readonly claimText?: string;
   /**
+   * ファクトリーが整えて節に入れた、エージェントの文の、記号を整える前の文(`flatText`)。本文とは別に、秘密の値の走査にかける。
+   *
+   * 省くと、節にエージェントの文はない。
+   */
+  readonly proseSources?: readonly string[];
+  /**
    * 元の Issue を閉じずに、参照だけをするか。
    *
    * 頼まれた部分を、エージェントが入れなかったか、入れなかった部分を読めなかったとき(実装の PR)に true にする(`closesIssue`)。省くと、Issue を閉じる。

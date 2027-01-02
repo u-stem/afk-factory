@@ -243,6 +243,24 @@ function plainText(text: string): string[] {
 }
 
 /**
+ * エージェントが書いた文を、記号はそのままで、1行にする。`proseText` が、記号を整える前の文である。
+ *
+ * 画像への参照と、制御文字と、見えない文字(`INVISIBLE`)を取り除き、空白と改行は1つの空白にする。
+ * `proseText` の結果は、記号の間にバックスラッシュとコードの範囲の印が入り、秘密の値の走査が値を見逃すことがある。走査には、この文も渡す。
+ *
+ * @param text エージェントが書いた文。
+ * @returns 1行の文。Markdown として置くと、リンクや通知になりうる。
+ */
+export function flatText(text: string): string {
+  // タスクの画像への参照は、コードの範囲を作る前に除く。後で除くと、範囲が壊れるため。
+  return withoutImageReferences(
+    text.replaceAll(WHITESPACE, " ").replaceAll(INVISIBLE, ""),
+  )
+    .replaceAll(/ {2,}/g, " ")
+    .trim();
+}
+
+/**
  * エージェントが書いた1行の文を、PR の本文に、ふつうの文として置けるようにする。
  *
  * 通すのは、ASCII の英数字だけの語と、ASCII 以外の文字と、エージェント自身のバッククォートのコードの範囲だけである。
@@ -258,13 +276,7 @@ function plainText(text: string): string[] {
  * @returns 1行の Markdown。空の文は空文字を返す。
  */
 export function proseText(text: string): string {
-  // タスクの画像への参照は、コードの範囲を作る前に除く。後で除くと、範囲が壊れるため。
-  const flat = withoutImageReferences(
-    text.replaceAll(WHITESPACE, " ").replaceAll(INVISIBLE, ""),
-  )
-    .replaceAll(/ {2,}/g, " ")
-    .trim();
-  const parts = splitCodeSpans(flat).flatMap((piece) =>
+  const parts = splitCodeSpans(flatText(text)).flatMap((piece) =>
     piece.kind === "text"
       ? plainText(piece.text)
       : // 開きと閉じの間には、必ず1文字以上ある(同じ並びなら、1つの並びに数えるため)。中身は空にならない。
