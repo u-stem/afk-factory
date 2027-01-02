@@ -1,0 +1,1 @@
+ALTER TABLE `pull_request_reviews` ADD `allowed_mode` text;

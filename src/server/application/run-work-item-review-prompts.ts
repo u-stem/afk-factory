@@ -562,7 +562,7 @@ function nameUsesLines(
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`allowedMode` は、PR が許す方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -571,6 +571,7 @@ export function reviewPrompt(
     readonly pullRequestNumber: number;
     readonly headSha: string;
     readonly mode: ReviewMode;
+    readonly allowedMode: ReviewMode;
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
     readonly methods: readonly MethodFile[];
@@ -600,9 +601,13 @@ export function reviewPrompt(
     REVIEW_DOCUMENTED_TEXT_LINE,
     REVIEW_REMEMBER_LINE,
     "- PR の本文の、`Closes #12` のような Issue を閉じる行は、ファクトリーが足した行なので、指摘しないでください。閉じる語を書かない決まりは、あなたが文を書くときのもので、レビューの基準ではありません。",
-    ...(input.mode === "executing"
+    ...(input.allowedMode === "executing"
       ? [
           `- Issue と、ほかの PR は、この実行では読めません。PR ${input.originRequest == null ? "だけ" : "と、渡した元の依頼だけ"}を見て判断してください。`,
+        ]
+      : []),
+    ...(input.mode === "executing"
+      ? [
           "- 読み終えたら、コードを動かして確かめてよいかを、先に尋ねます。この段階では、一覧に Bash、Edit、Write などの道具があっても、呼び出しは断られます。",
         ]
       : [

@@ -199,6 +199,7 @@ function addReview(
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: options.mode ?? "executing",
+    allowedMode: options.mode ?? "executing",
     trigger: "label",
     draftPolicy: "others",
     createdAt: FINISHED,

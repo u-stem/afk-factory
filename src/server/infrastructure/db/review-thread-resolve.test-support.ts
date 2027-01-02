@@ -145,6 +145,7 @@ export function seedRereview(
       viewerLogin: "me",
       configSha: "b".repeat(40),
       mode: options.mode ?? "read_only",
+      allowedMode: options.mode ?? "read_only",
       trigger: suffix === "1" ? "label" : "reply",
       draftPolicy: "others",
       createdAt,

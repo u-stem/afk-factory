@@ -206,6 +206,7 @@ function addReview(
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: options.mode ?? "read_only",
+    allowedMode: options.mode ?? "read_only",
     trigger: "label",
     draftPolicy: options.draftPolicy ?? "others",
     createdAt: FINISHED,

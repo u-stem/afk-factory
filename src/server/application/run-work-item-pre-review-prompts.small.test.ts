@@ -233,6 +233,7 @@ function reviewInput() {
     aspects: ALWAYS,
     headSha: HEAD,
     mode: "read_only" as const,
+    allowedMode: "read_only" as const,
     ci: { kind: "none" } as const,
   };
 }

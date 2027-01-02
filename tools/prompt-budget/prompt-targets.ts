@@ -185,6 +185,12 @@ const SCREENS = {
 const BOTH = [false, true] as const;
 const ANSWER_FORMS = ["structured", "text"] as const;
 const REVIEW_MODES = ["read_only", "executing"] as const;
+// 方式と、PR が許す方式の、ありうる組。
+const REVIEW_MODE_PAIRS = [
+  { mode: "read_only", allowedMode: "read_only" },
+  { mode: "read_only", allowedMode: "executing" },
+  { mode: "executing", allowedMode: "executing" },
+] as const;
 
 // 型の値をすべて並べた表から、値の並びを作る。値が増えると、表に足すまで型検査が通らない。
 function allOf<T extends string>(table: { readonly [K in T]: K }): T[] {
@@ -1586,7 +1592,7 @@ export const PROMPT_TARGETS = {
     inputBriefPrompt({ title: sample.word, message: sample.word }, sampleNonce),
   ],
   reviewPrompt: (sample) =>
-    REVIEW_MODES.flatMap((mode) =>
+    REVIEW_MODE_PAIRS.flatMap((modes) =>
       ASPECT_SETS.flatMap((aspects) =>
         ciOf(sample).flatMap((ci) =>
           dependencyUpdatesOf(sample).flatMap((dependencyUpdates) =>
@@ -1597,7 +1603,7 @@ export const PROMPT_TARGETS = {
                     methods: METHODS,
                     pullRequestNumber: sample.number,
                     headSha: sample.word,
-                    mode,
+                    ...modes,
                     ci,
                     aspects,
                     dependencyUpdates,

@@ -688,8 +688,8 @@ async function layerStages(
         {
           id: run.id,
           repository: run.repository,
-          // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
-          ...(prepared.review?.mode === "executing"
+          // コードを動かしてよい PR のレビューには、ほかの人が書ける会話を、読ませない。Bash を持つうえ、指摘が、自動の修正に渡るためである。
+          ...(prepared.review?.allowedMode === "executing"
             ? {
                 scope: {
                   pullRequestNumber: prepared.review.pullRequestNumber,
@@ -699,9 +699,9 @@ async function layerStages(
                 },
               }
             : {}),
-          // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
+          // 読むだけしか許さない PR のレビューは、コマンドも通信も持たず、指摘も渡さない。レビューする PR だけは、書いた人によらず読ませる。
           // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
-          ...(prepared.review?.mode === "read_only"
+          ...(prepared.review?.allowedMode === "read_only"
             ? { reviewedPullRequest: prepared.review.pullRequestNumber }
             : {}),
         },
@@ -1273,6 +1273,7 @@ async function reviewTask(context: RunContext): Promise<string> {
       pullRequestNumber: target.pullRequestNumber,
       headSha: target.headSha,
       mode: target.mode,
+      allowedMode: target.allowedMode,
       ci: target.ci,
       aspects: target.aspects,
       methods: context.methods,

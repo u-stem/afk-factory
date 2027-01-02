@@ -209,6 +209,7 @@ function addReview() {
     viewerLogin: "me",
     configSha: "b".repeat(40),
     mode: "executing",
+    allowedMode: "executing",
     trigger: "label",
     draftPolicy: "others",
     createdAt: FINISHED,
