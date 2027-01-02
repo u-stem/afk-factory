@@ -158,6 +158,25 @@ describe("scanProseSources", () => {
       detail: prSourceLeakDetail([TEXT_FINDING]),
     });
   });
+
+  test("returns unscanned with the reason when the scan fails", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "failed", detail: "betterleaks timed out" };
+
+    expect(await scanProseSources(leaks, stop, ["a"])).toEqual({
+      kind: "unscanned",
+      detail: "betterleaks timed out",
+    });
+  });
+
+  test("throws RunStopped instead of a failed scan when stopped during the scan", async () => {
+    const { leaks, stop, answer } = setUp({ stopDuring: true });
+    answer.text = { kind: "failed", detail: "aborted" };
+
+    expect(await thrown(scanProseSources(leaks, stop, ["a"]))).toBeInstanceOf(
+      RunStopped,
+    );
+  });
 });
 
 describe("scanPullRequestText", () => {
