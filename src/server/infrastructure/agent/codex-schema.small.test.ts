@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { strictJsonSchema } from "@/server/infrastructure/agent/codex-schema";
+import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
+import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import {
   REVIEW_REPORT_FORMAT,
   REVIEW_TRIAGE_FORMAT,
@@ -103,6 +105,8 @@ describe("the answers of a review", () => {
     ["report", REVIEW_REPORT_FORMAT],
     ["triage", REVIEW_TRIAGE_FORMAT],
     ["claims", CLAIM_JUDGE_FORMAT],
+    ["coordination", REVIEW_COORDINATION_FORMAT],
+    ["objections", DESIGN_REFUTATION_FORMAT.objections],
   ])("the %s keeps to the strict form", (_name, { jsonSchema }) => {
     expect(looseParts(JSON.parse(strictJsonSchema(jsonSchema)))).toEqual([]);
   });

@@ -203,6 +203,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     modelReadOnlyReason(launchChoiceOf(flow.settings, "review").model) ??
     pullRequestReason;
   const mode = reviewModeOf(readOnlyReason);
+  const allowedMode = reviewModeOf(pullRequestReason);
   if (
     !(await deps.git.createWorktree(
       run.repository,
@@ -261,7 +262,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     headSha: pinned.headSha,
     viewerLogin: pinned.viewerLogin,
     configSha,
-    mode: reviewModeOf(pullRequestReason),
+    mode: allowedMode,
     trigger: rereview.trigger,
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
@@ -287,6 +288,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     resolution: null,
     review: {
       mode,
+      allowedMode,
       readOnlyReason,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
@@ -511,9 +513,11 @@ export async function reopenReview(flow: RunFlow): Promise<{
       "review",
     ).model,
   );
+  const mode = modelReason === null ? record.mode : "read_only";
   return {
     review: {
-      mode: modelReason === null ? record.mode : "read_only",
+      mode,
+      allowedMode: record.mode,
       readOnlyReason: modelReason,
       headSha: record.headSha,
       pullRequestNumber: location.number,
@@ -524,7 +528,7 @@ export async function reopenReview(flow: RunFlow): Promise<{
       changedFiles: null,
       aspects: reviewAspectsOf(record.changes, facts),
       // 準備のときに読んだ CI の結果は、記録に持たない。使う頼みを作り直すときだけ、読み直す。
-      ci: rebuildsCiPrompt(run, record)
+      ci: rebuildsCiPrompt(run, { mode, executed: record.executed })
         ? await readReviewCi(flow, location, record.headSha)
         : { kind: "unavailable" },
       facts,

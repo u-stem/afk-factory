@@ -1293,7 +1293,7 @@ async function reviewTask(context: RunContext): Promise<string> {
     context.run.id,
     shownPreviousFindings({
       trigger: rereview.trigger,
-      mode: target.mode,
+      mode: target.allowedMode,
       previous: rereview.previous,
     }),
   );
@@ -1303,7 +1303,7 @@ async function reviewTask(context: RunContext): Promise<string> {
     rereviewPrompt(
       {
         trigger: rereview.trigger,
-        mode: target.mode,
+        mode: target.allowedMode,
         previous: rereview.previous,
         replies: rereview.replies,
         changedFiles: target.changedFiles,

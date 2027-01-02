@@ -154,7 +154,7 @@ describe("afktory show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  コードは動かしていません。この PR は読むだけにしています。\n  レビューしたコミット: 0123456\n\n",
+      "  コードは動かしていません。読むだけのレビューです。\n  レビューしたコミット: 0123456\n\n",
     );
   });
 

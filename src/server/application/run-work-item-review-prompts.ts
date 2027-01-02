@@ -1282,10 +1282,10 @@ function answersOfRereview(
  * 再レビューの頼みに、前のレビューの結果を渡すかを決め、渡すなら、そのレビューを返す。
  *
  * 初めてのレビュー(きっかけが `label`)と、前のレビューがないときは、渡さない。
- * コードを動かす方式では、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。
+ * コードを動かしてよい PR では、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。
  * 頼み(`rereviewPrompt`)と、報告で前の指摘ごとの結果を読む判断(`shownPreviousFindings`)が、同じ答えを使う。
  *
- * @param input `trigger` は実行のきっかけ。`mode` は実行の方式。`previous` は前のレビュー(なければ null)。
+ * @param input `trigger` は実行のきっかけ。`mode` は PR が許す方式(`ReviewContext.allowedMode`)。`previous` は前のレビュー(なければ null)。
  * @returns 渡す前のレビュー。渡さないときは null。
  */
 export function carriedPrevious(input: {

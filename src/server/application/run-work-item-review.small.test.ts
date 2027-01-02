@@ -4172,6 +4172,22 @@ describe("a review that resumes", () => {
       ]).toEqual([[true, true], "read_only"]);
     });
 
+    test("does not read the checks again for a reading that codex began", async () => {
+      const world = setUp({
+        ...READS_ONLY,
+        run: pausedAt("implementing", "session-1"),
+        record: record(),
+        previousLaunch: { toolSet: "read", requestedModel: "gpt-6-luna" },
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(
+        world.events.filter((event) => event.startsWith("readHeadChecks")),
+      ).toEqual([]);
+    });
+
     test("still runs the code of a review that another model began", async () => {
       const world = setUp({
         ...READS_ONLY,
@@ -5100,6 +5116,7 @@ describe("reviewTargetOf", () => {
   test("returns the values that the preparation decided", () => {
     const review = {
       mode: "read_only",
+      allowedMode: "read_only",
       headSha: HEAD,
       pullRequestNumber: 31,
       pullRequestId: "PR_1",
@@ -5240,6 +5257,26 @@ describe("the preparation of a re-review", () => {
     expect(
       world.recorded.map((review) => [review.trigger, review.mode]),
     ).toEqual([["relabel", "executing"]]);
+  });
+
+  // 渡すと、このレビューの結果にも、ほかの人の文が混ざりうることになり、指摘が自動の修正に渡らなくなる。
+  test("does not hand on an untrusted review when only the model limits this one to reading", async () => {
+    const world = setUp({
+      ...READS_ONLY,
+      outcomes: [READ, REPORT_ANSWER],
+      rereview: {
+        trigger: "relabel",
+        replies: [],
+        previous: { ...PREVIOUS, trusted: false },
+      },
+    });
+
+    await world.start();
+
+    expect([
+      world.handed,
+      world.requests[0]?.prompt.includes(PREVIOUS.report.summary),
+    ]).toEqual([[null], false]);
   });
 
   test("asks for the first review with no previous review for a review by the label", async () => {

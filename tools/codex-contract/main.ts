@@ -191,7 +191,13 @@ const run = (overrides: Partial<CodexRequest> = {}): Promise<AgentOutcome> =>
     jsonSchema: null,
     readOnly: true,
     // 起こすのは上のスクリプトなので、本物の場所は、ここで足す。
-    readableFiles: [at("home/data/runs/r1/change.patch"), codex, codexPath],
+    readableFiles: [
+      at("home/data/runs/r1/change.patch"),
+      // 頼みは、まだないファイルも挙げる。
+      at("home/data/runs/r1/missing.html"),
+      codex,
+      codexPath,
+    ],
     logFile: at("agent.jsonl"),
     launchLabel: null,
     launchKey: null,
@@ -283,6 +289,11 @@ try {
   if (first.kind !== "completed") {
     throw new Error(`codex ended with ${JSON.stringify(first)}`);
   }
+  check(
+    "knows every line of the output",
+    first.readAudit?.unknown === 0,
+    first.readAudit,
+  );
   const answers = api.answers();
   for (const [index, [what, [, expected]]] of Object.entries(works).entries()) {
     const answer = answers[index] ?? "";

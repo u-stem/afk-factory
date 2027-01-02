@@ -880,6 +880,8 @@ export function changesBaseOf(
 export type ReviewContext = {
   /** この実行の方式。PR が許す方式(記録)と、モデルから決める。 */
   readonly mode: ReviewMode;
+  /** PR が許す方式。記録と同じ。前のレビューの結果を渡すかは、これで決める。 */
+  readonly allowedMode: ReviewMode;
   /** 読むだけにした理由。読むだけでなければ null。再開した実行は、記録に持たないので null で、報告には理由を書かない。 */
   readonly readOnlyReason: ReadOnlyReason | null;
   /** レビューする PR の先頭のコミット。作業のフォルダに取り出してある。 */

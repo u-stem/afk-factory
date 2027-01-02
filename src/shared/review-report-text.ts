@@ -96,7 +96,7 @@ export function reviewModeText(
   }
   if (report.executed) return "コードを動かして確認しました。";
   if (report.mode === "read_only") {
-    return "コードは動かしていません。この PR は読むだけにしています。";
+    return "コードは動かしていません。読むだけのレビューです。";
   }
   return "コードは動かしていません。";
 }
