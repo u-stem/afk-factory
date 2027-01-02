@@ -269,6 +269,13 @@ const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
 // よくある語ばかりを探しても、このリポジトリでは20 MB に届かない。1行に詰めた大きいファイルなどで、メモリと、読み解く時間が膨らむのを防ぐ。
 const NAME_USES_MAX_BYTES = 32 * 1024 * 1024;
 
+// 起動できなかったとき、止めたとき、出力が上限を超えたときを分けずに、undefined にする。
+function finishedOutcome(
+  result: CappedCommandResult,
+): CommandOutcome | undefined {
+  return typeof result === "string" ? undefined : result;
+}
+
 function failureDetail(
   subcommand: string,
   outcome: CommandOutcome | undefined,
@@ -473,14 +480,12 @@ export function createGitWorkspace(options: {
     );
   }
 
-  // 起動できなかったとき、止めたとき、出力が上限を超えたときを分けずに、undefined にする。
   async function git(
     subcommand: string,
     args: readonly string[],
     call: GitCall,
   ): Promise<CommandOutcome | undefined> {
-    const result = await gitResult(subcommand, args, call);
-    return typeof result === "string" ? undefined : result;
+    return finishedOutcome(await gitResult(subcommand, args, call));
   }
 
   async function attempt(
@@ -1311,7 +1316,7 @@ export function createGitWorkspace(options: {
         { gitDir: view, env: ISOLATED_GIT_ENV, maxStdoutBytes: maxBytes },
       );
       if (result === "too_large") return undefined;
-      const outcome = typeof result === "string" ? undefined : result;
+      const outcome = finishedOutcome(result);
       if (outcome?.exitCode !== 0) {
         throw new Error(failureDetail("diff", outcome));
       }

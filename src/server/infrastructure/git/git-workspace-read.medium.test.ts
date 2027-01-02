@@ -952,6 +952,23 @@ describe("fullContextDiff", () => {
     expect(await diffOf([])).toBe("");
   });
 
+  test("throws for a commit that the clone does not have", async () => {
+    const from = commitToOrigin({ "a.yml": "on: push\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().fullContextDiff(
+          FULL_NAME,
+          from,
+          "0".repeat(39) + "1",
+          ["a.yml"],
+          1000,
+        ),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+
   test("gives up when the diff is larger than the limit", async () => {
     expect(await diffOf([".github/workflows/long.yml"], 20)).toBeUndefined();
   });

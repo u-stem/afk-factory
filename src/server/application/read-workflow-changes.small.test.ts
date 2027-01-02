@@ -151,6 +151,7 @@ describe("createReadWorkflowChanges", () => {
   test.each<[string, Partial<CiFileEntry>, string]>([
     ["a submodule", { kind: "submodule", binary: null }, "submodule"],
     ["a symlink", { kind: "symlink", binary: null }, "symlink"],
+    ["a name that is not UTF-8", { path: "a\ufffd.yml" }, "unreadable"],
     ["a large file", { large: true, binary: null }, "too_large"],
     ["a binary file", { added: null, deleted: null, binary: true }, "binary"],
   ])("does not ask git for %s", async (_case, overrides, unread) => {
@@ -175,6 +176,22 @@ describe("createReadWorkflowChanges", () => {
       expect(file).toMatchObject({ diff: null, unread: "unreadable" });
     },
   );
+
+  test("finds the lines of a deleted file by its old path", async () => {
+    const [file] = await filesOf({
+      files: [entry({ change: "deleted", added: 0 })],
+      diff: [
+        `diff --git a/${PATH} b/${PATH}`,
+        `--- a/${PATH}`,
+        "+++ /dev/null",
+        "@@ -1 +0,0 @@",
+        "-on: push",
+        "",
+      ].join("\n"),
+    });
+
+    expect(file).toMatchObject({ diff: "-on: push\n", unread: null });
+  });
 
   test("gives an empty diff for a file with no changed line", async () => {
     const [file] = await filesOf({

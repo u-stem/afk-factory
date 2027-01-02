@@ -13,7 +13,7 @@ import { showHiddenCharacters } from "@/server/domain/hidden-characters";
  *
  * `binary` は、git が行を数えない。`too_large` は、どちらかの側が `CI_FILE_LARGE_BYTES` を超えるか、差分の合計が上限(`WORKFLOW_DIFF_MAX_CHARS`、`WORKFLOW_DIFF_MAX_BYTES`)を超える。
  * `symlink` は、差分にはリンク先のパスしか出ず、CI が読む中身が、一覧にないファイルのことがある。
- * `submodule` は、中身がこのリポジトリにない。`unreadable` は、差分の行の数が、一覧の数と合わない。
+ * `submodule` は、中身がこのリポジトリにない。`unreadable` は、名前が UTF-8 でないか、差分の行の数が、一覧の数と合わない。
  */
 export const WORKFLOW_UNREAD_REASONS = [
   "binary",
@@ -32,7 +32,7 @@ export const WORKFLOW_DIFF_MAX_CHARS = 200_000;
 /**
  * git から読む差分の大きさの上限(バイト)。
  *
- * `WORKFLOW_DIFF_MAX_CHARS` に収まる差分は、1文字3バイトまでと、ファイルごとの見出しなので、これより小さい。
+ * `WORKFLOW_DIFF_MAX_CHARS` に収まる差分は、1文字3バイトまでと、ファイルごとの見出しなので、ふつうは超えない。
  * 大きいファイルを並べた変更で、メモリと、行に分ける時間が膨らむのを防ぐ。
  */
 export const WORKFLOW_DIFF_MAX_BYTES = 1024 * 1024;
@@ -68,6 +68,8 @@ const CONFLICT = { ok: false, reason: "conflict" } as const;
 // git に頼む前に分かる、差分を返さないわけ。
 function unreadByList(file: CiFileEntry): WorkflowUnreadReason | null {
   if (file.kind !== "file") return file.kind;
+  // UTF-8 でない名前は、読むときに U+FFFD になる。本物の U+FFFD を持つ名前と重なり、ほかのファイルの中身を見せてしまうため、読まない。
+  if (file.path.includes("\ufffd")) return "unreadable";
   if (file.large) return "too_large";
   return file.added === null || file.deleted === null ? "binary" : null;
 }
