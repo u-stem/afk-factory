@@ -1,3 +1,4 @@
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { FileChange } from "@/server/domain/review-flags";
 
 /** シンボリックリンクの mode。git の木の項目で、リンクを表す。 */
@@ -19,10 +20,13 @@ export type TreeChange = FileChange & {
 /** コミットの木の中のシンボリックリンク。リンク先は持たない。見たいときは、blob を `readBlob` で読む。 */
 export type SymlinkEntry = { readonly path: string };
 
-/** 木の項目の種類。どちらかの側がリンクならリンク、サブモジュールならサブモジュールとする。 */
-export type CiFileKind = "file" | "symlink" | "submodule";
+/** 木の項目の種類の一覧。 */
+export const CI_FILE_KINDS = ["file", "symlink", "submodule"] as const;
 
-/** CI のファイルの変更で止めたことと、人が承認したことの記録。`runs` の4列にあたる。 */
+/** 木の項目の種類。どちらかの側がリンクならリンク、サブモジュールならサブモジュールとする。 */
+export type CiFileKind = (typeof CI_FILE_KINDS)[number];
+
+/** CI のファイルの変更で止めたことと、push を許したことの記録。`runs` の4列にあたる。 */
 export type PushHold = {
   readonly heldSha: string | null;
   readonly heldAt: Date | null;
@@ -109,7 +113,23 @@ export function entryKind(oldMode: string, newMode: string): CiFileKind {
 }
 
 /**
- * 人が承認したコミットを、止めずに push してよいかを答える。
+ * 止めたコミットの push を許した入口を返す。
+ *
+ * @param run 実行の、止めたコミットと、許したコミットと、許した入口。
+ * @returns 止めたコミットを許してあれば、その入口。許していないか、記録がなければ null。
+ */
+export function pushAllowedEntryOf(run: {
+  readonly heldSha: string | null;
+  readonly pushAllowedSha: string | null;
+  readonly pushAllowedEntry: DecisionEntry | null;
+}): DecisionEntry | null {
+  return run.pushAllowedSha !== null && run.pushAllowedSha === run.heldSha
+    ? run.pushAllowedEntry
+    : null;
+}
+
+/**
+ * 承認したコミットを、止めずに push してよいかを答える。
  *
  * 承認したコミットが止めたコミットと同じで、止めたコミットが検証したコミットと同じで、承認した時刻が止めた時刻より後のときだけ通す。
  * 止める前に書き込まれた承認を効かせないため。

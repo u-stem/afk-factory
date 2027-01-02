@@ -166,6 +166,7 @@ import { createReadScreenshot } from "@/server/application/read-screenshot";
 import { createReadScreenshotMockup } from "@/server/application/read-screenshot-mockup";
 import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
+import { createReadWorkflowChanges } from "@/server/application/read-workflow-changes";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -284,6 +285,7 @@ import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
+import { createCodexRunner } from "@/server/infrastructure/agent/codex-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
@@ -301,6 +303,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { createRunnerByModel } from "@/server/infrastructure/agent/runner-by-model";
 import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
 import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
 import { createApplePushSender } from "@/server/infrastructure/apple-push-sender";
@@ -1483,20 +1486,22 @@ const sandboxEntry =
     ? undefined
     : { command: sbxCommand, env: process.env, log: logLine };
 // 設定が囲いを求めるリポジトリの、コマンドを閉じ込める囲い。
+// 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
+// ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
+const dataFolders = [
+  dirname(dirs.runs),
+  dirname(dirs.login),
+  resolveDevelopmentDataHome(process.env, homedir()),
+] as const;
+const systemTempFolders = readSystemTempFolders();
 const confinement = createConfinement({
   command: "/usr/bin/sandbox-exec",
   home: homedir(),
-  // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
-  // ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
-  dataFolders: [
-    dirname(dirs.runs),
-    dirname(dirs.login),
-    resolveDevelopmentDataHome(process.env, homedir()),
-  ],
+  dataFolders: [...dataFolders],
   databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,
-  systemTempFolders: readSystemTempFolders(),
+  systemTempFolders,
   deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
 });
 const runFolders = createRunFolders({ runsDir: dirs.runs });
@@ -1525,14 +1530,26 @@ const shellCommands = createShellCommandRunner({
   },
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
-const agentRunner = createClaudeRunner({
-  command: "claude",
-  ...agentDirs,
-  registry,
-  confinement,
-  sandbox: sandboxEntry,
-  clock: systemClock,
-  log: logLine,
+const agentRunner = createRunnerByModel({
+  claude: createClaudeRunner({
+    command: "claude",
+    ...agentDirs,
+    registry,
+    confinement,
+    sandbox: sandboxEntry,
+    clock: systemClock,
+    log: logLine,
+  }),
+  codex: createCodexRunner({
+    command: "codex",
+    ...agentDirs,
+    loginDir: dirs.codexLogin,
+    privateFolders: [homedir(), ...dataFolders, ...systemTempFolders],
+    port: () => server.port ?? PRODUCTION_PORT,
+    registry,
+    clock: systemClock,
+    log: logLine,
+  }),
 });
 // 起動の前に、同じ claude の版を読む。
 const agentVersion = createClaudeVersion({
@@ -3341,6 +3358,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
   }),
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
+  // MCP の入口は、承認を任せる間だけ、一覧を土台にした読み(`createReadWorkflowChanges`)と、承認を使う。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
   // 設計に添えた画面のモックアップを返す。画面だけが読む。
@@ -3505,6 +3523,7 @@ const api = createApi(apiUseCases, {
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
 // 自動進行は、止める関数と入れる関数を渡す。入れる関数は、作業の依頼を任せる間だけ呼ばれる。予算と上限の変更は、型の上でできない。
 // GitHub への書き込み(PR を閉じる、レビューの投稿の依頼、残った Issue の扱い)の関数は、その書き込みを任せる間だけ呼ばれる。
+// CI のファイルの変更の push を許す関数は、その承認を任せる間だけ呼ばれる。
 // 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const mcp = createMcp(
   {
@@ -3600,6 +3619,15 @@ const mcp = createMcp(
     requestReviewPost: apiUseCases.requestReviewPost,
     listLeftoverIssues: apiUseCases.listLeftoverIssues,
     decideLeftoverIssue: apiUseCases.decideLeftoverIssue,
+    workflowApprovalDelegated: () =>
+      settingsRepository.get().mcpWorkflowApproval,
+    // CI のファイルの変更を、ファイルの全体の差分で読む。並べるファイルは、画面の一覧と同じである。
+    readWorkflowChanges: createReadWorkflowChanges({
+      list: apiUseCases.listCiFiles,
+      runs: runRepository,
+      git,
+    }),
+    approvePush: apiUseCases.approvePush,
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
     isAlreadyDone: createIsMcpActionDone({
       workItems: repository,

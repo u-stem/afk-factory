@@ -484,6 +484,8 @@ const CASES: readonly Case[] = [
         "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
       closeEntry:
         "Which entry closed the pull request, a record for the user on the screen and in the CLI; the caller reads closeReason and prClosed (docs/development/entries.md).",
+      pushAllowedEntry:
+        "Which entry allowed the push of CI file changes, a record for the user on the screen and in the CLI; the caller that approves them learns the outcome from approve_workflow_changes (docs/development/entries.md).",
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/reference/mcp.md).",
       inputRequest:
@@ -560,6 +562,7 @@ const CASES: readonly Case[] = [
       mcpResultAnswers: SETTING_HIDDEN,
       mcpWorkRequests: SETTING_HIDDEN,
       mcpGithubWrites: SETTING_HIDDEN,
+      mcpWorkflowApproval: SETTING_HIDDEN,
       issueIntake:
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       pullRequestReview:

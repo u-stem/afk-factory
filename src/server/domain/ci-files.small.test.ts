@@ -5,6 +5,7 @@ import {
   ciLinkTargets,
   entryKind,
   isCiFile,
+  pushAllowedEntryOf,
   pushApproved,
   type PushHold,
   SUBMODULE_MODE,
@@ -132,5 +133,26 @@ describe("pushApproved", () => {
     ],
   ])("does not let the commit through (%s)", (_case, hold, head) => {
     expect(pushApproved(hold, head)).toBe(false);
+  });
+});
+
+describe("pushAllowedEntryOf", () => {
+  const held = {
+    heldSha: "a1",
+    pushAllowedSha: "a1",
+    pushAllowedEntry: "mcp",
+  } as const;
+
+  test("returns the entry that allowed the held commit", () => {
+    expect(pushAllowedEntryOf(held)).toBe("mcp");
+  });
+
+  test.each([
+    ["nothing allowed", { ...held, pushAllowedSha: null }],
+    ["another commit allowed", { ...held, pushAllowedSha: "b2" }],
+    ["nothing held", { ...held, heldSha: null, pushAllowedSha: null }],
+    ["the entry not recorded", { ...held, pushAllowedEntry: null }],
+  ])("returns null with %s", (_case, run) => {
+    expect(pushAllowedEntryOf(run)).toBeNull();
   });
 });

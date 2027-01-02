@@ -15,7 +15,7 @@ const MISE_INSTALLS = "/mise/installs/";
 /**
  * エージェントに渡る PATH を求める。
  *
- * サーバーは、エージェントの PATH から、mise の `installs` の下の要素を外す。
+ * サーバーは、エージェントの PATH から、絶対パスでない要素と、mise の `installs` の下の要素を外す。
  * ここでは、その決め方の写しを使い、外した後でも道具が見つかるかを確かめる。
  *
  * @param path サーバーの PATH。
@@ -23,7 +23,7 @@ const MISE_INSTALLS = "/mise/installs/";
 export function agentPath(path: string): string {
   return path
     .split(":")
-    .filter((entry) => !entry.includes(MISE_INSTALLS))
+    .filter((entry) => entry.startsWith("/") && !entry.includes(MISE_INSTALLS))
     .join(":");
 }
 

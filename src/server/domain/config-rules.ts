@@ -14,7 +14,7 @@ export const CONFIG_PATH = `${CONFIG_DIR}/config.json`;
 /**
  * `workflowChanges` の値。ワークフローなど CI のファイルの変更を、push の前に止めるかを決める。
  *
- * `hold` は、人が承認したコミットでない限り止める。`allow` は、止めずに push する。省くと `hold` になる。
+ * `hold` は、承認したコミットでない限り止める。`allow` は、止めずに push する。省くと `hold` になる。
  * 値の SSOT は、この定数である。設定の読み方(`src/server/infrastructure/repo-config.ts`)が読む。
  */
 export const WORKFLOW_CHANGES = ["hold", "allow"] as const;

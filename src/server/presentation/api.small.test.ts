@@ -109,6 +109,7 @@ const RUNNING_RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -6493,6 +6494,7 @@ describe("GET /api/factory", () => {
           mcpResultAnswers: true,
           mcpWorkRequests: true,
           mcpGithubWrites: true,
+          mcpWorkflowApproval: false,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,
@@ -7159,6 +7161,7 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             closeEntry: null,
+            pushAllowedEntry: null,
             prClosed: false,
             noCommitEnding: null,
             resolvesConflict: false,
@@ -10557,7 +10560,7 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
     });
   });
 
-  test("passes the head the screen showed", async () => {
+  test("passes the head the screen showed, as an approval from the screen", async () => {
     const calls: Parameters<ApiUseCases["approvePush"]>[] = [];
     const useCases = fakeUseCases({
       approvePush: async (...call) => {
@@ -10568,7 +10571,7 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
 
     await send(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, RUN_ID, { head: HELD_HEAD }]]);
+    expect(calls).toEqual([[ID, RUN_ID, { head: HELD_HEAD, entry: "screen" }]]);
   });
 
   test.each([

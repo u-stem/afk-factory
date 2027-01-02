@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
 import { SHELL_ENV_FILE } from "@/server/domain/extension";
+import { CODEX_MCP_TOKEN_ENV } from "@/server/infrastructure/agent/codex-config";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 
 // mise がツールの版ごとに入れるフォルダ。`mise activate` は、サーバーを起動したフォルダの版を PATH の前に置く。
@@ -16,10 +17,11 @@ const MISE_INSTALLS = "/mise/installs/";
 const BASH_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const BASH_MAX_TIMEOUT_MS = 30 * 60 * 1000;
 
-function withoutMiseInstalls(path: string): string {
+// 絶対パスでない要素(`.` や `bin`)も外す。作業のフォルダから解決され、PR が置いた同じ名前のコマンドを、囲いの外で動かしうるため。
+function agentPath(path: string): string {
   return path
     .split(":")
-    .filter((entry) => !entry.includes(MISE_INSTALLS))
+    .filter((entry) => entry.startsWith("/") && !entry.includes(MISE_INSTALLS))
     .join(":");
 }
 
@@ -27,7 +29,7 @@ function withoutMiseInstalls(path: string): string {
  * エージェントと、setup と checks と mutation と recording と点検のコマンドに渡す環境変数を組み立てる。
  *
  * どれも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
- * - `PATH` から、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
+ * - `PATH` から、絶対パスでない要素と、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
  * - `readsMiseConfig` が真なら、`MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
  * - `readsMiseConfig` が偽なら、`MISE_IGNORED_CONFIG_PATHS` で、worktree の mise の設定を読ませない
@@ -74,10 +76,41 @@ export function agentEnv(options: {
 }): Record<string, string> {
   const path = options.env["PATH"];
   return childEnv(options.env, {
-    ...(path === undefined ? {} : { PATH: withoutMiseInstalls(path) }),
+    ...(path === undefined ? {} : { PATH: agentPath(path) }),
     CLAUDE_CONFIG_DIR: options.loginDir,
     GH_CONFIG_DIR: options.emptyGhConfig,
     ...placeIndependentEnv(options),
+  });
+}
+
+/**
+ * codex に渡す環境変数を組み立てる。
+ *
+ * 読むだけの起動に使う。コマンドには、codex がシェルに要るものだけを渡す(`codexConfigText`)ので、ここの値の多くは届かない。
+ *
+ * @param options `env`、`emptyGhConfig`、`runsDir` は `agentEnv` と同じ。
+ *   `loginDir` は、ファクトリー専用の codex のログインのフォルダ(`CODEX_HOME`)。
+ *   `mcpToken` は、MCP サーバーの接続の値。つながないなら null。
+ * @returns codex に渡す環境変数のすべて。
+ */
+export function codexEnv(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly loginDir: string;
+  readonly emptyGhConfig: string;
+  readonly runsDir: string;
+  readonly mcpToken: string | null;
+}): Record<string, string> {
+  const path = options.env["PATH"];
+  return childEnv(options.env, {
+    ...(path === undefined ? {} : { PATH: agentPath(path) }),
+    CODEX_HOME: options.loginDir,
+    GH_CONFIG_DIR: options.emptyGhConfig,
+    GIT_TERMINAL_PROMPT: "0",
+    MISE_IGNORED_CONFIG_PATHS: options.runsDir,
+    SHELL: AGENT_SHELL,
+    ...(options.mcpToken === null
+      ? {}
+      : { [CODEX_MCP_TOKEN_ENV]: options.mcpToken }),
   });
 }
 

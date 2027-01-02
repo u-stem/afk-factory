@@ -65,6 +65,7 @@ export const RUN_TEXT: Readonly<
   resolvesConflict: { kind: "shown", why: FACTORY },
   // 閉じた入口は、ファクトリーが決めた語だけで、文はない。
   closeEntry: { kind: "shown", why: FACTORY },
+  pushAllowedEntry: { kind: "shown", why: FACTORY },
   report: {
     kind: "shown",
     why: `The report of an investigation. ${SHOWN_BY_DESIGN}`,

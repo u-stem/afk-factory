@@ -40,6 +40,7 @@ const COLUMNS = {
   mcpResultAnswers: factorySettings.mcpResultAnswers,
   mcpWorkRequests: factorySettings.mcpWorkRequests,
   mcpGithubWrites: factorySettings.mcpGithubWrites,
+  mcpWorkflowApproval: factorySettings.mcpWorkflowApproval,
   autoUpdate: factorySettings.autoUpdate,
   autoUpdateIntervalHours: factorySettings.autoUpdateIntervalHours,
   timeLimitMinutes: factorySettings.timeLimitMinutes,

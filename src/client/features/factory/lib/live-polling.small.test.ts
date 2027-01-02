@@ -26,6 +26,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       mcpResultAnswers: true,
       mcpWorkRequests: true,
       mcpGithubWrites: true,
+      mcpWorkflowApproval: false,
       autoUpdate: false,
       autoUpdateIntervalHours: 3,
       timeLimitMinutes: 30,

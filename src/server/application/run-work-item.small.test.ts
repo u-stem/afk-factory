@@ -188,6 +188,7 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -1020,6 +1021,7 @@ function setUp(options: Options = {}) {
         diffReads.push([fullName, from, to]);
         return options.diff ?? [];
       },
+      fullContextDiff: async () => "",
       textDiff: async () => "",
       writeTextDiff: async (_fullName, from, _to, file) => {
         patchStarts.push(from);
@@ -5528,6 +5530,7 @@ describe("createRunWorkItem", () => {
           heldAt: NOW,
           pushAllowedSha: null,
           pushAllowedAt: null,
+          pushAllowedEntry: null,
         },
       });
     });

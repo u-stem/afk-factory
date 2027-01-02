@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ListedRun } from "@/server/application/list-runs";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import { pushAllowedEntryOf } from "@/server/domain/ci-files";
 import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { RunDesign } from "@/server/domain/design";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
@@ -286,6 +287,8 @@ export function toRunResponse(run: ListedRun) {
     closeReason: run.closeReason,
     // PR を閉じて中止かやり直しにした入口。画面と CLI が、MCP から閉じた回に1行を添える。MCP の入口には出さない。
     closeEntry: run.closeEntry,
+    // 止めたコミットの push を許した入口。画面と CLI が、MCP から許した回に1行を添える。MCP の入口には出さない。
+    pushAllowedEntry: pushAllowedEntryOf(run),
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
     // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。

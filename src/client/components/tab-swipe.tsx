@@ -111,15 +111,27 @@ function usePreparation(current: number): Preparation {
   return onPhone && reached?.at === current ? reached.step : "none";
 }
 
-// 隣の本文の置き方。見せるとき(`reveal`)は、描き直さずに、同じ値を直に書き替える。
+// 隣の本文の置き方のうち、隠すか見せるかで変わるもの。`side` は、選ばれているタブの後なら正、前なら負である。
 // 隠している間は、高さを取らせない。見せている間も、画面の高さまでしか描かない。どちらも、ページを伸ばさないため。
-function besideStyle(side: 1 | -1, revealed: boolean): CSSProperties {
+// 隠している間は、横にもずらさない。ずらしておくと、押して移ったときに、中の印(`layoutId`)が、ずれた所から滑ってくるため。
+function revealStyle(
+  side: number,
+  revealed: boolean,
+): { transform: string; visibility: "visible" | "hidden"; height: string } {
+  return revealed
+    ? {
+        transform: `translateX(calc(${Math.sign(side)} * (100% + ${TAB_GAP}px)))`,
+        visibility: "visible",
+        height: "100svh",
+      }
+    : { transform: "none", visibility: "hidden", height: "0px" };
+}
+
+function besideStyle(side: number, revealed: boolean): CSSProperties {
   return {
     top: `var(${NEIGHBOUR_TOP}, 0px)`,
-    transform: `translateX(calc(${side} * (100% + ${TAB_GAP}px)))`,
     overflow: "clip",
-    visibility: revealed ? "visible" : "hidden",
-    height: revealed ? "100svh" : "0px",
+    ...revealStyle(side, revealed),
   };
 }
 
@@ -161,7 +173,7 @@ export function TabBodies({ panels }: { panels: TabPanels }) {
                 style={
                   shown
                     ? undefined
-                    : besideStyle(index > current ? 1 : -1, index === built)
+                    : besideStyle(index - current, index === built)
                 }
               >
                 {render(index, shown)}
@@ -308,13 +320,14 @@ export function useTabSwipe(options: {
     // 滑っている間に、タブが替わったか、画面を離れたか。
     const interrupted = (from: number) =>
       signal.aborted || latest.current.current !== from;
+    // 描き直さずに、`besideStyle` と同じ値を直に書き替える。
     const reveal = (index: number, revealed: boolean) => {
+      const side = index - latest.current.current;
       // もう選ばれているタブは、隣ではない。
-      if (index === latest.current.current) return true;
+      if (side === 0) return true;
       const panel = swipe.panels.get(index);
       if (panel === undefined) return false;
-      panel.style.visibility = revealed ? "visible" : "hidden";
-      panel.style.height = revealed ? "100svh" : "0px";
+      Object.assign(panel.style, revealStyle(side, revealed));
       return true;
     };
     const face = (next: number | undefined) => {

@@ -46,6 +46,7 @@ describe("resolveFactoryDirs", () => {
       lentGhLogin: "/home/me/.local/share/afktory/gh-lent",
       children: "/home/me/.local/share/afktory/children",
       login: "/home/me/.local/share/afktory/claude",
+      codexLogin: "/home/me/.local/share/afktory/codex",
     });
   });
 
@@ -66,6 +67,7 @@ describe("resolveFactoryDirs", () => {
         lentGhLogin: "/home/me/.local/share/afktory-dev/gh-lent",
         children: "/home/me/.local/share/afktory-dev/children",
         login: "/home/me/.local/share/afktory/claude",
+        codexLogin: "/home/me/.local/share/afktory/codex",
       });
     },
   );
@@ -83,6 +85,7 @@ describe("resolveFactoryDirs", () => {
       lentGhLogin: "/data/xdg/afktory-dev/gh-lent",
       children: "/data/xdg/afktory-dev/children",
       login: "/data/xdg/afktory/claude",
+      codexLogin: "/data/xdg/afktory/codex",
     });
   });
 
@@ -121,6 +124,7 @@ describe("resolveFactoryDirs", () => {
       lentGhLogin: "/data/xdg/afktory/gh-lent",
       children: "/data/xdg/afktory/children",
       login: "/data/xdg/afktory/claude",
+      codexLogin: "/data/xdg/afktory/codex",
     });
   });
 
@@ -142,6 +146,7 @@ describe("resolveFactoryDirs", () => {
         lentGhLogin: `${base}/gh-lent`,
         children: `${base}/children`,
         login: "/home/me/.local/share/afktory/claude",
+        codexLogin: "/home/me/.local/share/afktory/codex",
       });
     },
   );

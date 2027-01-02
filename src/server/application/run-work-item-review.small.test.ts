@@ -190,6 +190,7 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  pushAllowedEntry: null,
   closeReason: null,
   closeEntry: null,
   humanCommitCount: null,
@@ -834,6 +835,7 @@ function setUp(options: Options = {}) {
         return options.range?.diff ?? [];
       },
       writeTextDiff: async () => "",
+      fullContextDiff: async () => "",
       textDiff: async (_repository, from, to) =>
         options.textDiff?.(from, to) ?? "",
       listSymlinks: async () => [],
