@@ -304,10 +304,15 @@ describe("the shape of the answer", () => {
     item: { ...MESSAGE.item, text },
   });
 
-  test("hands the schema to codex", async () => {
+  test("hands the schema to codex in the strict form", async () => {
     fakeCodex([STARTED, answer('{"ok":true}'), COMPLETED]);
-    await run({ jsonSchema: '{"type":"object"}' });
-    expect(readFileSync(at("schema"), "utf8")).toBe('{"type":"object"}');
+    await run({ jsonSchema: '{"type":"object","properties":{}}' });
+    expect(JSON.parse(readFileSync(at("schema"), "utf8"))).toEqual({
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    });
   });
 
   test("reads the last message as the structured output", async () => {
