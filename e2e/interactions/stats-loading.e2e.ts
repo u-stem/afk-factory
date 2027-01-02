@@ -12,14 +12,15 @@ import type { Page } from "@playwright/test";
 import { openScreen } from "./screen";
 
 // 統計の数字の応答を止める口。`release` を呼ぶと、止めた分も、その後の分も、返るようになる。
-async function holdNumbers(page: Page) {
+// `path` は、止める応答のパスの先頭である。
+async function holdNumbers(page: Page, path = "/api/metrics") {
   const asked: string[] = [];
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(
-    (url) => url.pathname.startsWith("/api/metrics"),
+    (url) => url.pathname.startsWith(path),
     async (route) => {
       asked.push(new URL(route.request().url()).pathname);
       await released;
@@ -38,6 +39,23 @@ const sidebarLink = (page: Page, name: string) =>
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const firstNumber = (page: Page) =>
   page.getByRole("radio", { name: /^マージした PR / });
+
+// 骨組みと数字が、一度でも同時に出たら、`html` に印を残す。
+// 同時に出るのは、骨組みを残す短い間(`SKELETON_TIMING`)だけなので、後から見るのでは間に合わない。
+async function watchForBoth(page: Page) {
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const main = document.querySelector("main");
+      if (
+        main?.querySelector('[role="progressbar"]') &&
+        main.querySelector('[role="radio"]')
+      ) {
+        document.documentElement.dataset["sawBoth"] = "";
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return page.locator("html[data-saw-both]");
+}
 
 test("a long wait shows the frame of the statistics first, then the numbers", async ({
   page,
@@ -109,6 +127,36 @@ test("the numbers take the place of the skeleton without moving anything", async
   expect(await placesOf()).toEqual(before);
 });
 
+test("the numbers never stand below the skeleton while it stays", async ({
+  page,
+}) => {
+  await openScreen(page, "/", "タスク");
+  const numbers = await holdNumbers(page);
+  const both = await watchForBoth(page);
+  await sidebarLink(page, "統計").click();
+  await expect(waiting(page)).toBeVisible();
+
+  numbers.release();
+  await expect(firstNumber(page)).toBeVisible();
+
+  await expect(both).toHaveCount(0);
+});
+
+test("the numbers of the quality never stand below the skeleton while the audits are read", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/overview", "統計");
+  const audits = await holdNumbers(page, "/api/audit-proposals");
+  const both = await watchForBoth(page);
+  await page.getByRole("link", { name: "品質", exact: true }).click();
+  await expect(waiting(page)).toBeVisible();
+
+  audits.release();
+  await expect(page.getByRole("main").getByRole("radio").first()).toBeVisible();
+
+  await expect(both).toHaveCount(0);
+});
+
 test("pointing at the link reads the numbers, and pressing it does not read them again", async ({
   page,
 }) => {
@@ -148,7 +196,7 @@ test.describe("when the numbers cannot be read", () => {
   test.use({
     allowedErrors: {
       patterns: [
-        { text: /status of 400/, url: /\/api\/metrics/ },
+        { text: /status of 400/, url: /\/api\/(?:metrics|audit-proposals)/ },
         { text: /net::ERR_FAILED/, url: /\/api\// },
         { text: /^(?:RequestFailure|ServerUnreachable): /, url: /./ },
       ],
@@ -168,6 +216,21 @@ test.describe("when the numbers cannot be read", () => {
 
     await expect(heading(page)).toHaveText("問題が発生しました");
     await expect(heading(page)).toHaveCount(1);
+  });
+
+  test("the error of the audits takes the place of the skeleton", async ({
+    page,
+  }) => {
+    await openScreen(page, "/stats/overview", "統計");
+    await page.route(
+      (url) => url.pathname.startsWith("/api/audit-proposals"),
+      (route) => route.fulfill({ status: 400, json: {} }),
+    );
+
+    await page.getByRole("link", { name: "品質", exact: true }).click();
+
+    await expect(page.getByText("問題が発生しました")).toBeVisible();
+    await expect(waiting(page)).toHaveCount(0);
   });
 
   test("the skeleton waits while the server is away, and the numbers come by themselves", async ({

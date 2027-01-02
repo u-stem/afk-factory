@@ -805,7 +805,7 @@ const periodOf = ({ deps }: PeriodLoad): string => deps.period;
 
 // 統計の画面の枠。見出し、期間の選択欄、タブと、タブの本文を描く。
 // 本文を枠が描くのは、スマホの幅で、隣のタブの分も用意するためである(`TabBodies`)。タブのルートは、どのタブかを URL で表し、要るものを読むだけで、描くものは持たない。
-// `Outlet` には、数字を待つ間の骨組みと、読めなかったときの画面だけが出る。
+// 数字を待つ間の骨組みも、本文と同じ所で描く。`Outlet` には、読めなかったときの画面だけが出る。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
@@ -819,8 +819,14 @@ const statsRoute = createRoute({
   component: StatsRoute,
 });
 
+// タブのルートと、数字を待つ間のルートの描くもの。本文と骨組みは枠が描くので、何も出さない。
+const drawnByFrame = () => null;
+
 // 骨組みを出し始めるまでの待ちと、出したら残す時間。残すのは、一瞬で消えて、ちらついて見えるのを防ぐため。
+// ルーターは、`pendingComponent` があるルートだけを、読み終える前に開く。描くのは枠なので、中身は空にする。
+// ここに骨組みを描かせると、数字とは別の描画で消えるので、数字が骨組みの下に出てから、跳び上がる。
 const SKELETON_TIMING = {
+  pendingComponent: drawnByFrame,
   pendingMs: PENDING_DELAY_MS,
   pendingMinMs: 400,
 } as const;
@@ -845,7 +851,6 @@ const statsDataRoute = createRoute({
       }),
     },
   ),
-  pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
 });
 
@@ -880,17 +885,23 @@ function StatsRoute() {
           match.routeId === statsDataRoute.id && match.status === "error",
       ),
   });
+  // 読んだものは、読み終えた状態になってから使う。ルーターは、骨組みを残す間(`pendingMinMs`)にも、届いたものを `loaderData` に入れるため。
   const stats = useMatch({
     from: statsDataRoute.id,
     shouldThrow: false,
-    select: ({ loaderData }) => loaderData,
+    select: ({ loaderData, status }) =>
+      status === "success" ? loaderData : undefined,
   });
   const audits = useMatch({
     from: statsQualityRoute.id,
     shouldThrow: false,
-    // 読めなかったときは、`Outlet` にエラーの画面が出るので、本文は出さない。
     select: ({ loaderData, status }) =>
-      status === "error" ? undefined : loaderData,
+      status === "success" ? loaderData : undefined,
+  });
+  const auditsFailed = useMatch({
+    from: statsQualityRoute.id,
+    shouldThrow: false,
+    select: ({ status }) => status === "error",
   });
   const nextAudits = useLoadedAhead(
     usePhoneWidth() && (tab === "overview" || tab === "costs")
@@ -908,25 +919,24 @@ function StatsRoute() {
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
       }}
-      body={(name, shown) => (
+      body={(name) => (
         <StatsTabBody
           tab={name}
           period={period}
           stats={stats}
           audits={audits ?? nextAudits}
-          shown={shown}
+          auditsFailed={auditsFailed === true}
         />
       )}
     >
-      <Outlet />
+      {/* 監査の数を読めなかったら、作り直す。待っていた `Outlet` のままだと、骨組みが消えた後に、遅れてエラーの画面が出るため。 */}
+      <Outlet key={String(auditsFailed === true)} />
     </StatsPage>
   );
 }
 
-// 数字を待つ間の本文。待ちが続いたときだけ、ルーターが出す(`SKELETON_TIMING`)。
-function StatsLoading() {
-  const { period } = statsRoute.useLoaderDeps<typeof router>();
-  const tab = useStatsTab();
+// 数字を待つ間の本文。見せているタブでは、待ちが続いたときだけ出る(`SKELETON_TIMING`)。
+function StatsLoading({ tab, period }: { tab: StatsTab; period: StatsPeriod }) {
   return (
     <>
       {tab === "failures" && <StatsSurgeNotice />}
@@ -950,24 +960,28 @@ const statsIndexRoute = createRoute({
 
 type AuditCounts = Awaited<ReturnType<typeof fetchAuditCounts>>;
 
-// 統計のタブの本文。見せているタブは、数字を読めるまで何も描かない。代わりの骨組みは、`Outlet` に出る(`StatsLoading`)。
-// 隣のタブ(`shown` が偽)では、読めるまで骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
+// 統計のタブの本文。数字を読めるまでは、骨組みを描く。同じ部品で描くのは、1回の描画で入れ替えるため。
+// 隣のタブでも、骨組みを見せる。払ったときに、何もない面が入ってくるのを避けるため。
+// 監査の数を読めなかったとき(`auditsFailed`)は、`Outlet` にエラーの画面が出るので、「品質」の本文は出さない。
 function StatsTabBody({
   tab,
   period,
   stats,
   audits,
-  shown,
+  auditsFailed,
 }: {
   tab: StatsTab;
   period: StatsPeriod;
   stats: Stats | undefined;
   audits: AuditCounts | undefined;
-  shown: boolean;
+  auditsFailed: boolean;
 }) {
   const { factory } = rootRoute.useLoaderData<typeof router>();
-  if (stats === undefined || (tab === "quality" && audits === undefined)) {
-    return shown ? null : <StatsSkeleton tab={tab} period={period} />;
+  if (
+    stats === undefined ||
+    (tab === "quality" && audits === undefined && !auditsFailed)
+  ) {
+    return <StatsLoading tab={tab} period={period} />;
   }
   const { metrics } = stats;
   switch (tab) {
@@ -1018,9 +1032,6 @@ function StatsTabBody({
   }
 }
 
-// タブのルートの描くもの。本文は枠が描くので、何も出さない。
-const drawnByFrame = () => null;
-
 const statsOverviewRoute = createRoute({
   getParentRoute: () => statsDataRoute,
   path: "overview",
@@ -1048,7 +1059,6 @@ const statsQualityRoute = createRoute({
   }),
   loader: loadAuditsOf,
   component: drawnByFrame,
-  pendingComponent: StatsLoading,
   ...SKELETON_TIMING,
 });
 
