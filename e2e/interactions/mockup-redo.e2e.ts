@@ -295,14 +295,18 @@ test.describe("when the server refuses", () => {
   test("a note that is blank, invisible or too long tells why under the field, and is kept whole", async ({
     page,
   }) => {
-    const { dialog, note } = await openDialog(page);
+    const { dialog, note, submit } = await openDialog(page);
     for (const [text, reason] of [
       ["", "入力してください。"],
       ["\u200b\u2060", "入力してください。"],
       ["a".repeat(2001), "2000文字以内で入力してください。"],
     ] as const) {
       await note.fill(text);
+      // 同じ理由が続くので、文だけでは、答えが届いたか分からない。答えを待つ間は、次の送信が無視される。
+      const answered = page.waitForResponse(REDO_API);
       await note.press("Control+Enter");
+      await answered;
+      await expect(submit).not.toHaveAttribute("aria-busy");
 
       await expect(note).toHaveAccessibleDescription(reason);
       await expect(note).toBeFocused();
