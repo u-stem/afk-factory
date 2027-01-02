@@ -117,7 +117,7 @@ afktory metrics --since 2026-12-01 --until 2026-12-06
   - どちらも、プロダクトとリポジトリを記録していないためです
   - 画面では、絞っている間だけ、「ファクトリー全体」と添えます
 - 監査の提案の画面は、絞れません
-- `afktory metrics` と MCP の `get_metrics` では、絞れません
+- `afktory metrics` と、MCP の `get_metrics` と `get_metrics_series` では、絞れません
 
 ## 区切りごとの数字
 
