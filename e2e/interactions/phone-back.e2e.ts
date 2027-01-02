@@ -9,9 +9,9 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 
-import { openScreen } from "./screen";
+import { openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use(PHONE);
 
 const IN_REVIEW = "商品の一覧に、在庫の数を出す";
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"]';

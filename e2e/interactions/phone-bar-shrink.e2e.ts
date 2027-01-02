@@ -11,9 +11,9 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
-import { flow, openScreen } from "./screen";
+import { flow, openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use(PHONE);
 
 const LONG_RESULT = "/items/:investigation-long/result";
 

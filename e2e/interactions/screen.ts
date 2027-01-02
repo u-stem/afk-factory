@@ -9,6 +9,17 @@ import type { Locator, Page } from "@playwright/test";
 const FIRST_SCREEN_MS = 15_000;
 
 /**
+ * スマホのブラウザの設定。`test.use` に渡す。
+ *
+ * 幅だけを狭めても、携帯のブラウザと同じにはならない。例えば、窓の高さを読んだときに、ページの計算をやり直すかが違う。
+ */
+export const PHONE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+} as const;
+
+/**
  * 画面を開き、見出し(h1)が出て、待ちの表示がなくなるまで待つ。
  *
  * 待ちの表示がなくなるのは、ルーターの読み込みが終わった後なので、この後の操作は、描き終えた画面に行う。

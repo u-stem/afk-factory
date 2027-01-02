@@ -10,9 +10,9 @@ import type { Locator, Page } from "@playwright/test";
 
 import { misreportBar, watchFirstMark, watchGround } from "./bar-ground";
 import { drawFinger } from "./finger";
-import { openScreen } from "./screen";
+import { flow, openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+test.use(PHONE);
 
 const Y = 560;
 const LEFT = { x: 80, y: Y };
@@ -311,6 +311,135 @@ test("a swipe from far down a tab starts the next one under the bar, without a j
   const header = await page.getByRole("main").locator("header").boundingBox();
   expect(before).toBeCloseTo((header?.y ?? 0) + (header?.height ?? 0), 0);
   expect(await topOf(shown(page))).toBeCloseTo(before, 0);
+});
+
+test("the bars stay as they are while a swipe from far down lands", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
+  await expect(beside(page)).toHaveCount(2);
+  await flow(page, 3000);
+  const bar = page.getByRole("navigation", { name: "メイン" });
+  await expect(bar.getByRole("link")).toHaveText(["タスク"]);
+  // 縮む動きが終わるのを待つ。
+  await expect(bar.getByRole("list")).toHaveCSS("width", "48px");
+  // 1コマごとの、下の帯の幅と、上の帯の位置と、留まり方を覚える。
+  await page.evaluate(() => {
+    const places = new Set<string>();
+    const holds = new Set<string>();
+    Object.assign(window, { places, holds });
+    const look = () => {
+      const bottom = document.querySelector("[data-bottom-bar] ul");
+      const header = document.querySelector("main header");
+      if (bottom === null || header === null) return;
+      places.add(
+        `${bottom.getBoundingClientRect().width} ${header.getBoundingClientRect().top}`,
+      );
+      const covered = document.querySelector("[data-tab-cover]") !== null;
+      holds.add(
+        `${getComputedStyle(header).position}${covered ? " covered" : ""}`,
+      );
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+
+  await drawFinger(page, { x: 80, y: 300 }, { x: 320, y: 300 });
+  await expectTab(page, "説明");
+  const header = page.getByRole("main").locator("header");
+  await expect(header).toHaveCSS("position", "sticky");
+  await expect(page.locator("[data-tab-cover]")).toHaveCount(0);
+
+  const seen = (name: string) =>
+    page.evaluate((key) => [...Reflect.get(window, key)], name);
+  expect(await seen("places")).toHaveLength(1);
+  // Safari は、ページの位置を大きく変えると、留まる帯と本文を数コマ消す。このブラウザでは起きないので、避け方だけを見る。
+  expect(await seen("holds")).toEqual(["sticky", "fixed covered"]);
+});
+
+/** ページの中で、写しが重なった瞬間に、`react` を1回だけ行う。外から行うと、間に合わないことがある。 */
+const onCover = (page: Page, react: "touch" | "scroll") =>
+  page.evaluate((kind) => {
+    const watch = new MutationObserver(() => {
+      if (document.querySelector("[data-tab-cover]") === null) return;
+      watch.disconnect();
+      if (kind === "scroll") {
+        window.scrollBy({ top: -40, behavior: "instant" });
+        return;
+      }
+      document.querySelector('[data-tab-body="shown"]')?.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          isPrimary: true,
+          pointerType: "touch",
+        }),
+      );
+      document.body.dataset["coverAfterTouch"] = String(
+        document.querySelector("[data-tab-cover]") !== null,
+      );
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  }, react);
+
+test("a finger that touches while the swipe lands frees what was held still", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
+  await expect(beside(page)).toHaveCount(2);
+  await flow(page, 3000);
+  await onCover(page, "touch");
+
+  await drawFinger(page, { x: 80, y: 300 }, { x: 320, y: 300 });
+  await expectTab(page, "説明");
+
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-cover-after-touch",
+    "false",
+  );
+});
+
+test("a page that is moved while the swipe lands keeps that move", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:design-gate/runs"), /./);
+  await expect(beside(page)).toHaveCount(2);
+  await flow(page, 3000);
+  const topOf = async (body: Locator) => (await body.boundingBox())?.y ?? 0;
+  await onCover(page, "scroll");
+
+  let before = 0;
+  await drawFinger(
+    page,
+    { x: 80, y: 300 },
+    { x: 320, y: 300 },
+    16,
+    async () => {
+      before = await topOf(beside(page).first());
+    },
+  );
+  await expectTab(page, "説明");
+
+  expect(await topOf(shown(page))).toBeCloseTo(before + 40, 0);
+});
+
+test("the small bar stays after a swipe with the tabs in sight, and is whole after a press", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/items/:described"), /./);
+  await expect(beside(page)).toHaveCount(1);
+  await flow(page, 200);
+  const links = page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link");
+  await expect(links).toHaveText(["タスク"]);
+
+  await drawFinger(page, RIGHT, LEFT);
+  await expectTab(page, "状況");
+  await expect(links).toHaveText(["タスク"]);
+
+  await tabLink(page, "説明").click();
+  await expectTab(page, "説明");
+  await expect(links).toHaveText(["タスク", "統計", "メニュー"]);
 });
 
 const tabLink = (page: Page, name: string) =>

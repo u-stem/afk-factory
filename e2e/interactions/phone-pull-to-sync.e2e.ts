@@ -14,9 +14,9 @@ import type { GithubIntake } from "@/shared/api-types";
 
 import { answerFactory } from "./factory-answer";
 import { drawFinger } from "./finger";
-import { openScreen } from "./screen";
+import { openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+test.use(PHONE);
 
 const START = { x: 200, y: 330 };
 const SHORT = { x: 200, y: 390 };

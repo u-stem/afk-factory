@@ -10,9 +10,9 @@ import type { Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
 import { drawFinger } from "./finger";
-import { openScreen } from "./screen";
+import { openScreen, PHONE } from "./screen";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+test.use(PHONE);
 
 const X = 200;
 const TOP = { x: X, y: 30 };
