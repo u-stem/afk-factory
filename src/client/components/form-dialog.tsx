@@ -20,7 +20,12 @@ import {
   visibleRangeStyle,
 } from "@/client/hooks/use-visual-viewport";
 import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
-import { FULL_SCREEN, FULL_SCREEN_RANGE } from "@/client/lib/full-screen";
+import {
+  COMPOSER_PARTS,
+  FULL_SCREEN,
+  FULL_SCREEN_RANGE,
+  PAPER_PARTS,
+} from "@/client/lib/full-screen";
 import { isComposing } from "@/client/lib/keyboard";
 import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -54,8 +59,8 @@ const FORM = {
 const COMPOSER = {
   content: FULL_SCREEN,
   range: FULL_SCREEN_RANGE,
-  body: "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3 pb-4",
-  footer: "pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]",
+  body: COMPOSER_PARTS.body,
+  footer: COMPOSER_PARTS.footer,
 };
 const PAPER = {
   content: cn(
@@ -63,8 +68,7 @@ const PAPER = {
     "top-[8vh] flex max-h-[84vh] max-w-[min(50rem,calc(100%-2rem))] translate-y-0 flex-col gap-0 rounded-2xl p-0 shadow-2xl sm:max-w-[min(50rem,calc(100%-2rem))]",
   ),
   range: "",
-  // 何を流すかは、渡す中身が決める。
-  body: "flex min-h-0 flex-1 flex-col",
+  body: PAPER_PARTS.body,
   footer: "",
 };
 // 紙の窓の高さ。説明の長さや、エラーの出入りで、動かさない。
@@ -132,7 +136,7 @@ function ComposerBar({
 }) {
   return (
     <>
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
+      <div className={COMPOSER_PARTS.bar}>
         <DialogClose asChild>
           <Button
             type="button"
@@ -172,11 +176,8 @@ function PaperBar({
 }) {
   return (
     <>
-      <div className="flex min-h-12 items-center gap-2 px-6 pt-3 pb-1">
-        {/* 書く題より目立たせない。 */}
-        <DialogTitle className="mr-auto text-note leading-tight font-medium text-muted-foreground">
-          {title}
-        </DialogTitle>
+      <div className={PAPER_PARTS.bar}>
+        <DialogTitle className={PAPER_PARTS.title}>{title}</DialogTitle>
         {paper.actions}
         <DialogClose asChild>
           <Button

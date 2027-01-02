@@ -22,6 +22,7 @@ export type ShowcasePath = {
 // タスクやプロダクトによらず開く画面。
 const FIXED_PATHS = [
   "/",
+  "/add-item",
   "/menu",
   "/history",
   "/stats/overview",

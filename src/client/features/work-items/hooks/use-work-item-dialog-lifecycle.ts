@@ -9,11 +9,36 @@ import {
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 
 /**
+ * タスクの入力のフォームの、説明のタブを持つ。ダイアログと、入力だけの画面が使う。
+ *
+ * 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。
+ *
+ * @param form 入力のフォーム。`failures` が増えるたびに、説明のエラーを見る。
+ * @returns 説明の欄のタブ。
+ */
+export function useWorkItemFormTabs(form: {
+  elements: FormElements;
+  errors: FormErrors;
+  failures: number;
+}) {
+  const tabs = useDescriptionTabs(() => form.elements.description);
+
+  // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビュー中は入力欄が隠れていて、エラーの赤い枠も見えない。
+  // フォーカスの移動は form 側が先に試すが、隠れた入力欄は受けない(inert)。戻して inert が外れた描画の後に、ここで移す。
+  useLayoutEffect(() => {
+    if (form.errors.fields.description === undefined) return;
+    tabs.returnToWrite(firstErrorField(form.errors) === "description");
+    // 保存の失敗ごとに一度だけ動かす。
+  }, [form.failures]);
+
+  return tabs;
+}
+
+/**
  * タスクの入力のダイアログで、開閉に合わせて欄を扱う。追加と編集のダイアログが使う。
  *
  * 開閉とフォーカスは `useFormDialogLifecycle` に任せ、説明のタブを足す。
  * 閉じる動きが終わったときと、その途中に開き直したときに、説明を「書く」へ戻す。
- * 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。
  *
  * @param open ダイアログが開いているか。
  * @param form ダイアログのフォーム。`failures` が増えるたびに、説明のエラーを見る。
@@ -43,7 +68,7 @@ export function useWorkItemDialogLifecycle({
   discardFocusReturn: () => void;
   onRestart?: () => void;
 }) {
-  const tabs = useDescriptionTabs(() => form.elements.description);
+  const tabs = useWorkItemFormTabs(form);
   const dialogProps = useFormDialogLifecycle({
     open,
     focusFirst: (options) => form.focusTitle(options),
@@ -56,14 +81,6 @@ export function useWorkItemDialogLifecycle({
       onRestart?.();
     },
   });
-
-  // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビュー中は入力欄が隠れていて、エラーの赤い枠も見えない。
-  // フォーカスの移動は form 側が先に試すが、隠れた入力欄は受けない(inert)。戻して inert が外れた描画の後に、ここで移す。
-  useLayoutEffect(() => {
-    if (form.errors.fields.description === undefined) return;
-    tabs.returnToWrite(firstErrorField(form.errors) === "description");
-    // 保存の失敗ごとに一度だけ動かす。
-  }, [form.failures]);
 
   return { tabs, dialogProps };
 }

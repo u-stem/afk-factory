@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   classifyHref,
   type LinkKind,
+  newTabUrl,
   toSafeHref,
 } from "@/client/features/work-items/lib/markdown-links";
 
@@ -52,5 +53,21 @@ describe("classifyHref", () => {
     ["http url", "http://example.com/a", "external"],
   ])("tells where a link goes (%s)", (_name, href, kind) => {
     expect(classifyHref(href)).toBe(kind);
+  });
+});
+
+describe("newTabUrl", () => {
+  const PAGE = "http://127.0.0.1:5000/add-item";
+
+  test.each([
+    ["path", "/items/1", "http://127.0.0.1:5000/items/1"],
+    ["external url", "https://example.com/a#b", "https://example.com/a#b"],
+    ["fragment of another screen", "/#x", "http://127.0.0.1:5000/#x"],
+    ["this screen without a fragment", "/add-item", PAGE],
+    ["same page", "#note", undefined],
+    ["same page by its path", "/add-item#note", undefined],
+    ["unresolvable path", "//[", undefined],
+  ])("tells what to open in a new tab (%s)", (_name, href, url) => {
+    expect(newTabUrl(href, PAGE)).toBe(url);
   });
 });

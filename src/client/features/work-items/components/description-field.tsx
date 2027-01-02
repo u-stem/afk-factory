@@ -146,7 +146,8 @@ export function DescriptionSwitch({
             <TabsList
               aria-label="説明の表示"
               // 出入りしても、上の帯の高さを変えない。
-              className="h-7 p-0.5"
+              // ダイアログは枠(`Tabs`)の外に描かれるが、入力だけの画面は中に描くので、枠の中だけで効く既定の高さも替える。
+              className="h-7 p-0.5 group-data-[orientation=horizontal]/tabs:h-7"
             >
               {DESCRIPTION_TABS.map(({ value, label }) => (
                 <TabsTrigger

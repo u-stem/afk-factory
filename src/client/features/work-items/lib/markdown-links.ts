@@ -48,3 +48,21 @@ export function classifyHref(href: string): LinkKind {
   // `/a/../api/x` のような書き方も、解決した先の道で見分ける。
   return SERVER_PATH.test(new URL(href, BASE).pathname) ? "server" : "internal";
 }
+
+/**
+ * 入力の途中の画面で、押したリンクを新しいタブで開くための URL を決める。
+ *
+ * @param href 押したリンクの `href`。
+ * @param page 今の画面の絶対の URL。
+ * @returns 新しいタブで開く絶対の URL。同じ画面の中の `#` への移動と、解決できない URL は undefined で、リンクの動きに任せる。
+ */
+export function newTabUrl(href: string, page: string): string | undefined {
+  if (href.startsWith("#") || !URL.canParse(href, page)) return undefined;
+  const target = new URL(href, page);
+  const withoutHash = ({ origin, pathname, search }: URL) =>
+    origin + pathname + search;
+  return target.hash !== "" &&
+    withoutHash(target) === withoutHash(new URL(page))
+    ? undefined
+    : target.href;
+}

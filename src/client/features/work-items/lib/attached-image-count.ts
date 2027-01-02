@@ -1,4 +1,4 @@
-/** 追加のダイアログに付けた画像の枚数を、タブごとに残す sessionStorage のキー。 */
+/** タスクの追加で付けた画像の枚数を、タブごとに残す sessionStorage のキー。 */
 export const IMAGE_COUNT_KEY = "work-item-draft-image-count";
 
 /** 枚数を残す入れ物のうち、このファイルが使う口。`sessionStorage` が満たす。 */

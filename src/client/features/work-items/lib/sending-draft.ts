@@ -1,0 +1,68 @@
+import type { AddFormValues } from "@/client/features/work-items/lib/add-form";
+import { serializeDraft } from "@/client/features/work-items/lib/draft";
+import type { DraftRead } from "@/client/lib/draft";
+
+/** 結果の分からない追加の下書きを戻したときに、下端の行に出す文。 */
+export const UNCONFIRMED_ADD_TEXT =
+  "前の追加の結果を確認できませんでした。追加済みのことがあるので、一覧を確認してください。";
+
+/** 送信の印の置き場。どちらの関数も投げない。 */
+export type SentDraftStore = {
+  /** 置いた印を読む。 */
+  readonly read: () => DraftRead<string>;
+  /** 印を書く。null なら消す。書けなくても、追加は続ける。 */
+  readonly write: (sent: string | null) => void;
+};
+
+/**
+ * 戻した下書きが、結果を受けずに閉じた追加のものかを決める。今の下書きと合わない古い印は、ここで消す。
+ *
+ * 合う印は残す。伝えた後に、入力を変えるか、追加か破棄をしたときに、呼ぶ側が消す。
+ *
+ * @param store 印の置き場。
+ * @param draft 保存から読んだ下書き。読めないときは、古い印かが分からないので、印に触れない。
+ * @returns 結果が分からないことを伝えるなら true。
+ */
+export function restoreUnconfirmed(
+  store: SentDraftStore,
+  draft: DraftRead<AddFormValues>,
+): boolean {
+  if (draft.kind === "unavailable") return false;
+  const sent = store.read();
+  if (sent.kind !== "draft") return false;
+  if (draft.kind === "draft" && serializeDraft(draft.values) === sent.values) {
+    return true;
+  }
+  store.write(null);
+  return false;
+}
+
+/**
+ * 送信の印を書いてから送り、結果を受けたら消す。結果を受けずに閉じたときだけ、印が残る。
+ *
+ * 成功したら、印より先に下書きを消す。間で閉じられても、追加済みの入力が、知らせなしで戻らないようにするため。
+ *
+ * @param store 印の置き場。undefined なら、印も下書きも扱わず、送るだけにする。
+ * @param draft 送る入力を `serializeDraft` で文字列にしたもの。null なら、下書きも残らないので、印を書かない。
+ * @param eraseDraft 下書きを消す関数。
+ * @param send 送る関数。
+ * @returns `send` の結果。
+ */
+export async function sendMarked<T extends { readonly ok: boolean }>({
+  store,
+  draft,
+  eraseDraft,
+  send,
+}: {
+  store: SentDraftStore | undefined;
+  draft: string | null;
+  eraseDraft: () => void;
+  send: () => Promise<T>;
+}): Promise<T> {
+  if (store === undefined) return send();
+  store.write(draft);
+  const result = await send();
+  if (result.ok) eraseDraft();
+  store.write(null);
+  return result;
+}
