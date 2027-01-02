@@ -330,8 +330,9 @@ describe("a finished launch", () => {
 describe("a launch that works", () => {
   beforeEach(() => fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]));
 
-  test("gives the commands the places of the confinement, and never the login", async () => {
+  test("gives the commands the places of the confinement and the files of codex, and never the login", async () => {
     await run(working());
+    const codex = realpathSync(at("bin/codex"));
 
     expect(config()).toHaveProperty(["permissions", "afk", "filesystem"], {
       ":root": "read",
@@ -339,6 +340,8 @@ describe("a launch that works", () => {
       ":slash_tmp": "write",
       "/private/var/tmp": "deny",
       [at("worktree")]: "write",
+      [codex]: "read",
+      [join(dirname(dirname(codex)), "codex-path")]: "read",
       [at("login")]: "deny",
     });
   });
@@ -675,13 +678,18 @@ describe("the check before the launch", () => {
     });
   });
 
-  test("refuses an MCP server that the extension did not write", async () => {
+  // 足りないまま作業させると、リポジトリが頼ることを、黙って飛ばす。
+  test("refuses an MCP server that the extension of the repository adds", async () => {
     fakeCodex([]);
-    expect(
-      await run({ expected: { ...request().expected, mcpServers: ["other"] } }),
-    ).toMatchObject({
+    const expected = {
+      ...request().expected,
+      mcpServers: ["afk-github", "docs"],
+    };
+    expect(await run({ ...working(), expected })).toMatchObject({
       kind: "error",
-      detail: expect.stringContaining("no MCP server named other"),
+      detail: expect.stringContaining(
+        "codex cannot use an MCP server that the extension adds: docs",
+      ),
     });
   });
 

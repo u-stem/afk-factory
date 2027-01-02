@@ -63,6 +63,7 @@ describe("confinementAccess", () => {
     ["another run", `${DATA}/runs/r2/worktree/a`, "deny"],
     ["a database that was moved", "/Users/me/Library/live.db", "deny"],
     ["the log beside it", "/Users/me/Library/live.db-wal", "deny"],
+    ["the lock beside it", "/Users/me/Library/live.db.lock", "deny"],
     ["the backups beside it", "/Users/me/Library/backups/a.db", "deny"],
   ] as const)("gives %s its access", (_case, path, expected) => {
     expect(accessTo(path)).toBe(expected);

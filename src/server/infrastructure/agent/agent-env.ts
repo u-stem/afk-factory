@@ -86,7 +86,7 @@ export function agentEnv(options: {
 /**
  * codex に渡す環境変数を組み立てる。
  *
- * 読むだけの起動に使う。コマンドには、codex がシェルに要るものだけを渡す(`codexConfigText`)ので、ここの値の多くは届かない。
+ * コマンドには、codex がシェルに要るものだけを渡す(`codexConfigText`)ので、ここの値の多くは届かない。作業の起動のコマンドに要るものは、`codexCommandEnv` が別に渡す。
  *
  * @param options `env`、`emptyGhConfig`、`runsDir` は `agentEnv` と同じ。
  *   `loginDir` は、ファクトリー専用の codex のログインのフォルダ(`CODEX_HOME`)。

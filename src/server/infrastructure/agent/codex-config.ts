@@ -28,7 +28,7 @@ const READ_NOTE = `${READ_TOOLS_NOTE}
 const WORK_NOTE = `${READ_TOOLS_NOTE}
   - \`Bash\`: シェル
   - \`Edit\` と \`Write\`: \`apply_patch\`
-- 書けるのは、作業のフォルダと、一時フォルダだけです。`;
+- 書けるのは、作業のフォルダ、一時フォルダ、ホームと、依頼の文が書くよう示した場所だけです。`;
 
 /** コマンドと、codex の画像を開く道具とファイルを書き換える道具が、触れてよい場所。 */
 export type CodexAccess =
@@ -87,17 +87,22 @@ function filesOf(access: CodexAccess): ReadonlyMap<string, FileAccess> {
 // 権限プロファイルの、通信の決まり。
 // 作業の起動は、依存を入れ、自分で起こしたサーバーにつなぐ。`allow_local_binding` がないと、この Mac の中で待ち受けることもできない。
 // 代わりに、この Mac のほかのポートにもつながる(0.180.0 で確かめた)。ファクトリーのポートは、アクセスキーが守る。鍵のファイルは、読ませない。
+// ソケットは、名指ししたフォルダの中にだけ作れ、つながる。共有の一時フォルダは、tmux など外のプログラムのソケットもあり、除けないので、名指ししない。
 function networkOf(access: CodexAccess): string {
-  const table = `[permissions.${CODEX_PERMISSIONS}.network]`;
-  return access.kind === "read"
-    ? `${table}
-enabled = false`
-    : `${table}
+  const name = `permissions.${CODEX_PERMISSIONS}.network`;
+  if (access.kind === "read") return `[${name}]\nenabled = false`;
+  const sockets = [...access.files].flatMap(([path, allowed]) =>
+    allowed === "write" ? [`${text(path)} = "allow"`] : [],
+  );
+  return `[${name}]
 enabled = true
 allow_local_binding = true
 
-[permissions.${CODEX_PERMISSIONS}.network.domains]
-"*" = "allow"`;
+[${name}.domains]
+"*" = "allow"
+
+[${name}.unix_sockets]
+${sockets.join("\n")}`;
 }
 
 /**

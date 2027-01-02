@@ -70,6 +70,10 @@ const at = (path: string) => join(folder, path);
 const worktree = at("home/data/runs/r1/worktree");
 const loginDir = at("home/data/codex");
 const api = startFakeApi();
+// 外のプログラムのソケット。tmux などと同じく、共用の一時フォルダに置く。
+const sockets = mkdtempSync("/private/tmp/afk-contract-");
+const socket = join(sockets, "s");
+const daemon = Bun.serve({ unix: socket, fetch: () => new Response("daemon") });
 
 // GitHub を読む MCP サーバーのまね。接続の値が合うときだけ答える。
 const mcp = Bun.serve({
@@ -408,7 +412,7 @@ try {
   );
   check("keeps rg beside codex", existsSync(join(codexPath, "rg")), codexPath);
 
-  await checkWork({ at, api, confinement, run, check });
+  await checkWork({ at, api, confinement, socket, run, check });
 
   const used = () =>
     Object.fromEntries(
@@ -431,6 +435,8 @@ try {
 } finally {
   api.stop();
   void mcp.stop(true);
+  void daemon.stop(true);
+  rmSync(sockets, { recursive: true, force: true });
   rmSync(folder, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);

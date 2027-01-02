@@ -167,6 +167,7 @@ type McpConnection = {
 };
 
 // 期待するサーバーだけを、拡張が書いた設定から読む。接続の値は、実行ごとに1つである。
+// 渡せるのは、ファクトリーのサーバーだけである。拡張が足したサーバーがあれば、ないまま作業させず、起動を断る。
 function readMcp(request: CodexRequest): McpConnection {
   const names = request.expected.mcpServers;
   if (names.length === 0) return { servers: {}, token: null };
@@ -179,7 +180,11 @@ function readMcp(request: CodexRequest): McpConnection {
   let token: string | null = null;
   for (const name of names) {
     const server = mcpServers[name];
-    if (server === undefined) throw new Error(`no MCP server named ${name}`);
+    if (server === undefined) {
+      throw new Error(
+        `codex cannot use an MCP server that the extension adds: ${name}`,
+      );
+    }
     servers[name] = server.url;
     token = server.headers.Authorization.slice("Bearer ".length);
   }
@@ -213,7 +218,11 @@ function accessOf(
     const { files, env } = options.confinement.access(place.paths);
     return {
       kind: "work",
-      files: new Map([...files, [realPath(options.loginDir), "deny"]]),
+      files: new Map([
+        ...files,
+        ...ownFiles(command).map((path) => [path, "read"] as const),
+        [realPath(options.loginDir), "deny"],
+      ]),
       env: { ...codexCommandEnv(options), ...env },
     };
   }

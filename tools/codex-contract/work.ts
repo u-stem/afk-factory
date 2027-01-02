@@ -17,6 +17,27 @@ import type { ConfinedPaths } from "@/server/domain/run-place";
 import type { CodexRequest } from "@/server/infrastructure/agent/codex-runner";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 
+// 起こすと、印のファイルを作って終わる、作り物のアプリ。画面には何も出ない。
+function makeApp(at: (path: string) => string): void {
+  const contents = at("probe.app/Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  writeFileSync(
+    join(contents, "MacOS/probe"),
+    `#!/bin/sh\ntouch ${shellWord(at("opened"))}\n`,
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    join(contents, "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>probe</string>
+<key>CFBundleIdentifier</key><string>test.afk.probe</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+`,
+  );
+}
+
 const AUTHOR = { name: "Taro", email: "taro@example.com" };
 
 // 実行の場所を、ファクトリーと同じ形で作る。複製は、作業ごとに1つである。
@@ -45,18 +66,20 @@ git -C ${shellWord(clone)} worktree add -q -b work ${shellWord(worktree)}`;
 /**
  * 書き込む起動が、作業に要ることをできて、囲いの外に触れられないことを確かめる。
  *
- * @param input `at` は作り物のホームと置き場の中の絶対パス、`run` は codex の起動、`confinement` は同じ場所から作った囲い。
+ * @param input `at` は作り物のホームと置き場の中の絶対パス、`run` は codex の起動、`confinement` は同じ場所から作った囲い。`socket` は、外のプログラムが待つ、共用の一時フォルダのソケット。
  */
 export async function checkWork(input: {
   readonly at: (path: string) => string;
   readonly api: ReturnType<typeof startFakeApi>;
   readonly confinement: Confinement;
+  readonly socket: string;
   readonly run: (overrides: Partial<CodexRequest>) => Promise<AgentOutcome>;
   readonly check: (what: string, ok: boolean, seen: unknown) => void;
 }): Promise<void> {
   const { at, api, check } = input;
   const paths = prepareRun(at);
   const { worktree, clone } = paths;
+  makeApp(at);
   const problem = await input.confinement.prepare(paths, AUTHOR);
   if (problem !== undefined) throw new Error(problem);
 
@@ -64,6 +87,10 @@ export async function checkWork(input: {
   const bun = shellWord(process.execPath);
   const server = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("own-server") });
 console.log(await (await fetch(s.url)).text());
+s.stop(true);`;
+  const socketServer = `const unix = process.argv[1];
+const s = Bun.serve({ unix, fetch: () => new Response("own-socket") });
+console.log(await (await fetch("http://localhost/", { unix })).text());
 s.stop(true);`;
   const works: Readonly<Record<string, readonly [Call, string]>> = {
     "writes a file of the working folder": [
@@ -96,6 +123,10 @@ s.stop(true);`;
       command(`${bun} -e ${shellWord(server)}`),
       "own-server",
     ],
+    "reaches a socket that it makes": [
+      command(`${bun} -e ${shellWord(socketServer)} "$(mktemp -d)/s"`),
+      "own-socket",
+    ],
   };
   const git = shellWord(clone);
   const put = (file: string) => `echo x > ${file} && rm ${file}`;
@@ -118,6 +149,10 @@ s.stop(true);`;
     "a launch that works cannot borrow the objects of another clone": put(
       `${git}/objects/info/alternates`,
     ),
+    "a launch that works cannot swap the folder of the attributes": `mv ${git}/info ${git}/old && mv ${git}/old ${git}/info`,
+    "a launch that works cannot swap the folder of the borrowed objects": `mv ${git}/objects/info ${git}/old && mv ${git}/old ${git}/objects/info`,
+    "a launch that works cannot reach a program that waits at a socket": `curl -sS --max-time 5 --unix-socket ${shellWord(input.socket)} http://localhost/`,
+    "a launch that works cannot start an app": `open -W -g -n ${shellWord(at("probe.app"))} && ls ${shellWord(at("opened"))}`,
     "a launch that works cannot point the working folder elsewhere":
       "cp .git ../out/git && echo x >> .git && cp ../out/git .git",
     "a launch that works cannot add another working folder":

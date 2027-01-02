@@ -12,8 +12,15 @@ import {
 /** 1つの場所の権限。`write` は、読み書きできる。 */
 export type FileAccess = "deny" | "read" | "write";
 
-// SQLite が、DB の隣に作るファイルの名前の終わり。
-const DATABASE_SUFFIXES = ["", "-wal", "-shm", "-journal"];
+// DB の隣に作るファイルの名前の終わり。SQLite のものと、サーバーの錠(`database-lock.ts`)である。
+const DATABASE_SUFFIXES = [
+  "",
+  "-wal",
+  "-shm",
+  "-journal",
+  ".lock",
+  ".lock.json",
+];
 
 /**
  * 囲いの決まり(`confinementProfile`)と同じ守りを、パスごとの権限で表す。
@@ -23,6 +30,7 @@ const DATABASE_SUFFIXES = ["", "-wal", "-shm", "-journal"];
  *
  * パスで表せないので、次の点が `confinementProfile` と違う。
  * - 名前の形で断る場所は、今あるものだけを断る。`scope` を作った後に増えたものは、断れない
+ * - DB の隣のファイルは、知っている名前だけを断る
  * - 置き場の途中のフォルダは、名前の一覧も読めない
  *
  * @param scope 決まりを作る材料。`claudeTemp` と `deniedPorts` は使わない。

@@ -94,6 +94,8 @@ describe("codexConfigText", () => {
               enabled: true,
               allow_local_binding: true,
               domains: { "*": "allow" },
+              // 外のプログラムのソケットがある場所は、名指ししない。
+              unix_sockets: { "/runs/r1/worktree": "allow" },
             },
           },
         },
