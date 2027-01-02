@@ -243,7 +243,7 @@ export async function runCommandResult(
   } finally {
     // `&` で起動したサーバーや見張りなどが、ここで止まる。
     // 出力の読み取りが投げたときは、コマンド自身も止める。登録を外した後に動き続けると、次の流れと同じ作業のフォルダを使うため。
-    // 子を回収した後に pid が使い回される隙は、時間切れと同じく受け入れる(`claude-runner.ts` と同じ)。
+    // 子を回収した後に pid が使い回される隙は、時間切れと同じく受け入れる(`agent-process.ts` と同じ)。
     killProcessGroup(child.pid);
     clearTimeout(timer);
     untrack?.();

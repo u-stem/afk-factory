@@ -44,7 +44,7 @@ export function DetailPhoneActions({
   if (!onPhone) return null;
   return (
     <>
-      <FloatingActions label="このタスクの操作">
+      <FloatingActions label="このタスクの操作" joinsBar>
         <m.button
           type="button"
           aria-label={FACTS_LABEL}
@@ -53,6 +53,10 @@ export function DetailPhoneActions({
           className={cn(
             FLOATING_SURFACE,
             "grid size-[2.875rem] place-items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            // 幅の狭い iPhone では、縮んだ帯の隣に、主な操作と並ばない。上へ少し戻すと、また出る。
+            // 場所ごと消す。見えないまま残すと、幅 320px で、縮んだ帯を覆って押せなくなる。
+            actions.length > 0 &&
+              "max-[24rem]:in-[:root:has([data-bottom-bar][data-small])]:hidden",
           )}
           {...tapMotion(reduceMotion)}
         >
