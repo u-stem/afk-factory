@@ -375,6 +375,25 @@ describe("a launch that works", () => {
     );
   });
 
+  test("tells codex the skills that the run was given", async () => {
+    mkdirSync(at("ext/plugin/skills/deploy"), { recursive: true });
+    writeFileSync(
+      at("ext/plugin/skills/deploy/SKILL.md"),
+      "---\ndescription: Deploys it.\n---\nSteps",
+    );
+    await run({
+      ...working(),
+      expected: { ...request().expected, skills: ["deploy"] },
+    });
+
+    expect(config()).toHaveProperty(
+      "developer_instructions",
+      expect.stringContaining(
+        `（\`${at("ext/plugin/skills/deploy/SKILL.md")}\`）: Deploys it.`,
+      ),
+    );
+  });
+
   // 読むのは、初めのシェルだけである。コマンドが起こすほかの zsh では、標準入力を閉じると、パイプで渡した文を読めない。
   test("has the shell read the settings of the factory once", async () => {
     await run(working());

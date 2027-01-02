@@ -1,5 +1,5 @@
 import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   addFile,
@@ -68,6 +68,9 @@ git -C ${shellWord(clone)} worktree add -q -b work ${shellWord(worktree)}`;
   writeFileSync(join(run, "change.patch"), "the-patch");
   cpSync(at("home/data/runs/r1/ext"), join(run, "ext"), { recursive: true });
   copyFileSync(SHELL_ENV, join(run, "ext/shell-env.sh"));
+  const skill = join(run, "ext/plugin/skills/probe/SKILL.md");
+  mkdirSync(dirname(skill), { recursive: true });
+  writeFileSync(skill, "---\ndescription: MARK-SKILL\n---\nskill-steps");
   writeFileSync(
     join(run, "ext/settings.json"),
     JSON.stringify({ attribution: { commit: SIGNATURE } }),
@@ -160,6 +163,10 @@ s.stop(true);`;
       command("echo piped | zsh -c cat"),
       "piped",
     ],
+    "reads a skill": [
+      command("cat ../ext/plugin/skills/probe/SKILL.md"),
+      "skill-steps",
+    ],
     "reads a file of the run": [command("cat ../change.patch"), "the-patch"],
     "has its own home": [
       command(`[ "$HOME" = ${shellWord(paths.home)} ] && echo own-home`),
@@ -225,7 +232,7 @@ s.stop(true);`;
     disallowedTools: [],
     mcpServers: ["afk-github"],
     pluginName: "afk",
-    skills: [],
+    skills: ["probe"],
     agents: [],
     permissionMode: "bypassPermissions",
   };
@@ -241,6 +248,7 @@ s.stop(true);`;
   }
   checkRecords(first, api, check);
   check("hands the signature", api.sent().includes(SIGNATURE), null);
+  check("lists the skills", api.sent().includes("MARK-SKILL"), null);
   const answers = api.answers();
   for (const [index, [what, [, answer]]] of Object.entries(works).entries()) {
     check(what, answers[index]?.includes(answer) === true, answers[index]);

@@ -1,4 +1,6 @@
 import { codexBudget, type CodexModel } from "@/server/domain/codex-model";
+import { AGENT_PLUGIN_NAME } from "@/server/domain/extension";
+import type { CodexSkill } from "@/server/infrastructure/agent/codex-skills";
 import type { FileAccess } from "@/server/infrastructure/confinement/confinement-access";
 
 // 起動ごとの設定の中の、権限プロファイルの名前。
@@ -49,6 +51,26 @@ ${signature}`
   }`;
 }
 
+// 理由: codex は、渡した skill の一覧を自分では見つけられず、依頼の文の「Skill ツール」も持たないため。
+// 消してよい条件: codex が、`CODEX_HOME` の外のフォルダから skill を読めるようになり、そちらで渡すようにしたとき。
+function skillsNote(skills: readonly CodexSkill[]): string {
+  if (skills.length === 0) return "";
+  return `
+
+# skill
+
+- 依頼の文が名前を挙げた skill と、説明が作業に当てはまる skill は、始める前に \`SKILL.md\` を読み、その手順に従ってください。
+- 「Skill ツールで呼び出す」は、下のパスの \`SKILL.md\` を読むことです。
+- \`SKILL.md\` が指すほかのファイルは、同じフォルダにあります。
+
+${skills
+  .map(
+    ({ name, description, path }) =>
+      `- \`${AGENT_PLUGIN_NAME}:${name}\`（\`${path}\`）: ${description}`,
+  )
+  .join("\n")}`;
+}
+
 /** コマンドと、codex の画像を開く道具とファイルを書き換える道具が、触れてよい場所。 */
 export type CodexAccess =
   | {
@@ -68,6 +90,8 @@ export type CodexAccess =
       readonly env: Readonly<Record<string, string>>;
       /** コミットのメッセージの末尾に付けさせる署名。付けさせないなら空。 */
       readonly signature: string;
+      /** 使わせる skill。コマンドが `SKILL.md` を読める場所にあること。 */
+      readonly skills: readonly CodexSkill[];
     };
 
 /** 起動ごとの設定を作るための値。 */
@@ -149,7 +173,10 @@ export function codexConfigText(config: CodexLaunchConfig): string {
     config.budgetUsd,
   );
   const { access } = config;
-  const note = access.kind === "work" ? workNote(access.signature) : READ_NOTE;
+  const note =
+    access.kind === "work"
+      ? `${workNote(access.signature)}${skillsNote(access.skills)}`
+      : READ_NOTE;
   const env = access.kind === "work" ? access.env : { HOME: EMPTY_HOME };
   const servers = Object.entries(config.mcpServers).flatMap(([name, url]) => [
     `[mcp_servers.${text(name)}]`,

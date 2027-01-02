@@ -36,7 +36,6 @@ export function codexGapsOf(
   return [
     ...(place === "sandbox" ? ["the VM for Docker"] : []),
     ...(place === "mac" ? ["commands without the confinement"] : []),
-    ...named("the skills", namesOf(stages.flatMap(({ skills }) => skills))),
     ...named("the sub-agents", namesOf(stages.flatMap(({ agents }) => agents))),
     ...named(
       "the MCP servers",

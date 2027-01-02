@@ -11976,9 +11976,9 @@ describe("a run of a repository that needs the confinement", () => {
 
   describe("when codex builds", () => {
     const settings = { agentModel: "gpt-6.2-sol" } as const;
-    const WITH_SKILL: StageExtensions = {
+    const WITH_AGENT: StageExtensions = {
       ...REPOSITORY_STAGE,
-      skills: [{ name: "deploy", source: "/a" }],
+      agents: [{ name: "scout", source: "/a" }],
     };
     const confined = {
       config: CONFIG_CONFINED,
@@ -11987,7 +11987,7 @@ describe("a run of a repository that needs the confinement", () => {
     } as const;
 
     test("starts no agent when the repository has what codex cannot be given", async () => {
-      const world = setUp({ ...confined, repositoryStage: WITH_SKILL });
+      const world = setUp({ ...confined, repositoryStage: WITH_AGENT });
 
       await world.start();
 
@@ -11997,7 +11997,7 @@ describe("a run of a repository that needs the confinement", () => {
         world.requests,
       ]).toEqual([
         "codex_unsupported",
-        "codex cannot be given yet: the skills deploy",
+        "codex cannot be given yet: the sub-agents scout",
         [],
       ]);
     });
@@ -12014,7 +12014,7 @@ describe("a run of a repository that needs the confinement", () => {
     test("goes on with a session that claude began, whatever the repository has", async () => {
       const world = setUp({
         ...confined,
-        repositoryStage: WITH_SKILL,
+        repositoryStage: WITH_AGENT,
         run: RESUMED,
       });
 

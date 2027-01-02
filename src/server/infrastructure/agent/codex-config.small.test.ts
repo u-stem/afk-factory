@@ -27,6 +27,7 @@ const WORK: CodexAccess = {
   ]),
   env: { HOME: "/runs/r1/home", GIT_TERMINAL_PROMPT: "0" },
   signature: "Co-Authored-By: Probe",
+  skills: [],
 };
 
 const read = (config: Partial<CodexLaunchConfig> = {}): unknown =>
@@ -126,6 +127,20 @@ describe("codexConfigText", () => {
       expect(instructionsOf(WORK)).toEndWith(
         "ほかの署名は、書かないでください。\n\nCo-Authored-By: Probe\n",
       );
+    });
+
+    test("lists the skills at the end, with the place of each", () => {
+      const skills = [
+        { name: "deploy", description: "Deploys it.", path: "/ext/SKILL.md" },
+      ];
+
+      expect(instructionsOf({ ...WORK, skills })).toEndWith(
+        "\n- `afk:deploy`（`/ext/SKILL.md`）: Deploys it.\n",
+      );
+    });
+
+    test("does not speak of skills when there is none", () => {
+      expect(instructionsOf(WORK)).not.toContain("# skill");
     });
 
     test("does not speak of a signature when there is none", () => {

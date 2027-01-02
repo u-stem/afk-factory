@@ -30,7 +30,7 @@ describe("codexGapsOf", () => {
           mcpServers: { "afk-github": {} },
           deny: ["Bash(git push:*)"],
         }),
-        stage({ allow: ["Bash(ls)"] }),
+        stage({ allow: ["Bash(ls)"], skills: named("deploy") }),
       ]),
     ).toEqual([]);
   });
@@ -43,8 +43,7 @@ describe("codexGapsOf", () => {
   });
 
   test.each([
-    ["skills", { skills: named("a", "b") }, "the skills a, b"],
-    ["sub-agents", { agents: named("a") }, "the sub-agents a"],
+    ["sub-agents", { agents: named("a", "b") }, "the sub-agents a, b"],
     ["MCP servers", { mcpServers: { wiki: {} } }, "the MCP servers wiki"],
     [
       "hooks",
@@ -56,23 +55,14 @@ describe("codexGapsOf", () => {
     expect(codexGapsOf("confined", [stage(overrides)])).toEqual([gap]);
   });
 
-  // 初期設定の実行では、本体も skill を持つ。
-  test("names a skill of the factory too", () => {
-    expect(
-      codexGapsOf("confined", [
-        stage({ stage: "factory", skills: named("initial-setup") }),
-      ]),
-    ).toEqual(["the skills initial-setup"]);
-  });
-
   test.each([
-    [5, "the skills s0, s1, s2, s3, s4"],
-    [7, "the skills s0, s1, s2, s3, s4 and 2 more"],
+    [5, "the sub-agents s0, s1, s2, s3, s4"],
+    [7, "the sub-agents s0, s1, s2, s3, s4 and 2 more"],
   ])("names at most 5 of %d", (count, gap) => {
     const names = Array.from({ length: count }, (_, index) => `s${index}`);
 
     expect(
-      codexGapsOf("confined", [stage({ skills: named(...names) })]),
+      codexGapsOf("confined", [stage({ agents: named(...names) })]),
     ).toEqual([gap]);
   });
 });
