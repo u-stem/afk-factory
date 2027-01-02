@@ -168,7 +168,7 @@ export type AgentRequest = {
  * codex では、外を読ませないので、外を読んだ数はいつも 0 である(`createCodexRunner`)。
  */
 export type ReadAudit = {
-  /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。 */
+  /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。codex では、終わったシェルのコマンドの数。 */
   readonly reads: number;
   /** 道具(読む道具と、ファイルを読まないと分かっている道具)を呼び、その結果を受けた数。確かめが、この実行まで届いた印になる。 */
   readonly matched: number;
@@ -184,6 +184,7 @@ export type ReadAudit = {
  * エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。
  *
  * `readAudit` は、道具を使える、読むだけの起動(`AgentRequest.readOnly` で、`denyToolCalls` でない)の結果だけが持つ。終わり方によらず、持つ。
+ * codex は、どの起動にも読む道具が残るので、起動できたときはいつも持つ。有無で、起動の種類を見分けない。
  * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
  * `result` を受ける前に終わった起動は、持たない。
  */
