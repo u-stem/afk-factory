@@ -36,6 +36,13 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// 行の値から、後ろのコメントと、囲む引用符を外す。複数行の値(`|` と `>`)は、読まずに空にする。
+function plainValue(value: string): string {
+  const bare = value.replace(/(^|[ \t])#.*$/, "").trim();
+  if (/^[|>]/.test(bare)) return "";
+  return /^(["'])(.*)\1$/.exec(bare)?.[2] ?? bare;
+}
+
 // frontmatter のキーと値。YAML として読めなければ、行ごとに、値を文字列のまま読む。
 // Claude Code も、読めない frontmatter を、値を引用符で包んで読み直すため。`description: Use when: asked` のような書き方で、そうなる。
 function readKeys(block: string): {
@@ -48,8 +55,8 @@ function readKeys(block: string): {
     return { keys, hooks: Object.hasOwn(keys, "hooks") };
   } catch {
     const lines = block.split("\n").flatMap((line) => {
-      const [, , key, value] = KEY_LINE.exec(line) ?? [];
-      return key === undefined ? [] : [[key, value] as const];
+      const [, , key, value = ""] = KEY_LINE.exec(line) ?? [];
+      return key === undefined ? [] : [[key, plainValue(value)] as const];
     });
     return { keys: Object.fromEntries(lines), hooks: HOOKS_LINE.test(block) };
   }
@@ -70,7 +77,8 @@ function firstParagraph(body: string): string {
  * 信頼する skill の `SKILL.md` を、Claude Code と同じ見つけ方で読む。
  *
  * 信頼しないリポジトリの skill には、`normaliseFrontmatter` が作り直した後のものを渡す。
- * frontmatter が閉じていないか、なければ、全体を本文とみなす。
+ * frontmatter がなければ、全体を本文とみなす。閉じていないときも同じだが、`hooks` の行があれば、フックを持つとみなす。
+ * 閉じる行の見つけ方が Claude Code と違っても、動くフックを見落とさないためである。
  *
  * @param content ファイルの中身。
  */
@@ -89,6 +97,6 @@ export function readSkillHead(content: string): SkillHead {
       .filter((part) => part !== "")
       .join(" "),
     personOnly: head["disable-model-invocation"],
-    hooks,
+    hooks: parts.ok ? hooks : HOOKS_LINE.test(folded),
   };
 }
