@@ -22,7 +22,7 @@ export const WORKFLOW_UNREAD_REASONS = [
 ] as const;
 
 /** `WORKFLOW_UNREAD_REASONS` の1つ。 */
-export type WorkflowUnreadReason = (typeof WORKFLOW_UNREAD_REASONS)[number];
+type WorkflowUnreadReason = (typeof WORKFLOW_UNREAD_REASONS)[number];
 
 /** 返す差分の、全ファイルの文字数の合計の上限。これより多くは、エージェントが1回で読み切れない。 */
 export const WORKFLOW_DIFF_MAX_CHARS = 200_000;
