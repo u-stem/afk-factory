@@ -129,6 +129,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @param marksSending 送る直前に送信の印を書き、結果を受けたら消すか。送信中にウィンドウごと閉じられる画面(`AddWorkItemWindow`)だけが真にする。
+ *   真なら、追加に成功したときに、一覧の読み直しを待たずに、入力を空に戻して知らせる。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -361,6 +362,14 @@ export function useAddWorkItemForm(
     };
   };
 
+  // 開いたまま空に戻す前に、一覧を読み直す。後ろの一覧に、追加した行が入ってから知らせるため、終わるまで待つ。
+  // 読み直しに失敗しても、追加はできているので、失敗は伝えない。
+  const reloadAfterAdd = async () => {
+    const reloaded = router.invalidate().catch(() => undefined);
+    // 入力だけの画面は、後ろに一覧がないので、待たない。待つ間に書くと、追加済みの入力が、印のない下書きとして残るため。
+    if (!marksSending) await reloaded;
+  };
+
   // エラーを欄とフォームに出し、最初の欄へフォーカスを移す。
   const showErrors = (next: FormErrors) => {
     setErrors(next);
@@ -465,9 +474,7 @@ export function useAddWorkItemForm(
           saveState.closeAfterSuccess(close, resetInputs);
           return;
         }
-        // 後ろの一覧に、追加した行が入ってから知らせる。
-        // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
-        await router.invalidate().catch(() => undefined);
+        await reloadAfterAdd();
         const state = sessionOf();
         // 開き直されていたら、追加した入力のまま出ているときだけ、今の開き方での成功と同じに扱う。
         // 手を入れた入力には触れない。下書きが追加した入力のままなら、次に開いたときに戻らないよう、下書きだけを消す。

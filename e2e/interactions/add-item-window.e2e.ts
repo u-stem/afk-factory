@@ -9,6 +9,8 @@ import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
 import { listItems, readItem } from "@e2e/pipeline/support";
 import type { BrowserContext, Page } from "@playwright/test";
 
+import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
+
 import { chooseFiles, pngFile } from "./image-input";
 import { openScreen } from "./screen";
 
@@ -114,6 +116,45 @@ for (const keepAdding of [false, true]) {
     await page.reload();
     await expect(titleOf(page)).toHaveValue("");
     await expect(footerAlerts(page)).toHaveCount(0);
+  });
+}
+
+for (const image of [false, true]) {
+  test(`a slow reload of the lists after adding ${image ? "with" : "without"} an image does not hold the next task back`, async ({
+    factory,
+    page,
+  }) => {
+    await openWindow(page, factory.url);
+    await page.keyboard.type(TITLE);
+    if (image) await chooseFiles(page, [pngFile("a.png")]);
+    // 追加の後の読み直しに、答えを返さない。
+    await page.route(/\/api\/products$/, () => undefined);
+    const reloading = page.waitForRequest(/\/api\/products$/);
+    await titleOf(page).press("Control+Enter");
+    await reloading;
+
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: `「${TITLE}」を追加しました` }),
+    ).toBeVisible();
+    await expect(titleOf(page)).toHaveValue("");
+    await expect(titleOf(page)).toBeFocused();
+    await expect(thumbnails(page)).toHaveCount(0);
+
+    // 読み直しの間に次を書いて離れても、確認は出ず、追加済みの入力は戻らない。
+    await page.keyboard.type("次のタスク");
+    let asked = false;
+    page.on("dialog", (dialog) => {
+      asked = true;
+      void dialog.accept();
+    });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(titleOf(page)).toHaveValue("次のタスク");
+    await expect(footerAlerts(page)).toHaveCount(0);
+    expect(asked).toBe(false);
+    expect(await listItems(factory.url)).toHaveLength(1);
   });
 }
 
@@ -415,6 +456,33 @@ for (const { name, leave } of LEAVINGS) {
     await expect(page.getByText(UNCONFIRMED)).toBeVisible();
   });
 }
+
+test("an add refused for a key that stopped working is told as unknown after signing in again", async ({
+  factory,
+  page,
+}) => {
+  await openWindow(page, factory.url);
+  await page.keyboard.type(TITLE);
+  const storeKey = (key: string) =>
+    page.evaluate(([name, value]) => localStorage.setItem(name, value), [
+      ACCESS_KEY_STORAGE_KEY,
+      key,
+    ] as const);
+  await storeKey("x".repeat(43));
+  const refused = page.waitForResponse(ADD_API);
+  await page.keyboard.press("Control+Enter");
+  expect((await refused).status()).toBe(401);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "サインインしてください" }),
+  ).toBeVisible();
+
+  await storeKey(factory.accessKey);
+  await openWindow(page, factory.url);
+
+  await expect(titleOf(page)).toHaveValue(TITLE);
+  await expect(page.getByText(UNCONFIRMED)).toBeVisible();
+  expect(await listItems(factory.url)).toHaveLength(0);
+});
 
 test("an input changed while sending leaves no word after the add failed", async ({
   factory,
