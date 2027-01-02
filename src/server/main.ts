@@ -456,6 +456,7 @@ import {
   limitWait,
 } from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
+import { readMachineNames } from "@/server/infrastructure/machine-names";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
   imageAddressesOfRenderedHtml,
@@ -1640,7 +1641,7 @@ function osUserName(): string {
     return process.env["USER"] ?? "";
   }
 }
-// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
+// GitHub に書く文で、書き換える、この Mac のフォルダと、本名と、コンピューターの名前と、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
 // データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
 // ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afktory`)の下にある。
 // データのフォルダは、開発では `afktory-dev` で、`AFKTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
@@ -1652,6 +1653,7 @@ const local = localNamesOf(
     home: homedir(),
   },
   osUserName(),
+  readMachineNames(),
 );
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
@@ -2249,7 +2251,7 @@ const checkLeftoverIssues = createCheckLeftoverIssues({
 });
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
-// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
+// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスと名前は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
   settings: settingsRepository,
   store: replyPostStore,
@@ -2549,7 +2551,7 @@ const hideSupersededReviews = createHideSupersededReviews({
   log: logLine,
 });
 // レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
-// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
+// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスと名前は、返信の投稿と同じ値を渡す。
 const postPullRequestReviews = createPostPullRequestReviews({
   settings: settingsRepository,
   store: reviewPostStore,

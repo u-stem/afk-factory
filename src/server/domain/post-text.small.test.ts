@@ -18,6 +18,7 @@ const NEXT_LINE = String.fromCodePoint(0x85);
 
 const names: LocalNames = {
   folders: [{ path: "/Users/alice", placeholder: HOME_PLACEHOLDER }],
+  people: [],
   userName: "alice",
 };
 

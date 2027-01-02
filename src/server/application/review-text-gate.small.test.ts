@@ -47,6 +47,7 @@ function setUp(
     },
     local: {
       folders: [{ path: "/Users/someone", placeholder: "~" }],
+      people: [],
       userName: "someone",
     },
     leaks: {
@@ -166,7 +167,7 @@ describe("createReviewTextGate", () => {
     test("stops a secret that only the raw text holds", async () => {
       const gate = createReviewTextGate({
         markdown: { prepare: (text) => ({ text, settled: true }) },
-        local: { folders: [], userName: "" },
+        local: { folders: [], people: [], userName: "" },
         leaks: {
           scanText: async (input) =>
             input.body.includes("RAW-SECRET")

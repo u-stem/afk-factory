@@ -21,6 +21,7 @@ const NAMES: LocalNames = {
     { path: "/Users/alice/data", placeholder: "AFKTORY_DATA" },
     { path: "/Users/alice", placeholder: "~" },
   ],
+  people: [],
   userName: "alice",
 };
 
@@ -681,6 +682,26 @@ describe("preparePostText: local folders", () => {
 
   test("a folder that a tag splits is not replaced", () => {
     expect(block("/Users/al<b>ice/notes")).toBe("/Users/al&lt;b>ice/notes");
+  });
+});
+
+describe("preparePostText: the name of the person", () => {
+  const PERSON: LocalNames = {
+    ...NAMES,
+    people: [{ name: "Alice Example", placeholder: "AFKTORY_USER_NAME" }],
+  };
+
+  test.each([
+    ["by Alice Example", "by AFKTORY_USER_NAME"],
+    ["by @Alice Example", "by `@AFKTORY_USER_NAME`"],
+    ["ssh alice@Alice Example", "ssh `alice@AFKTORY_USER_NAME`"],
+    ["by `Alice Example`", "by `AFKTORY_USER_NAME`"],
+    [
+      lines("```suggestion", "@Alice Example", "```"),
+      lines("```suggestion", "@Alice Example", "```"),
+    ],
+  ])("%p becomes %p", (text, out) => {
+    expect(preparePostText(text, PERSON)).toEqual({ text: out, settled: true });
   });
 });
 

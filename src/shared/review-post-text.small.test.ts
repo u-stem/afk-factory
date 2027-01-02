@@ -359,7 +359,7 @@ describe("reviewPostFacts", () => {
   test.each([
     [
       "local_path",
-      "GitHub への投稿を止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
+      "GitHub への投稿を止めました。レビューに、短い名前に書き換えられないこの Mac のパスか名前があります。",
     ],
     [
       "leak_found",

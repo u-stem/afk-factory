@@ -6,7 +6,7 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 // 長さの2乗の実装は、この大きさで、数十秒から数分かかる。線形の実装は、数秒で終わる。
 // 測るのは、経過時間ではなく、CPU を使った時間である。経過時間は、並行して流す他のテストで、数倍に延びるため。
 
-const NAMES = { folders: [], userName: "" };
+const NAMES = { folders: [], people: [], userName: "" };
 
 // CPU を使った時間も、混むと少し延びる。一番遅い文は、CI の4コアに8つ並べると、5秒ほどかかる。その倍を上限にする。
 const LIMIT_MS = 10_000;

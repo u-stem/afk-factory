@@ -75,7 +75,7 @@ export function isReviewPostState(value: string): value is ReviewPostState {
 /**
  * 本文か読んだ場所を止めた理由。止めた本文の中身は、記録に書かない。
  *
- * - `local_path`: この Mac のフォルダのパスを短い名前に書き換えても、この Mac のパスかユーザー名が残る
+ * - `local_path`: この Mac のフォルダのパスを短い名前に書き換えても、この Mac のパスか名前が残る
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `mention_found`: 書き換えても、宛先を含む語(`@名前`)がコードの外に残るか、書き換えが落ち着かなかった
  * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を、実際に読んだ
