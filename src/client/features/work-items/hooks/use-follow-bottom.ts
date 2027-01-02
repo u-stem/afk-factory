@@ -4,6 +4,7 @@ import {
   type LogPosition,
   shouldFollow,
 } from "@/client/features/work-items/lib/work-log";
+import { noteOwnScroll } from "@/client/lib/own-scroll";
 
 // 新しい行が高さを伸ばして入る間(`ROW_PRESENCE`)、終わりへ付いていく時間(ms)。伸びきる前に1回だけ動かすと、終わりに届かないため。
 const FOLLOW_DURATION_MS = 400;
@@ -68,6 +69,7 @@ export function useFollowBottom({
       }
       window.scrollTo({ top: document.documentElement.scrollHeight });
       last = window.scrollY;
+      noteOwnScroll(last);
       if (performance.now() - start < FOLLOW_DURATION_MS) {
         frame.current = requestAnimationFrame(step);
       }

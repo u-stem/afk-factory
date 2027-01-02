@@ -102,6 +102,7 @@ src/client/hooks/use-accent-icons.ts
 src/client/hooks/use-accent.ts
 src/client/hooks/use-back-closes.ts
 src/client/hooks/use-back-target.ts
+src/client/hooks/use-bar-shrink.ts
 src/client/hooks/use-brief-confirmation.ts
 src/client/hooks/use-command-palette.ts
 src/client/hooks/use-delayed-true.ts

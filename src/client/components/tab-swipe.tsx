@@ -14,6 +14,7 @@ import {
 
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { noteOwnScroll } from "@/client/lib/own-scroll";
 import {
   bodyOffset,
   completesSwipe,
@@ -376,6 +377,7 @@ export function useTabSwipe(options: {
       if (spot.hidden === 0) return;
       track.style.setProperty(NEIGHBOUR_TOP, `${spot.hidden}px`);
       window.scrollTo({ top: spot.scroll + spot.hidden, behavior: "instant" });
+      noteOwnScroll(window.scrollY);
     };
     const arrive = async (next: number, velocity: number, side: number) => {
       const to = side * (track.clientWidth + TAB_GAP);
