@@ -2000,8 +2000,8 @@ const drawDesignOverviews = createDrawDesignOverviews({
 const startNextWorkItem = createStartNextWorkItem({
   codexLogin: createCodexLogin({
     command: "codex",
+    ...agentDirs,
     loginDir: dirs.codexLogin,
-    env: process.env,
     registry,
   }),
   splits: workItemSplitRepository,
