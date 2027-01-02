@@ -158,7 +158,7 @@ export const IDLE_WORDS: Readonly<Record<StartIdleReason, string>> = {
   update_pending: "新しいバージョンに更新するため、着手を控えています",
   not_logged_in: "claude にログインしてください",
   login_expired: "claude のログインの期限が切れました",
-  codex_not_logged_in: "codex にログインしてください",
+  codex_not_logged_in: "codex のログインを確認してください",
   gh_not_logged_in: "gh にログインしてください",
   leak_scanner_missing: "betterleaks を入れてください",
   review_backlog: "確認待ちが上限に達したため待っています",

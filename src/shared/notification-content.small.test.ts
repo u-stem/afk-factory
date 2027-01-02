@@ -15,7 +15,11 @@ describe("notificationContent", () => {
   test.each([
     ["not_logged_in", "claude にログインしてください", "/settings/work"],
     ["login_expired", "claude のログインの期限が切れました", "/settings/work"],
-    ["codex_not_logged_in", "codex にログインしてください", "/settings/work"],
+    [
+      "codex_not_logged_in",
+      "codex のログインを確認してください",
+      "/settings/work",
+    ],
     ["gh_not_logged_in", "gh にログインしてください", "/"],
     ["leak_scanner_missing", "betterleaks を入れてください", "/"],
     ["gh_missing", "gh が見つかりません", "/"],

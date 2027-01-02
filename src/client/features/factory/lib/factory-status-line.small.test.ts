@@ -138,7 +138,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "codex is chosen but not logged in",
     idleFactory({ codexLogin: { loggedIn: false, command: "codex login" } }),
     {
-      text: "codex にログインしてください",
+      text: "codex のログインを確認してください",
       link: TO_WORK_SETTINGS,
       tone: "action",
     },
@@ -550,6 +550,17 @@ describe("factoryStatusLine", () => {
       expect(
         factoryStatusLine(autoRunning({ idleReason, attention: [SURGE] }), NOW),
       ).toEqual(LINE);
+    });
+
+    test("comes after a missing login of codex", () => {
+      const factory = idleFactory({
+        codexLogin: { loggedIn: false, command: "codex login" },
+        attention: [SURGE],
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "codex のログインを確認してください",
+      );
     });
 
     test("comes after the hold of new work", () => {

@@ -27,7 +27,7 @@ export type StartBlockedReason =
 export const START_BLOCKED_TEXTS = {
   not_logged_in: "claude にログインしてください",
   login_expired: "claude のログインの期限が切れました",
-  codex_not_logged_in: "codex にログインしてください",
+  codex_not_logged_in: "codex のログインを確認してください",
   gh_not_logged_in: "gh にログインしてください",
   leak_scanner_missing: "betterleaks を入れてください",
   gh_missing: GH_QUERY_FAILURE_TEXTS.gh_missing,

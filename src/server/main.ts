@@ -1273,6 +1273,7 @@ const codexLogin = createCodexLogin({
   ...agentDirs,
   loginDir: dirs.codexLogin,
   registry,
+  log: logLine,
 });
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
