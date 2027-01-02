@@ -197,6 +197,7 @@ function progress(
           report: REPORT,
           findingCount: 1,
           trusted: undecided.trusted ?? true,
+          allowedMode: "executing",
           post: undecided.post,
           postRequested: undecided.postRequested ?? false,
           finishedAt: AT,

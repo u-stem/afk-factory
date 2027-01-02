@@ -58,6 +58,7 @@ export function handoffVerdictFromRecords(
               kind: origin.item.kind,
             },
       trusted: candidate.trusted,
+      allowedMode: candidate.allowedMode,
       ageMs: deps.clock.now().getTime() - candidate.finishedAt.getTime(),
       post: postStandingForHandoff(
         candidate.post,

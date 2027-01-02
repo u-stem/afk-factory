@@ -2,7 +2,10 @@ import type {
   NewChangeRequestEntry,
   NewFindingEntry,
 } from "@/server/domain/change-request";
-import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type {
+  ReviewMode,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
 import type {
   HandoffOutcome,
   HandoffRefusal,
@@ -37,6 +40,8 @@ export type HandoffCandidate = {
   readonly findingCount: number;
   /** レビューの連なりに、ほかの人の文が混ざらないと言えるか。 */
   readonly trusted: boolean;
+  /** レビューした PR が許す方式(`PullRequestReviewRecord.allowedMode`)。知らない値は、読むだけとして返す。 */
+  readonly allowedMode: ReviewMode;
   /** 投稿の記録の状態。記録がなければ null。 */
   readonly post: ReviewPostState | null;
   /** あとからの投稿を頼んだ印があるか。頼んで、まだ記録がないレビューは、書くのを待つ。 */

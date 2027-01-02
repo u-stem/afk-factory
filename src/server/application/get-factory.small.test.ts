@@ -2984,6 +2984,7 @@ describe("the pull requests that a person can check, read from the hand-off reco
     report: REPORT,
     findingCount: 1,
     trusted: true,
+    allowedMode: "executing",
     post: "posted",
     postRequested: false,
     finishedAt: NOW,

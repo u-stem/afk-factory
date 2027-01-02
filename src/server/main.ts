@@ -1237,12 +1237,6 @@ const factoryStatus = createCachedLoginStatus(
   }),
   systemClock,
 );
-const codexLogin = createCodexLogin({
-  command: "codex",
-  loginDir: dirs.codexLogin,
-  env: process.env,
-  registry,
-});
 const git = countReturnedFailures(
   createGitWorkspace({
     reposDir: dirs.repos,
@@ -1274,6 +1268,12 @@ const agentDirs = {
   emptyGhConfig: dirs.emptyGhConfig,
   runsDir: dirs.runs,
 };
+const codexLogin = createCodexLogin({
+  command: "codex",
+  ...agentDirs,
+  loginDir: dirs.codexLogin,
+  registry,
+});
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
 // 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、タスクの詳細が読む。

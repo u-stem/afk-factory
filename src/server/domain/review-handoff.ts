@@ -5,6 +5,7 @@ import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
   completedFindingCount,
+  type ReviewMode,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { ReviewPostState } from "@/server/domain/review-post";
@@ -191,6 +192,8 @@ export type HandoffRecordFacts = {
   readonly origin: OriginFacts | null;
   /** レビューの連なりに、ほかの人の文が混ざらないと言えるか(`PreviousReview.trusted` と同じ決まり)。 */
   readonly trusted: boolean;
+  /** レビューした PR が許す方式。読むことしかできないモデルで読んだだけなら、報告の方式と違う。 */
+  readonly allowedMode: ReviewMode;
   /** 投稿の状態(`postStandingForHandoff`)。 */
   readonly post: ReturnType<typeof postStandingForHandoff>;
   /** レビューが終わってから、今までの時間(ミリ秒)。 */
@@ -228,15 +231,16 @@ export type HandoffVerdict =
 
 // 指摘の文を、元のタスクに渡してはいけない理由(`judgeHandoffFromRecords` の6と7)。
 // ほかの人の文が混ざりうるか、投稿を人か関所が止めた文である。渡してよければ null。
-function textRefusal(
-  { trusted, post }: Pick<HandoffRecordFacts, "trusted" | "post">,
-  { mode, readOnlyReason }: Pick<ReviewReport, "mode" | "readOnlyReason">,
-): HandoffRefusal | null {
+function textRefusal({
+  trusted,
+  allowedMode,
+  post,
+}: Pick<
+  HandoffRecordFacts,
+  "trusted" | "allowedMode" | "post"
+>): HandoffRefusal | null {
   if (!trusted) {
-    // モデルのために読むだけだったことは、渡さない理由ではない。
-    return mode === "read_only" && readOnlyReason !== "model_only_reads"
-      ? "read_only_review"
-      : "untrusted_chain";
+    return allowedMode === "read_only" ? "read_only_review" : "untrusted_chain";
   }
   if (post === "discarded") return "post_discarded";
   return post === "held" ? "post_held" : null;
@@ -309,7 +313,7 @@ export function judgeHandoffFromRecords(
   if (!origin.current) {
     return { kind: "refuse", reason: "not_current_pull_request" };
   }
-  const unfit = textRefusal(facts, report);
+  const unfit = textRefusal(facts);
   if (unfit !== null) return { kind: "refuse", reason: unfit };
   if (facts.post === "waiting") return { kind: "wait" };
   const acceptsRequests = judgeChangeRequest(origin).ok;

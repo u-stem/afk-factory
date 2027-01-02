@@ -1199,7 +1199,7 @@ describe("the reasons that nothing is handed off", () => {
       sql`UPDATE pull_request_reviews SET mode = 'read_only', allowed_mode = 'read_only' WHERE id = 'review-record'`,
     );
 
-    expect(await outcomeOf()).toBe("untrusted_chain");
+    expect(await outcomeOf()).toBe("read_only_review");
   });
 
   test("hands off the findings of a review that only read because of its model", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +8,7 @@ import { placeFakeCommand } from "@tools/test-support/fake-command.test-support"
 import { createCodexLogin } from "@/server/infrastructure/agent/codex-login";
 
 const LOGIN_DIR = "/data/codex";
+const PLACES = { emptyGhConfig: "/data/gh-empty", runsDir: "/data/runs" };
 
 let folder: string;
 
@@ -31,6 +32,7 @@ exit 9`,
     command,
     loginDir: LOGIN_DIR,
     env: { PATH: "/usr/bin:/bin" },
+    ...PLACES,
   }).check();
 }
 
@@ -47,6 +49,7 @@ test("gives the command that logs in to the folder of the factory", () => {
     command: "codex",
     loginDir: "/data/my codex",
     env: {},
+    ...PLACES,
   });
 
   expect(login.loginCommand()).toBe("CODEX_HOME='/data/my codex' codex login");
@@ -58,6 +61,23 @@ test("is false when codex is missing", async () => {
       command: join(folder, "missing"),
       loginDir: LOGIN_DIR,
       env: {},
+      ...PLACES,
+    }).check(),
+  ).toBe(false);
+});
+
+// 起動(`codexEnv`)は、mise が版ごとに入れるフォルダを PATH から外す。確かめだけが通ると、どのレビューも始められずに失敗する。
+test("is false when codex is only where a launch would not find it", async () => {
+  const installs = join(folder, "mise/installs/codex/0.180.0/bin");
+  mkdirSync(installs, { recursive: true });
+  placeFakeCommand(join(installs, "codex"), "exit 0");
+
+  expect(
+    await createCodexLogin({
+      command: "codex",
+      loginDir: LOGIN_DIR,
+      env: { PATH: `${installs}:/usr/bin:/bin` },
+      ...PLACES,
     }).check(),
   ).toBe(false);
 });
