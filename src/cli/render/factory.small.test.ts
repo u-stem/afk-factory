@@ -697,6 +697,14 @@ describe("renderStatus: the login", () => {
     );
   });
 
+  // `codexLogin` の欄を持たない古いサーバーの応答。
+  test("shows no login of codex for an older server", () => {
+    const factory = withAutoRun({});
+    Reflect.deleteProperty(factory, "codexLogin");
+
+    expect(render(factory).join("\n")).not.toContain("Codex");
+  });
+
   test("tells how to log in to codex", () => {
     const command = "CODEX_HOME=/data/codex codex login";
 

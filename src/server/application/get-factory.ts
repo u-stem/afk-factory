@@ -342,6 +342,7 @@ export function createGetFactory(deps: {
     }),
     clock: deps.clock,
     failures,
+    waitsForLogin: true,
   });
 
   // サーバーを起こした時刻。起こし直すと設定のファイルの記憶が消えるので、読み直すまでの間も、画面が読み直しを続ける起点にする。

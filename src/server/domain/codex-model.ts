@@ -5,7 +5,11 @@ import { isOneOf } from "@/server/domain/is-one-of";
  *
  * 足すときは、価格(`PRICES`)も足す。型がそれを求める。
  */
-const CODEX_MODELS = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"] as const;
+export const CODEX_MODELS = [
+  "gpt-6.3-astra",
+  "gpt-6.2-sol",
+  "gpt-6-luna",
+] as const;
 
 /** `codex --model` に渡す名前。 */
 export type CodexModel = (typeof CODEX_MODELS)[number];

@@ -56,7 +56,7 @@ test("the model of each kind of work can be chosen after the base model", async 
   await expect(review).toHaveText("Sonnet");
 });
 
-// CI にも、ファクトリー専用のフォルダにも、codex のログインはない。
+// 偽の codex は、いつも、ログインしていないと答える。
 test("a codex model of the review tells how to log in to codex", async ({
   factory,
   page,

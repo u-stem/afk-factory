@@ -226,9 +226,9 @@ function countRows(factory: Safe<Factory>): Row[] {
   );
 }
 
-// codex のログインの行。codex のモデルを選んでいなければ、出さない。
-function codexLoginRows(login: Safe<Factory>["codexLogin"]): Row[] {
-  if (login === null) return [];
+// codex のログインの行。codex のモデルを選んでいないか、この欄を持たない古いサーバーなら、出さない。
+function codexLoginRows(login: Safe<Factory>["codexLogin"] | undefined): Row[] {
+  if (login === null || login === undefined) return [];
   const row = { label: "Codex のログイン" };
   return [
     login.loggedIn

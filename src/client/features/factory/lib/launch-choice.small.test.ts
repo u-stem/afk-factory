@@ -24,9 +24,8 @@ import {
 import {
   AGENT_EFFORTS,
   AGENT_MODEL_ALIASES,
-  isAgentModelAlias,
 } from "@/server/domain/agent-model";
-import { isCodexModel } from "@/server/domain/codex-model";
+import { CODEX_MODELS } from "@/server/domain/codex-model";
 
 const NOTHING: LaunchChoices = {
   agentModel: null,
@@ -140,12 +139,12 @@ describe("modelOptions", () => {
     ]);
   });
 
-  test("offers no model that the server would refuse", () => {
+  test("offers every model that the server accepts for the review", () => {
     expect(
       modelOptions(REVIEW)
         .slice(1)
-        .map(({ value }) => isAgentModelAlias(value) || isCodexModel(value)),
-    ).not.toContain(false);
+        .map(({ value }) => value),
+    ).toEqual([...AGENT_MODEL_ALIASES, ...CODEX_MODELS]);
   });
 });
 

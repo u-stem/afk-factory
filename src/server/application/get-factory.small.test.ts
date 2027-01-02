@@ -2455,6 +2455,24 @@ describe("createGetFactory", () => {
     },
   );
 
+  test("tells that the user logged in to codex on the first read after the cache time", async () => {
+    const world = {
+      codexLoggedIn: false,
+      reviewSettings: {
+        agentModel: "opus",
+        reviewModel: "gpt-6-luna",
+      } as const,
+    };
+    const { getFactory, clock } = setUp(world);
+    await getFactory();
+    world.codexLoggedIn = true;
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+    const factory = await getFactory();
+
+    expect(factory.codexLogin?.loggedIn).toBe(true);
+  });
+
   test("reads the login within the time limit for the answer", async () => {
     const { getFactory, loginTimeouts } = setUp();
 

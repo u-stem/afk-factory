@@ -10,17 +10,19 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 画面の読み直しのために、ログインの答えを使い回して読む関数を作る。
  *
  * 最後に読んでから `LOGIN_CACHE_MS` の間は、読み直さない。過ぎたら読み直すが、読み終えるのを待たずに、前の答えを返す。
- * 画面の読み直しのたびに、CLI の答えを待たせないため。待つのは、まだ一度も読めていないときだけである。
+ * 画面の読み直しのたびに、CLI の答えを待たせないため。待つのは、まだ一度も読めていないときと、`waitsForLogin` のときだけである。
  * 重なった呼び出しは、1回の読み出しを分け合う。
- * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
+ * 読めなかったとき(読み出しが undefined を返すか、投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  *
  * @param input `name` は、失敗の行に書く CLI の名前。`read` は読み出し、`failures` は投げたことの記録。
+ *   `waitsForLogin` が真なら、ログインしていない間は、読み直しを待つ。ログインした後の、初めの画面の読み直しで、ログインしたことを見せるためである。すぐに答える CLI にだけ使う。
  */
 export function createLoginReader(input: {
   readonly name: string;
   readonly read: () => Promise<LoginStatus | undefined>;
   readonly clock: Clock;
   readonly failures: Pick<FailureNotes, "failed" | "succeeded">;
+  readonly waitsForLogin?: boolean;
 }): () => Promise<LoginStatus> {
   const key = `login ${input.name}`;
   const nowMs = () => input.clock.now().getTime();
@@ -57,7 +59,9 @@ export function createLoginReader(input: {
   return async () => {
     const stale = readAt === null || nowMs() - readAt >= LOGIN_CACHE_MS;
     const pending = stale ? readAgain() : undefined;
-    if (known === null) await pending;
+    if (known === null || (input.waitsForLogin === true && !known.loggedIn)) {
+      await pending;
+    }
     return known ?? UNREAD_LOGIN;
   };
 }
