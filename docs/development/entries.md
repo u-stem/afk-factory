@@ -247,28 +247,29 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - GitHub を読み書きする
   - 当たるツールと、起こることは、次の表にある
 
-| ツール               | 起こること                                                               |
-| -------------------- | ------------------------------------------------------------------------ |
-| `add_work_item`      | 足したタスクに着手する                                                   |
-| `check_work_item`    | エージェントを起こす                                                     |
-| `update_work_item`   | プロダクトやリポジトリを決めるか、開始日時を消して、着手できるようになる |
-| `restore_work_item`  | 戻したタスクに着手する。サブタスクの親が完了して、Issue を閉じる         |
-| `retry_work_item`    | 戻したタスクに着手する                                                   |
-| `release_work_item`  | 保留を解いたタスクに着手する                                             |
-| `resume_work_item`   | 実行を続ける                                                             |
-| `uncancel_work_item` | やり直しの文書を待つ実行が、ひとりでに始まる                             |
-| `read_github_now`    | GitHub を読み、タスクを足す                                              |
-| `approve_document`   | 承認した実行が、実装へ進む。分ける案の承認は、サブタスクを足す           |
-| `redo_document`      | 文書を書き直す実行が始まる                                               |
-| `redo_mockup`        | モックアップを直す実行が続く                                             |
-| `continue_work_item` | 続きの実行が始まる                                                       |
-| `confirm_result`     | 最後のサブタスクなら、親が完了して、Issue を閉じる                       |
-| `request_changes`    | 修正の実行が始まり、PR に push する                                      |
-| `resolve_conflict`   | 衝突を解消する実行が始まる                                               |
-| `request_rereview`   | GitHub を読み、再レビューが始まる                                        |
-| `request_audit`      | 監査のタスクが着手できるようになる                                       |
-| `start_auto_run`     | 着手待ちのタスクに着手する                                               |
-| `post_review`        | GitHub を読み、次の回でレビューを PR に投稿する                          |
+| ツール                     | 起こること                                                               |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `add_work_item`            | 足したタスクに着手する                                                   |
+| `check_work_item`          | エージェントを起こす                                                     |
+| `update_work_item`         | プロダクトやリポジトリを決めるか、開始日時を消して、着手できるようになる |
+| `restore_work_item`        | 戻したタスクに着手する。サブタスクの親が完了して、Issue を閉じる         |
+| `retry_work_item`          | 戻したタスクに着手する                                                   |
+| `release_work_item`        | 保留を解いたタスクに着手する                                             |
+| `resume_work_item`         | 実行を続ける                                                             |
+| `uncancel_work_item`       | やり直しの文書を待つ実行が、ひとりでに始まる                             |
+| `read_github_now`          | GitHub を読み、タスクを足す                                              |
+| `approve_document`         | 承認した実行が、実装へ進む。分ける案の承認は、サブタスクを足す           |
+| `redo_document`            | 文書を書き直す実行が始まる                                               |
+| `redo_mockup`              | モックアップを直す実行が続く                                             |
+| `continue_work_item`       | 続きの実行が始まる                                                       |
+| `confirm_result`           | 最後のサブタスクなら、親が完了して、Issue を閉じる                       |
+| `request_changes`          | 修正の実行が始まり、PR に push する                                      |
+| `resolve_conflict`         | 衝突を解消する実行が始まる                                               |
+| `request_rereview`         | GitHub を読み、再レビューが始まる                                        |
+| `request_audit`            | 監査のタスクが着手できるようになる                                       |
+| `start_auto_run`           | 着手待ちのタスクに着手する                                               |
+| `post_review`              | GitHub を読み、次の回でレビューを PR に投稿する                          |
+| `approve_workflow_changes` | 一時停止の実行が続き、ブランチを push する                               |
 
 - `destructiveHint` は、次のツールで true にする
   - タスクを消す `delete_work_item`
@@ -304,7 +305,8 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - `request_changes` は、前の依頼が始まった後の呼び出しが、依頼を足すので、false にする
   - ほかの作業の依頼のツールは、同じ状態なら呼び直しても何も変えないので、true にする
   - `post_review` は、もう頼んであれば何も変えないので、true にする
-  - `approve_document` は、承認した版を呼び直しても、何も変えないので、true にする
+  - `approve_document` と `approve_workflow_changes` は、true にする
+    - 承認した版を呼び直しても、何も変えないため
   - `retry_work_item` は、呼び直しを見分けられないので、false にする
     - 2度目の呼び出しは、間に実行してまた失敗したタスクも、戻してしまうため
 - 値は、`src/server/presentation/mcp.ts` にあり、`mcp.small.test.ts` がツールごとに確かめる
@@ -615,6 +617,8 @@ CLI には出さない。
     - `get_waiting_document`
     - `get_design_mockup` の仮の決めごと
     - `list_leftover_issues`
+  - `get_waiting_workflow_changes` は、除かずに印に替える
+    - コードに紛れた見えない文字は、それだけで断る理由になるため
   - モックアップの HTML は、そのまま返す
   - 文の中の HTML のコメントは、除かない
     - コードの中のものは画面に出るので、除くと、人に見える文まで落ちるため
@@ -738,6 +742,45 @@ GitHub への書き込みは、画面と CLI に出し、MCP の入口には任�
 - GitHub に書く文には、だれが決めたかを書かない
 - CLI には、新しいコマンドを足さない
 
+ワークフローの変更の承認は、画面に出し、MCP の入口には任せる設定の間だけ出す。
+CLI には出さない。
+
+- 当たる操作は、次の2つである
+  - 止めた実行が変えた CI のファイルを読む
+    - `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files`
+    - `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files/content`
+    - MCP の入口では `get_waiting_workflow_changes` である
+  - push を許す（`POST /api/work-items/<ID>/runs/<実行の ID>/push-approval`）
+    - MCP の入口では `approve_workflow_changes` である
+- 任せるかは、設定の `mcpWorkflowApproval` が決める
+  - ほかの任せる設定と違い、初めは切である
+    - 許すと、変えた CI が、人が PR を見る前に動くため
+    - その CI は、リポジトリの秘密の値と権限に届きうるため
+  - 切の間は、2つのツールは一覧になく、呼んでも断られる
+  - この設定は、画面だけが変えられる
+    - エージェントが、自分で制限を解けないようにするため
+  - ほかの任せる設定と同じに、要求ごとに読む
+- 止めるかどうかの決まりは、変えない
+  - 決めるのは、リポジトリの設定のファイルの `workflowChanges` である
+  - この設定が決めるのは、止まった後に、だれが許せるかだけである
+- 読むツールは、変えたファイルの全体を、増減の印を付けて返す
+  - 変えた行だけでは、その行が持つ権限と秘密の値を読めないため
+- MCP の入口は、全部を見せられた変更だけを許す
+  - 次のどれかがあれば、`not_approvable_here` で断り、画面に任せる
+    - バイナリのファイル
+    - 大きすぎるファイル
+    - サブモジュール
+    - 差分を読み切れなかったファイル
+    - 一覧の上限を超えて、並べなかったファイル
+  - 画面は、見せられないことを伝えて、人に決めさせる
+- 許す操作は、読んだ中身の指紋（`digest`）を受ける
+  - 止めたコミットの SHA だけでは、読んだことを確かめられないため
+- 許した入口は、実行の行に残る（`runs.push_allowed_entry`）
+  - MCP からのものは、画面と `afktory show` と、PR の本文の記録が言い分ける
+  - MCP の入口の結果には、出さない
+- 差し戻す操作は、ない
+  - 画面と同じに、許さないときは、そのまま待たせるか、タスクを中止する
+
 次の操作は、画面だけに残す。
 
 - 金額と時間の上限、新しく着手しない使用率、PR の確認待ちの上限など、お金と制限に関わる設定
@@ -750,7 +793,13 @@ GitHub への書き込みは、画面と CLI に出し、MCP の入口には任�
 - 中止した作業を残す期間（`canceledWorkDays`）
   - エージェントが、人の残した作業を消せないようにするため
     - 短くすると、作業のフォルダが消え、元に戻せない
-- 要件と設計の承認を MCP の入口に任せる設定（`mcpDocumentApproval`）
+- MCP の入口に任せる操作を選ぶ、5つの設定
+  - 次の設定が当たる
+    - `mcpDocumentApproval`
+    - `mcpResultAnswers`
+    - `mcpWorkRequests`
+    - `mcpGithubWrites`
+    - `mcpWorkflowApproval`
   - エージェントが、自分で制限を解けないようにするため
   - デバイスの入口、CLI、MCP の入口からは、変えられない
   - MCP の入口の結果にも出さない
@@ -1541,8 +1590,12 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
     - 投稿を頼む操作でも、同じ意味である
     - 何も変えていない
   - `result_unread`: 送った指紋か時刻が、確認を待つものの今の版と違う
-    - MCP の、確認と回答を任せるツールだけが返す
-    - `get_waiting_result` で、読み直す
+    - MCP の、任せる設定の間だけ出るツールが返す
+    - 対応する読むツールで、読み直す
+    - 何も変えていない
+  - `not_approvable_here`: 変えた CI のファイルに、見せられないものがある
+    - MCP の `approve_workflow_changes` だけが返す
+    - 人が、画面で決める
     - 何も変えていない
   - `not_auditable`: マージした PR の監査を、今は頼めない
     - タスクが完了でない

@@ -613,8 +613,9 @@
 | `default_branch`       | text    | 実行の前に知った、PR の向き先（既定のブランチ）。NULL なら、知らない                                                                |
 | `held_sha`             | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない                                                  |
 | `held_at`              | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                                                               |
-| `push_allowed_sha`     | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                                                                     |
-| `push_allowed_at`      | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                                                           |
+| `push_allowed_sha`     | text    | push を許したコミット。NULL なら承認していない                                                                                      |
+| `push_allowed_at`      | integer | 許した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                                                                 |
+| `push_allowed_entry`   | text    | 許す操作を送った入口。NULL なら、承認していないか、列を足す前の承認                                                                 |
 | `close_reason`         | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                                                         |
 | `close_entry`          | text    | PR を閉じる操作を送った入口。NULL なら、GitHub で閉じたか、列を足す前か、PR を閉じていない                                          |
 | `human_commit_count`   | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                                                              |
@@ -954,11 +955,13 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
 - `default_branch` を持つのは、再開のときにネットワークに出ずに PR の向き先を知るため
   - この列を足す前に始めた実行は NULL で、PR を作る直前に向き先を読み直す
-- 止めたことと承認したことの4列は、止めた後も、実行が終わった後も残す
+- 止めたことと承認したことの5列は、止めた後も、実行が終わった後も残す
   - 再開した流れが、承認したコミットかを確かめるため
 - 止めるたびに、前もって書き込まれた承認を効かせないために、次の2つをする
   - `held_sha` と `held_at` を書き直す
-  - `push_allowed_sha` と `push_allowed_at` を NULL に戻す
+  - `push_allowed_sha` と `push_allowed_at` と `push_allowed_entry` を NULL に戻す
+- `push_allowed_entry` の値は、domain の `DECISION_ENTRIES` である
+  - push してよいかの決まりには、使わない
 - 止めずに push してよいかの決まりは、`src/server/domain/ci-files.ts` の `pushApproved` にある
 - `close_reason` の値は、domain が決める（`src/server/domain/run.ts` の `CLOSE_REASONS`）
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
@@ -2767,7 +2770,8 @@
     - `redoGate`
     - `redoMockup`
   - 状態が移らなかったときは、足さない
-  - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
+  - 例外: push を許したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
+    - 画面の「承認して進める」と、MCP の `approve_workflow_changes` が当たる
     - 状態は移らないが、承認したことを履歴に残すため
   - 例外: 人が「この要件で進める」を押したときも、一時停止から一時停止への行を、理由 `requirements_approved` で足す
   - 例外: 人が「この設計で進める」を押したときも、一時停止から一時停止への行を、理由 `design_approved` で足す
@@ -3116,6 +3120,7 @@
 | `mcp_result_answers`             | integer | 結果の確認と回答を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                       |
 | `mcp_work_requests`              | integer | 作業の依頼を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                             |
 | `mcp_github_writes`              | integer | GitHub への書き込みを、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 1                    |
+| `mcp_workflow_approval`          | integer | ワークフローの変更の承認を、MCP の入口に任せるか。NOT NULL。0 か 1。既定値 0               |
 | `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                             |
 | `auto_update_interval_hours`     | integer | 自動の更新の間に空ける時間。NOT NULL。0、1、3、6、12、24。0は空けない。既定値 3            |
 | `audit_item_product_id`          | text    | タスクの行き先のプロダクトの ID。NULL なら、作らない                                       |
@@ -3153,6 +3158,7 @@
   - `mcp_result_answers`
   - `mcp_work_requests`
   - `mcp_github_writes`
+  - `mcp_workflow_approval`
   - `auto_update`
   - `auto_update_interval_hours`
   - `commit_signature`
