@@ -25,8 +25,9 @@ function skillsWithHooksOf(
       .flatMap(({ skills }) => skills.map(({ name }) => name)),
   );
   return stages
-    .flatMap((stage) =>
-      "skillsWithHooks" in stage ? (stage.skillsWithHooks ?? []) : [],
+    .flatMap(
+      ({ skillsWithHooks = [] }: Partial<ProductStageExtensions>) =>
+        skillsWithHooks,
     )
     .filter((name) => !replaced.has(name));
 }
