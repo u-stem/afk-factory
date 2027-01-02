@@ -480,8 +480,10 @@ try {
   );
   const refused = await run();
   check(
-    "tells a used up window when the launch is refused",
-    refused.kind === "error" && used()["codex_five_hour"] === 1,
+    "tells a used up window, and when it comes back, when the launch is refused",
+    refused.kind === "usage_limited" &&
+      refused.usageResetsAt !== undefined &&
+      used()["codex_five_hour"] === 1,
     { refused, used: used() },
   );
 } finally {

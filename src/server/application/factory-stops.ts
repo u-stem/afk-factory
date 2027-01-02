@@ -2,7 +2,7 @@ import type { FactoryHold } from "@/server/application/factory-hold";
 import { listOccupiedRuns } from "@/server/application/occupied-runs";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
-import type { Run } from "@/server/application/ports/run-repository";
+import type { PausedRun } from "@/server/application/ports/run-repository";
 import { autoRunIdle, usageIdle } from "@/server/application/start-conditions";
 import type { StartIdleReason } from "@/server/application/start-state";
 import type { UpdateRun } from "@/server/application/update-run";
@@ -70,7 +70,7 @@ export function factoryStopsOf(
   work: {
     readonly humanWork: boolean;
     readonly settings: FactorySettings;
-    readonly paused: readonly Run[];
+    readonly paused: readonly PausedRun[];
   },
 ): readonly FactoryStop[] {
   const { humanWork, settings, paused } = work;

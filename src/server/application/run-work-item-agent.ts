@@ -4,6 +4,7 @@ import type {
   AgentOutcome,
   AgentRequest,
   AgentTelemetryTarget,
+  RateLimitInfo,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
@@ -119,6 +120,17 @@ function closeTelemetry(
       error,
     );
   }
+}
+
+// 利用の上限が解ける時刻。codex と claude で、持つ場所が違う。知らされていなければ null。
+function resetOf({
+  usageResetsAt,
+  rateLimit,
+}: {
+  readonly usageResetsAt?: Date | undefined;
+  readonly rateLimit: RateLimitInfo | null;
+}): Date | null {
+  return usageResetsAt ?? rateLimit?.resetsAt ?? null;
 }
 
 /**
@@ -459,7 +471,7 @@ function createAgentSession(
     if (outcome.kind === "completed") return outcome;
     // 利用の上限は、失敗にせず、一時停止にする(`run-work-item.ts`)。
     if (outcome.kind === "usage_limited") {
-      throw new UsageLimitReached(outcome.rateLimit?.resetsAt ?? null);
+      throw new UsageLimitReached(resetOf(outcome));
     }
     // 役割の上限で止まった起動は、実行の上限の失敗とは別の例外にする(`SessionCapReached`)。
     const limit =

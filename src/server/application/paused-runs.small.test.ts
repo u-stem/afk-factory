@@ -25,6 +25,7 @@ const NOW = new Date("2026-12-04T09:00:00.000Z");
 function pausedRun(id: string, workItemId: string): PausedRun {
   return {
     autoResumes: 0,
+    lastRequestedModel: null,
     extensionRepository: null,
     extensionSha: null,
     id,
@@ -152,9 +153,9 @@ function limited(resumeAt: Date | null): PausedRun {
 
 describe("usageLimitEndsMs", () => {
   test("takes the end from a rejected report", () => {
-    expect(usageLimitEndsMs({ info: REJECTED, recordedAt: NOW }, [])).toEqual([
-      LATER.getTime(),
-    ]);
+    expect(
+      usageLimitEndsMs({ info: REJECTED, recordedAt: NOW }, [], false),
+    ).toEqual([LATER.getTime()]);
   });
 
   test("ignores a report that still allows use", () => {
@@ -162,25 +163,45 @@ describe("usageLimitEndsMs", () => {
       usageLimitEndsMs(
         { info: { ...REJECTED, status: "allowed_warning" }, recordedAt: NOW },
         [],
+        false,
       ),
     ).toEqual([]);
   });
 
   test("takes the end from a usage-limit pause", () => {
-    expect(usageLimitEndsMs(null, [limited(LATER)])).toEqual([LATER.getTime()]);
+    expect(usageLimitEndsMs(null, [limited(LATER)], false)).toEqual([
+      LATER.getTime(),
+    ]);
   });
 
   test("ignores a pause for another reason", () => {
-    expect(usageLimitEndsMs(null, [pausedRun("run-1", "item-1")])).toEqual([]);
+    expect(
+      usageLimitEndsMs(null, [pausedRun("run-1", "item-1")], false),
+    ).toEqual([]);
   });
 
   test("takes the end kept by a user pause that undid a canceled usage-limit pause", () => {
     expect(
-      usageLimitEndsMs(null, [
-        { ...pausedRun("run-1", "item-1"), resumeAt: LATER },
-      ]),
+      usageLimitEndsMs(
+        null,
+        [{ ...pausedRun("run-1", "item-1"), resumeAt: LATER }],
+        false,
+      ),
     ).toEqual([LATER.getTime()]);
   });
+
+  // GPT のモデルをやめた人を、codex の枠が戻るまで待たせない。
+  test.each([
+    ["while codex is used", true, [LATER.getTime()]],
+    ["no longer when only claude is used", false, []],
+  ] as const)(
+    "heeds a pause for the limit of codex %s",
+    (_case, usesCodex, ends) => {
+      const run = { ...limited(LATER), lastRequestedModel: "gpt-6.2-sol" };
+
+      expect(usageLimitEndsMs(null, [run], usesCodex)).toEqual([...ends]);
+    },
+  );
 });
 
 describe("autoResumeAtMs", () => {

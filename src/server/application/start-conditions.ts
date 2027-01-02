@@ -3,12 +3,13 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
-import type { Run } from "@/server/application/ports/run-repository";
+import type { PausedRun } from "@/server/application/ports/run-repository";
 import {
   type ChangeRequestEntryKind,
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { choosesCodex } from "@/server/domain/launch-purpose";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import { blockingUsageWindow } from "@/server/domain/usage-window";
 
@@ -29,14 +30,14 @@ type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 export function usageIdle(input: {
   readonly rateLimit: RecordedRateLimit;
   readonly settings: FactorySettings;
-  readonly paused: readonly Run[];
+  readonly paused: readonly PausedRun[];
   readonly human: boolean;
   readonly now: Date;
 }): "usage_limited" | "usage_threshold" | undefined {
   const { rateLimit, settings, paused, human, now } = input;
   if (
     activeUsageLimitEndMs(
-      usageLimitEndsMs(rateLimit, paused),
+      usageLimitEndsMs(rateLimit, paused, choosesCodex(settings)),
       now.getTime(),
     ) !== null
   ) {
@@ -61,7 +62,7 @@ export function usageIdle(input: {
 export function automatedWorkIdle(input: {
   readonly rateLimit: RecordedRateLimit;
   readonly settings: FactorySettings;
-  readonly paused: readonly Run[];
+  readonly paused: readonly PausedRun[];
   readonly now: Date;
 }): "auto_run_off" | "usage_limited" | "usage_threshold" | undefined {
   return (

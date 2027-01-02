@@ -120,7 +120,7 @@ export function parseCodexLine(line: string): CodexEvent {
  * 失敗の文から、起動の終わり方を決める。
  *
  * codex は、失敗の種類を文でしか知らせない。文は 0.180.0 で確かめた。変わると、ほかの失敗と同じ `error` になる。
- * 契約の利用の上限も `error` にする。`usage_limited` にすると、claude の作業まで、新しい着手を控えるため。
+ * 契約の利用の上限も `error` にする。上限に達したことは、文ではなく、セッションの記録の枠で見分ける(`usedUpUntil`)。
  *
  * @param message `turn.failed` の文。
  * @returns ファクトリーが渡した上限に達したときだけ `budget_exceeded`。

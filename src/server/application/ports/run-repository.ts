@@ -224,12 +224,16 @@ export type Run = NewRun & {
 };
 
 /**
- * 一時停止の実行。ファクトリーが止まった後に、ファクトリーが自分で再開した回数を添える。
+ * 一時停止の実行。ファクトリーが止まった後に、ファクトリーが自分で再開した回数と、最後の起動に頼んだモデルを添える。
  *
+ * モデルは、利用の上限で止めた実行が、claude と codex のどちらの上限かを見分けるのに使う。頼まなかったか、起動の記録がなければ null。
  * 回数は、状態の履歴の理由 `factory_stopped_resume` の行から数える(`MAX_AUTO_RESUMES_AFTER_STOP`)。
  * 一時停止の実行を読む `listPaused` だけが添える。
  */
-export type PausedRun = Run & { readonly autoResumes: number };
+export type PausedRun = Run & {
+  readonly autoResumes: number;
+  readonly lastRequestedModel: string | null;
+};
 
 /** PR を作った実行と、そのタスク。 */
 export type PullRequestCreation = {

@@ -486,6 +486,48 @@ describe("the usage windows", () => {
     expect(await run()).toMatchObject({ kind: "error", totalCostUsd: 0.003 });
   });
 
+  describe("when one is used up", () => {
+    const usedUp = (timestamp: Date) =>
+      LINE.replace(NOW.toISOString(), timestamp.toISOString()).replace(
+        '"used_percent":42',
+        '"used_percent":100',
+      );
+    const runWith = async (line: string, last: object) => {
+      fakeCodex([STARTED, TURN, last]);
+      mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });
+      writeFileSync(at(`login/${RECORD}`), line);
+      return run();
+    };
+
+    test("make a launch that failed wait for the reset", async () => {
+      expect(
+        await runWith(usedUp(NOW), failed("You have hit your usage limit.")),
+      ).toEqual(
+        expect.objectContaining({
+          kind: "usage_limited",
+          usageResetsAt: new Date(1_798_882_832_000),
+          rateLimit: null,
+        }),
+      );
+    });
+
+    test("do not change a launch that finished", async () => {
+      expect(await runWith(usedUp(NOW), COMPLETED)).toHaveProperty(
+        "kind",
+        "completed",
+      );
+    });
+
+    test("do not count when an earlier launch was told", async () => {
+      expect(
+        await runWith(
+          usedUp(new Date(NOW.getTime() - 1)),
+          failed("stream disconnected"),
+        ),
+      ).toHaveProperty("kind", "error");
+    });
+  });
+
   test("do not change the outcome when they cannot be read", async () => {
     fakeCodex([STARTED, TURN, MESSAGE, COMPLETED]);
     mkdirSync(dirname(at(`login/${RECORD}`)), { recursive: true });

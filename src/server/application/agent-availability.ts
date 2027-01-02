@@ -19,14 +19,18 @@ type AgentUnavailable =
  * 人が頼んだ作業なので、自動進行の入切と、使用率の上限と、PR の確認待ちの上限は見ない。
  *
  * @param deps ログインと利用の上限の知らせ、一時停止の実行、時刻。
+ * @param usesCodex codex で起こすか。codex の上限で止めた実行は、codex で起こすときだけ見る。
  * @returns 起こせない理由。起こしてよければ undefined。
  */
-export async function agentUnavailable(deps: {
-  readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
-  readonly runs: Pick<RunRepository, "listPaused">;
-  readonly workItems: Pick<WorkItemRepository, "findById">;
-  readonly clock: Clock;
-}): Promise<AgentUnavailable | undefined> {
+export async function agentUnavailable(
+  deps: {
+    readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
+    readonly runs: Pick<RunRepository, "listPaused">;
+    readonly workItems: Pick<WorkItemRepository, "findById">;
+    readonly clock: Clock;
+  },
+  usesCodex: boolean,
+): Promise<AgentUnavailable | undefined> {
   const now = deps.clock.now();
   const login = await deps.status.login();
   // 読めないログインは、ログインしていないときと同じに扱う。着手と同じである。
@@ -39,7 +43,7 @@ export async function agentUnavailable(deps: {
   }
   // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
   const paused = livePausedRuns(deps);
-  const ends = usageLimitEndsMs(deps.status.lastRateLimit(), paused);
+  const ends = usageLimitEndsMs(deps.status.lastRateLimit(), paused, usesCodex);
   const untilMs = activeUsageLimitEndMs(ends, now.getTime());
   return untilMs === null ? undefined : { reason: "usage_limited", untilMs };
 }

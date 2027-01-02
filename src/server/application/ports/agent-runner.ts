@@ -188,6 +188,7 @@ export type ReadAudit = {
  * `readAudit` は、道具を使える、読むだけの起動(`AgentRequest.readOnly` で、`denyToolCalls` でない)の結果だけが持つ。終わり方によらず、持つ。
  * codex は、どの起動にも読む道具が残るので、起動できたときはいつも持つ。有無で、起動の種類を見分けない。
  * `calls` は、モデルを呼んだ記録を、終わった後に知らせるエージェント(codex)だけが持つ。claude は、起動の間に送る(`AgentRequest.telemetry`)。
+ * `usageResetsAt` は、利用の上限に達した(`usage_limited`)codex の起動だけが持つ、枠が戻る時刻。claude は `rateLimit` が持つ。`rateLimit` に入れると、claude の上限として覚えてしまうため、分ける。
  * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
  * `result` を受ける前に終わった起動は、持たない。
  */
@@ -231,6 +232,7 @@ export type AgentOutcome = (
   readonly readAudit?: ReadAudit | undefined;
   readonly usedModels?: readonly string[] | null | undefined;
   readonly calls?: readonly AgentApiCall[] | undefined;
+  readonly usageResetsAt?: Date | undefined;
 };
 
 /** エージェントを動かす。 */

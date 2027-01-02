@@ -10,7 +10,10 @@ import type { DecisionEntry } from "@/server/domain/decision-entry";
 import { RUN_PLACE_KINDS } from "@/server/domain/run-place";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import {
+  runLaunches,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -1365,6 +1368,29 @@ describe("pause", () => {
       "run-a",
       "run-b",
     ]);
+  });
+
+  test("tells the model of the last launch of a paused run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.update("run-1", { result: "paused" });
+    repository.update("run-2", { result: "paused" });
+    for (const requestedModel of ["opus", "gpt-6.2-sol"]) {
+      db.insert(runLaunches)
+        .values({
+          runId: "run-1",
+          label: "implementing",
+          initializedAt: new Date(1),
+          requestedModel,
+        })
+        .run();
+    }
+
+    expect(
+      repository.listPaused().map((run) => run.lastRequestedModel),
+    ).toEqual(["gpt-6.2-sol", null]);
   });
 
   describe("the count of automatic resumes", () => {

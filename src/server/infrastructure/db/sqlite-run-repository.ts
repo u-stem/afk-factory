@@ -63,6 +63,7 @@ import { parseJsonColumn } from "@/server/infrastructure/db/json-column";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { readRevisionPushes } from "@/server/infrastructure/db/revision-push-reads";
 import {
+  runLaunches,
   runs,
   workItems,
   workItemStatusChanges,
@@ -518,6 +519,12 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .select({
           ...RUN_COLUMNS,
           autoResumes: count(workItemStatusChanges.id),
+          lastRequestedModel: sql<string | null>`(${db
+            .select({ requestedModel: runLaunches.requestedModel })
+            .from(runLaunches)
+            .where(eq(runLaunches.runId, runs.id))
+            .orderBy(desc(runLaunches.id))
+            .limit(1)})`,
         })
         .from(runs)
         .leftJoin(
@@ -531,9 +538,10 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .groupBy(runs.id)
         .orderBy(asc(runs.startedAt), asc(runs.id))
         .all()
-        .map(({ autoResumes, ...row }): PausedRun => ({
+        .map(({ autoResumes, lastRequestedModel, ...row }): PausedRun => ({
           ...toRun(row),
           autoResumes,
+          lastRequestedModel,
         }));
     },
 

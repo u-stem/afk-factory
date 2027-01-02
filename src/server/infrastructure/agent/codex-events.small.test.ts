@@ -78,7 +78,8 @@ describe("parseCodexLine", () => {
 });
 
 describe("codexFailure", () => {
-  test("does not stop the work of claude for the limit of the plan", () => {
+  // 上限に達したことは、セッションの記録の枠で見分ける。
+  test("leaves the limit of the plan to the windows of the session", () => {
     expect(
       codexFailure("You’ve hit your usage limit. Try again at 11:52 AM."),
     ).toBe("error");

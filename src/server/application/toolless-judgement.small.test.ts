@@ -4,7 +4,10 @@ import {
   createInFlightWork,
   type InFlightWork,
 } from "@/server/application/in-flight-work";
-import { toPausedRuns } from "@/server/application/paused-run.test-support";
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -174,7 +177,7 @@ type Setup = {
   /** codex のログイン。省くと、済んでいる。 */
   readonly codexLogin?: CodexLoginState;
   readonly lastRateLimit?: RateLimitInfo | null;
-  readonly paused?: readonly Run[];
+  readonly paused?: readonly PausedRunFixture[];
   readonly outcome?: AgentOutcome | Promise<AgentOutcome>;
   readonly stage?: StageExtensions;
   readonly changed?: string | undefined;
@@ -615,6 +618,22 @@ describe("judgeWithoutTools", () => {
         const { judge } = setup({
           settings: { agentModel: "opus", readinessModel },
           codexLogin,
+        });
+
+        expect((await judge()).result.kind).toBe(kind);
+      },
+    );
+
+    // 材料を読むのに手間がかかる判断が、断られると分かっている回に読まないため。
+    test.each([
+      ["codex is chosen", "gpt-6-luna", "usage_limited"],
+      ["claude is chosen", "opus", "judged"],
+    ] as const)(
+      "waits for the limit that stopped a run of codex only when it uses codex (%s)",
+      async (_case, readinessModel, kind) => {
+        const { judge } = setup({
+          settings: { agentModel: "opus", readinessModel },
+          paused: [{ ...PAUSED_FOR_LIMIT, lastRequestedModel: "gpt-6.2-sol" }],
         });
 
         expect((await judge()).result.kind).toBe(kind);
