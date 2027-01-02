@@ -19,6 +19,8 @@
     --header-top: env(safe-area-inset-top);
     /* スマホの下の帯(`bottom-bar.tsx`)の高さと、画面の下端からの余白。ホームの線のある iPhone では、線に重ならない高さまで上げる。 */
     --bottom-bar-height: 3.625rem;
+    /* 本文を流している間の、縮んだ高さ。本文の余白などは、縮んでも変えない。変えると、読んでいる所が動くため。 */
+    --bottom-bar-small: 3rem;
     --bottom-bar-inset: max(
       0.875rem,
       calc(env(safe-area-inset-bottom) - 0.5rem)
@@ -339,6 +341,7 @@ html[data-reordering] * {
   /* スマホでは、帯の下に、下の帯との隙間ができる。文書の切れ端が見えないよう、隙間を地の色で埋める。 */
   :root:has([data-decision-bar]:not([inert] *)) [data-bottom-bar]::before {
     top: 0;
+    translate: none;
     background: var(--background);
   }
 
