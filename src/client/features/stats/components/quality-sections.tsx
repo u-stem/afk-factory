@@ -30,7 +30,7 @@ import type { AuditProposals, Metrics } from "@/shared/api-types";
  * @param props.metrics 枠のルートが読んだ、期間の数字。
  * @param props.audits 期間の監査の数。
  * @param props.auditsEnabled 設定の「マージした PR の監査」が入か。切のときの空の文を決める。
- * @param props.split 変更の表の分け方(`useStatsChoices`)。
+ * @param props.split 変更の表の分け方。
  * @param props.onChooseSplit 分け方を選んだときに呼ぶ関数。
  * @param props.proposalsLink 「見逃し」の見出しの右に置く、監査が挙げた提案の一覧へのリンク。
  */

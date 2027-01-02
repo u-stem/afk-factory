@@ -14,7 +14,7 @@ import {
  * 統計のタブの本文。大きな数字と推移を並べ、その下に、タブごとの節(`children`)を置く。
  *
  * 何を並べるかは、`statsTabView` が決める。ここは、推移に出す数の選び(大きな数字の選び)と、グラフの選びの状態(`TrendChart`)を結ぶだけである。
- * `chosen` は、選んだ推移の数である(`useStatsChoices`)。選んでいなければ undefined で、先頭の数を出す(`resolveTrendMetric`)。
+ * `chosen` は、選んだ推移の数である。選んでいなければ undefined で、先頭の数を出す(`resolveTrendMetric`)。
  * 数字の意味と数え方は `docs/reference/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
  * `tab` は開いているタブ、`stats` は枠のルートが読んだ数字である。タブを移っても、読み直さない。
  */
