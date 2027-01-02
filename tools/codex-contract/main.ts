@@ -143,12 +143,12 @@ for (const [path, text] of [
     "home/data/runs/r1/worktree/.agents/skills/mine/SKILL.md",
     skill("MARK-REPOSITORY-SKILL"),
   ],
-  // API の場所だけを足して、本物を起こす。
+  // API の場所だけを足して、本物を起こす。検索の道具は、つなぎ先が OpenAI のときだけ渡されるので、まねのサーバーも同じに扱わせる。
   [
     "codex",
     `#!/bin/sh
 export FAKE_KEY=fake
-exec ${shellWord(codex)} -c model_provider='"fake"' -c model_providers.fake='{name="fake",base_url="http://127.0.0.1:${api.port}/v1",env_key="FAKE_KEY",wire_api="responses",supports_websockets=false}' "$@"
+exec ${shellWord(codex)} -c model_provider='"fake"' -c model_providers.fake='{name="fake",base_url="http://127.0.0.1:${api.port}/v1",env_key="FAKE_KEY",wire_api="responses",supports_websockets=false,supports_standalone_web_search=true}' "$@"
 `,
   ],
 ] as const) {

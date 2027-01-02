@@ -89,6 +89,10 @@
       - `when_to_use` は、`description` の後ろにつなぐ
   - 書き込む起動には、Chromium を起こす引数も伝える
     - Codex の囲いは、Chromium の子のプロセスのやりとりを断るためである
+- Web の検索は、claude の `WebSearch` と同じく、書き込む起動だけに渡す
+  - 検索は、OpenAI が持つ索引だけを使う形（`web_search = "cached"`）にする
+    - claude の `WebSearch` も、ページを自分では開かないので、揃えるためである
+  - 索引にないページは、シェルの `curl` で開ける
 - 書き込む起動のシェルには、`shell-env.sh` を読ませる
   - 中身は、下の「渡さないもの」にある
   - zsh の設定のフォルダ（`ZDOTDIR`）を、実行の場所の `codex/` に書いて渡す

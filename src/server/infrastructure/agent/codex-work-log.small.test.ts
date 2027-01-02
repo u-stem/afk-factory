@@ -92,6 +92,28 @@ describe("the lines of codex in the work log", () => {
     ]);
   });
 
+  test("shows a search of the Web as a call of the tool of claude", () => {
+    const search = {
+      id: "item_4",
+      type: "web_search",
+      call_id: "ws_1",
+      query: "bun release notes",
+      action: { type: "search", query: "bun release notes" },
+    };
+    expect(read(completed(search))).toEqual([
+      {
+        kind: "tool_use",
+        entryId: "7:0",
+        at: AT,
+        id: "afk-1:item_4",
+        name: "WebSearch",
+        input: { query: "bun release notes" },
+        parentId: null,
+      },
+      { kind: "tool_result", id: "afk-1:item_4", content: "", error: false },
+    ]);
+  });
+
   describe("a change of files", () => {
     const CHANGE = {
       id: "item_3",

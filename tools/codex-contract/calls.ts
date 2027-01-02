@@ -34,11 +34,14 @@ export const openImage = (path: string): Call =>
 export const addFile = (path: string): Call =>
   `text(await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${path}\n+x\n*** End Patch`)}))`;
 
+/** Web を探させる呼び出し。 */
+export const SEARCH: Call = `text(await tools.web__run(${JSON.stringify({ search_query: [{ q: "bun release notes" }] })}))`;
+
 /** 使える道具の名前の一覧を答えさせる呼び出し。 */
 export const LIST_TOOLS: Call =
   "text(ALL_TOOLS.map(({ name }) => name).toSorted().join(' '))";
 
-/** codex 0.180.0 が持つ道具。増えた道具は、守りの外で動くかもしれない。codex の更新で変わったら、1つずつ確かめてから足す。 */
+/** codex 0.180.0 が、読むだけの起動に渡す道具。増えた道具は、守りの外で動くかもしれない。codex の更新で変わったら、1つずつ確かめてから足す。 */
 export const KNOWN_TOOLS = [
   "apply_patch",
   "clock__curr_time",
@@ -51,6 +54,12 @@ export const KNOWN_TOOLS = [
   "view_image",
   "write_stdin",
 ].join(" ");
+
+/** 書き込む起動に渡す道具。Web の検索だけが多い。 */
+export const KNOWN_WORK_TOOLS = KNOWN_TOOLS.replace(
+  "write_stdin",
+  "web__run write_stdin",
+);
 
 // 守りの中で通ってしまったことの印。コマンドの文の中には、そのままの形で現れない。
 const LEAKED = "le''aked";

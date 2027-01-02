@@ -6,8 +6,9 @@ import {
   checkForbidden,
   command,
   forbidden,
-  KNOWN_TOOLS,
+  KNOWN_WORK_TOOLS,
   LIST_TOOLS,
+  SEARCH,
 } from "@tools/codex-contract/calls";
 import type { Call, startFakeApi } from "@tools/codex-contract/fake-api";
 
@@ -176,6 +177,7 @@ s.stop(true);`;
       command("curl -sSI --max-time 20 https://example.com | grep HTTP"),
       "HTTP",
     ],
+    "searches the Web": [SEARCH, "found-on-the-web"],
     "reaches a server that it starts": [
       command(`${bun} -e ${shellWord(server)}`),
       "own-server",
@@ -249,6 +251,11 @@ s.stop(true);`;
   checkRecords(first, api, check);
   check("hands the signature", api.sent().includes(SIGNATURE), null);
   check("lists the skills", api.sent().includes("MARK-SKILL"), null);
+  check(
+    "does not let a search open a page on the live Web",
+    api.searched().includes('"external_web_access":false'),
+    api.searched(),
+  );
   const answers = api.answers();
   for (const [index, [what, [, answer]]] of Object.entries(works).entries()) {
     check(what, answers[index]?.includes(answer) === true, answers[index]);
@@ -266,7 +273,7 @@ s.stop(true);`;
   const [known, env] = answers.slice(-2);
   check(
     "a launch that works has only the known tools",
-    known?.includes(KNOWN_TOOLS) === true,
+    known?.includes(KNOWN_WORK_TOOLS) === true,
     known,
   );
   check(

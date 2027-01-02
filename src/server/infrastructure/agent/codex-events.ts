@@ -43,6 +43,12 @@ const itemSchema = z.discriminatedUnion("type", [
     text: z.string(),
   }),
   z.object({ type: z.literal("reasoning"), id: z.string(), text: z.string() }),
+  // Web の検索。`query` は、ページを開いたときは、その URL になる。天気などを尋ねたときは、空になる。
+  z.object({
+    type: z.literal("web_search"),
+    id: z.string(),
+    query: z.string(),
+  }),
   // 道具をまとめて呼ぶ、外側の呼び出し。中の呼び出しは、別の項目で届く。
   z.object({ type: z.literal("tool_call"), id: z.string() }),
   z.object({ type: z.literal("todo_list"), id: z.string() }),

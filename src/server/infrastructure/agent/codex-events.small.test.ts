@@ -57,9 +57,9 @@ describe("parseCodexLine", () => {
   test("keeps the type of an item it does not know", () => {
     expect(
       parseCodexLine(
-        line({ type: "item.completed", item: { id: "i", type: "web_search" } }),
+        line({ type: "item.completed", item: { id: "i", type: "new_item" } }),
       ),
-    ).toEqual({ type: "unknown", name: "web_search" });
+    ).toEqual({ type: "unknown", name: "new_item" });
   });
 
   test("does not take a session ID that could be read as an option", () => {
